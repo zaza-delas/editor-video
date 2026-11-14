@@ -23,12 +23,42 @@ import subprocess
 import sys
 import tempfile
 import time
+from pathlib import Path
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 RAIZ = os.path.dirname(AQUI)
 FONTE = os.path.join(RAIZ, "fontes", "Montserrat.ttf")
 CSS = os.path.join(AQUI, "estilo.css")
 IMAGENS = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
+
+# Windows (v7.19): saída em UTF-8 mesmo quando o terminal/agente lê por pipe (cp1252 quebrava com emoji)
+for _s in (sys.stdout, sys.stderr):
+    try:
+        _s.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
+
+def ff_caminho(c):
+    """Caminho pra lista ffconcat: barra normal funciona no ffmpeg do Windows e do Linux."""
+    return os.path.abspath(c).replace("\\", "/")
+
+
+def ff_filtro_caminho(c):
+    """Caminho dentro de um filtro (ex.: arnndn=m=...): no Windows o 'C:' precisa de escape."""
+    return ff_caminho(c).replace(":", "\\:")
+
+
+def abrir_navegador(pw):
+    """Chromium do servidor; no PC usa o Chrome (ou Edge) instalado; senão o do Playwright."""
+    if os.path.exists("/usr/bin/chromium"):
+        return pw.chromium.launch(executable_path="/usr/bin/chromium", args=["--no-sandbox"])
+    for canal in ("chrome", "msedge", None):
+        try:
+            return pw.chromium.launch(channel=canal) if canal else pw.chromium.launch()
+        except Exception as e:
+            ultimo = e
+    raise ErroProjeto(f"não achei navegador pra desenhar a legenda (instale o Chrome ou rode: playwright install chromium): {ultimo}")
 
 # chave do projeto.json -> variável CSS
 VARS_LEGENDA = {
@@ -84,7 +114,7 @@ def ler_projeto(caminho):
 def sondar(cam):
     out = subprocess.run(
         ["ffprobe", "-v", "error", "-show_entries", "stream=codec_type:format=duration",
-         "-of", "json", cam], capture_output=True, text=True, check=True).stdout
+         "-of", "json", cam], capture_output=True, text=True, encoding="utf-8", errors="replace", check=True).stdout
     j = json.loads(out)
     tipos = [s["codec_type"] for s in j.get("streams", [])]
     dur = float(j.get("format", {}).get("duration") or 0)
@@ -197,10 +227,16 @@ def html_textos(p):
             continue
         st = css_vars({**est.get("legenda", {}), **l.get("estilo", {})}, VARS_LEGENDA)
         linhas = ""
-        if l.get("en"):
-            linhas += f'<div class="en">{html.escape(l["en"])}</div>'
-        if l.get("pt"):
-            linhas += f'<div class="pt">{html.escape(l["pt"])}</div>'
+        so_pt = {**est.get("legenda", {}), **l.get("estilo", {})}.get("so_pt")
+        if so_pt:  # fala já em português: só a amarela (sem tradução, vale o original)
+            t = l.get("pt") or l.get("en")
+            if t:
+                linhas += f'<div class="pt">{html.escape(t)}</div>'
+        else:
+            if l.get("en"):
+                linhas += f'<div class="en">{html.escape(l["en"])}</div>'
+            if l.get("pt"):
+                linhas += f'<div class="pt">{html.escape(l["pt"])}</div>'
         itens.append((l["de"], l["ate"], f'<div class="legenda" style="{st}">{linhas}</div>'))
     b = p.get("balao")
     if b and b.get("texto") and not b.get("desativado"):
@@ -224,12 +260,12 @@ def desenhar_textos(p, pasta):
     pontos = sorted({0.0, q(total)} | {min(q(i), q(total)) for i, _, _ in itens} | {min(q(f), q(total)) for _, f, _ in itens})
     css = open(CSS, encoding="utf-8").read()
     pasta_f = os.path.join(RAIZ, "fontes")
-    fontes_css = open(os.path.join(pasta_f, "fontes.css"), encoding="utf-8").read().replace('url("', 'url("file://' + pasta_f + '/')
+    fontes_css = open(os.path.join(pasta_f, "fontes.css"), encoding="utf-8").read().replace('url("', 'url("' + Path(pasta_f).as_uri() + '/')
     fontes_css += '@font-face { font-family: "Noto Color Emoji"; src: local("Noto Color Emoji"); }\n'
     lista = ["ffconcat version 1.0"]
     cache = {}
     with sync_playwright() as pw:
-        nav = pw.chromium.launch(executable_path="/usr/bin/chromium", args=["--no-sandbox"])
+        nav = abrir_navegador(pw)
         pg = nav.new_page(viewport={"width": W, "height": H})
         # documento em arquivo (file://) pra ele poder carregar as fontes locais; só o miolo muda por quadro
         doc = f"""<!doctype html><html><head><meta charset="utf-8"><style>
@@ -241,7 +277,7 @@ html,body {{ margin:0; background: transparent; }}
         cam_doc = os.path.join(pasta, "textos.html")
         with open(cam_doc, "w", encoding="utf-8") as f:
             f.write(doc)
-        pg.goto("file://" + cam_doc)
+        pg.goto(Path(cam_doc).resolve().as_uri())
         faltou = pg.evaluate("""async () => {
             const faces = [...document.fonts];
             await Promise.all(faces.map(f => f.load().catch(() => null)));
@@ -259,12 +295,12 @@ html,body {{ margin:0; background: transparent; }}
                 pg.evaluate("async (h) => { document.getElementById('q').innerHTML = h; await document.fonts.ready; await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); }", corpo)
                 pg.screenshot(path=png, omit_background=True, clip={"x": 0, "y": 0, "width": W, "height": H})
                 cache[corpo] = png
-            lista.append(f"file '{cache[corpo]}'")
+            lista.append(f"file '{ff_caminho(cache[corpo])}'")
             lista.append(f"duration {b - a:.6f}")
         nav.close()
-    lista.append(f"file '{cache[corpo]}'")  # o concat ignora a duração do último
+    lista.append(f"file '{ff_caminho(cache[corpo])}'")  # o concat ignora a duração do último
     cam = os.path.join(pasta, "textos.ffconcat")
-    with open(cam, "w") as f:
+    with open(cam, "w", encoding="utf-8") as f:
         f.write("\n".join(lista) + "\n")
     log(f"camada de textos: {len(cache)} imagens, {len(pontos) - 1} intervalos")
     return cam
@@ -307,7 +343,7 @@ def tratar_voz(o):
     if nr > 0:
         if os.path.exists(MODELO_RUIDO):
             # o arnndn devolve tudo 480 amostras (10 ms) atrasado: corta pra voz ficar colada na boca
-            f.append(f"arnndn=m='{MODELO_RUIDO}':mix={min(nr, 1):.2f},atrim=start_sample=480,asetpts=PTS-STARTPTS")
+            f.append(f"arnndn=m='{ff_filtro_caminho(MODELO_RUIDO)}':mix={min(nr, 1):.2f},atrim=start_sample=480,asetpts=PTS-STARTPTS")
         else:
             f.append(f"afftdn=nr={6 + 14 * min(nr, 1):.0f}:nf=-40:tn=1")
     if o.get("realcar_voz"):
@@ -467,7 +503,7 @@ def montar(p, textos, rascunho, so_trecho=None, prontos=None):
 def medir_lufs(cam):
     r = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", cam, "-vn",
                         "-af", "loudnorm=print_format=json", "-f", "null", "-"],
-                       capture_output=True, text=True)
+                       capture_output=True, text=True, encoding="utf-8", errors="replace")
     m = re.search(r"\{[^{}]*\"input_i\"[^{}]*\}", r.stderr, re.S)
     return json.loads(m.group(0)) if m else None
 
@@ -485,7 +521,7 @@ def pre_render_trechos(p, rascunho, tmp):
     for k, t in enumerate(p["trechos"]):
         entradas, filtros = montar(p, None, rascunho, so_trecho=k)
         script = os.path.join(tmp, f"trecho_{k:03d}.txt")
-        with open(script, "w") as f:
+        with open(script, "w", encoding="utf-8") as f:
             f.write(";\n".join(filtros))
         out = os.path.join(tmp, f"trecho_{k:03d}.mkv")
         cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-filter_complex_threads", "2"]
@@ -498,9 +534,9 @@ def pre_render_trechos(p, rascunho, tmp):
         r = subprocess.run(cmd)
         if r.returncode != 0:
             raise ErroProjeto(f"ffmpeg falhou no pré-render do trecho {k}")
-        lista += [f"file '{out}'", f"duration {t['_dur']:.6f}"]
+        lista += [f"file '{ff_caminho(out)}'", f"duration {t['_dur']:.6f}"]
     cam = os.path.join(tmp, "trechos.ffconcat")
-    with open(cam, "w") as f:
+    with open(cam, "w", encoding="utf-8") as f:
         f.write("\n".join(lista) + "\n")
     log(f"{len(p['trechos'])} trechos prontos um a um ({time.time() - t0:.1f}s)")
     return cam
@@ -517,7 +553,7 @@ def render(p, saida, rascunho):
             pre = pre_render_trechos(p, rascunho, tmp)
         entradas, filtros = montar(p, textos, rascunho, prontos=pre)
         script = os.path.join(tmp, "grafo.txt")
-        with open(script, "w") as f:
+        with open(script, "w", encoding="utf-8") as f:
             f.write(";\n".join(filtros))
         bruto = os.path.join(tmp, "sem_loudnorm.mp4")
         F = p["formato"]["fps"]

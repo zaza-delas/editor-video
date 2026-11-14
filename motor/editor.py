@@ -79,8 +79,8 @@ def proxy_video(cam, faixas, faixas_audio, pasta, nome, layout=None):
         subprocess.run(cmd, check=True)
         partes.append(out)
     lista = os.path.join(pasta, f"{nome}.txt")
-    with open(lista, "w") as f:
-        f.write("".join(f"file '{x}'\n" for x in partes))
+    with open(lista, "w", encoding="utf-8") as f:
+        f.write("".join(f"file '{os.path.abspath(x).replace(chr(92), '/')}'\n" for x in partes))
     final = os.path.join(pasta, f"{nome}.mp4")
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", lista,
                     "-c", "copy", "-movflags", "+faststart", final], check=True)

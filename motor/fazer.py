@@ -56,6 +56,22 @@ def palavras_do_cache(bruto):
     return sorted(out, key=lambda w: w["de"])
 
 
+def fala_em_pt(R, bruto, cortes):
+    """O roteiro diz idioma pt; sem idioma no roteiro, vale o idioma da transcrição nos cortes."""
+    if R.get("idioma"):
+        return str(R["idioma"]).lower().startswith("pt")
+    c = bruto + ".palavras.json"
+    if not os.path.exists(c):
+        return False
+    idi = set()
+    for p in json.load(open(c, encoding="utf-8")).get("pedacos", []):
+        if any(p["de"] < k["ate"] and p["ate"] > k["de"] for k in cortes) and p.get("palavras"):
+            i = p.get("idioma_origem") or p.get("idioma")
+            if i:
+                idi.add(str(i).lower()[:2])
+    return idi == {"pt"}
+
+
 def achar_fecho(ws, fecho, de, ate):
     """Fim da última ocorrência da frase de fecho dentro do corte (folga de 3 s pra depois)."""
     alvo = norm(fecho)
@@ -168,7 +184,7 @@ def main():
         balao_txt, balao = balao, {}
     if balao_txt:
         cmd += ["--balao", balao_txt]
-    r = subprocess.run(cmd, capture_output=True, text=True)
+    r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
     sys.stderr.write(r.stderr)
     if r.returncode != 0:
         sys.exit("ERRO no rascunho (acima)")
@@ -181,6 +197,13 @@ def main():
     for k in ("estilo", "sfx", "musica"):
         if R.get(k):
             p[k] = R[k]
+    so_pt = fala_em_pt(R, bruto, cortes)
+    if so_pt:  # fala em PT: só a legenda amarela, o original já é o "pt"
+        p.setdefault("estilo", {}).setdefault("legenda", {}).setdefault("so_pt", True)
+        p["idioma"] = "pt"
+        for l in p["legendas"]:
+            if not l.get("pt"):
+                l["pt"] = l.get("en", "")
     p["roteiro"] = os.path.basename(rot_path)
     json.dump(p, open(proj_path, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
 
@@ -191,6 +214,8 @@ def main():
     alvo = regras.get("alvo", [20, 45])
     max_sem = regras.get("max_sem_fala", 4)
     ok, prob = [], []
+    if so_pt:
+        ok.append("Fala em português: só a legenda amarela (estilo.legenda.so_pt), sem tradução.")
     planejado = round(sum(c["ate"] - c["de"] for c in cortes), 2)
     extra = round(dur - planejado, 2)
     nota = (f" O roteiro somava {planejado}s; colar nas falas {'somou' if extra > 0 else 'tirou'} {abs(extra)}s"

@@ -572,7 +572,8 @@ function desenharTextos(tempo) {
   const tq = q(tempo) + 1e-4; let h = '';
   for (const l of P.legendas) if (!l.desativado && q(l.de) <= tq && tq < q(l.ate)) {
     const st = cssVars({ ...(P.estilo.legenda || {}), ...(l.estilo || {}) }, VL);
-    h += `<div class="legenda" style="${st}">${l.en ? `<div class="en">${esc(l.en)}</div>` : ''}${l.pt ? `<div class="pt">${esc(l.pt)}</div>` : ''}</div>`;
+    const soPt = ({ ...(P.estilo.legenda || {}), ...(l.estilo || {}) }).so_pt, tpt = soPt ? (l.pt || l.en) : l.pt;
+    h += `<div class="legenda" style="${st}">${l.en && !soPt ? `<div class="en">${esc(l.en)}</div>` : ''}${tpt ? `<div class="pt">${esc(tpt)}</div>` : ''}</div>`;
   }
   const b = P.balao;
   if (b && b.texto && !b.desativado && q(b.de || 0) <= tq && tq < q(b.ate ?? 3.5)) {
@@ -1110,6 +1111,7 @@ function props() {
     el.innerHTML = `<h2>Formato do vídeo</h2>
       <label><select data-c="formato">${Object.entries(FORMATOS).map(([k, f]) => `<option value="${k}" ${k === formatoAtual() ? 'selected' : ''}>${f[2]}</option>`).join('')}</select></label>
       <h2>Estilo das legendas</h2>
+      <label class="alternar"><input type="checkbox" data-c="g:legenda:so_pt" ${e.so_pt ? 'checked' : ''}> Fala em português (só a amarela)</label>
       <div class="grade2">${selF('Fonte do inglês', 'g:legenda:fonte_en', e.fonte_en)}${selF('Fonte do português', 'g:legenda:fonte_pt', e.fonte_pt)}${P.balao ? selF('Fonte do balão', 'g:balao:fonte', b.fonte) : ''}</div>
       ${barra('Inglês', 'g:legenda:tam_en', e.tam_en ?? 40, 24, 90, 1, (v) => v + 'px')}
       ${barra('Português', 'g:legenda:tam_pt', e.tam_pt ?? 48, 24, 100, 1, (v) => v + 'px')}
@@ -1694,6 +1696,6 @@ function ligarNuvem() {
 })();
 </script>
 
-<!-- editor v7.18 -->
+<!-- editor v7.20 -->
 </body>
 </html>

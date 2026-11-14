@@ -6,6 +6,13 @@ import re
 import sys
 import zipfile
 
+# Windows (v7.19): saída em UTF-8 mesmo quando o terminal/agente lê por pipe
+for _s in (sys.stdout, sys.stderr):
+    try:
+        _s.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
 AQUI = os.path.dirname(os.path.abspath(__file__))
 RAIZ = os.path.dirname(AQUI)
 CODE_GUIDE = "5e3eba9f-5e75-4be8-83ac-d2c836619992"
@@ -50,9 +57,9 @@ def atualizar(script=None):
     os.environ["KINGBOT_SEM_ATUALIZAR"] = "1"  # quem for chamado daqui pra frente não confere de novo
     z = achar_pacote()
     if not z:
-        log("aviso: não achei o pacote atual na pasta compartilhada; seguindo com esta versão")
+        log("(sem pasta do King Bot aqui: segue com esta versão, sem atualizar sozinho)")
         return
-    meu = open(os.path.join(AQUI, "VERSAO")).read().strip() if os.path.exists(os.path.join(AQUI, "VERSAO")) else "0"
+    meu = open(os.path.join(AQUI, "VERSAO"), encoding="utf-8").read().strip() if os.path.exists(os.path.join(AQUI, "VERSAO")) else "0"
     with zipfile.ZipFile(z) as zf:
         nomes = zf.namelist()
         vv = [n for n in nomes if n.endswith("motor/VERSAO")]

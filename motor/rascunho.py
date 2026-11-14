@@ -581,6 +581,9 @@ def main():
     proj = {"nome": a.nome or os.path.splitext(os.path.basename(a.saida))[0],
             "midia": {"bruto": midia if a.empilhar else rel},
             "trechos": trechos, "legendas": legendas, "sfx": []}
+    if (a.idioma or "").lower().startswith("pt"):  # fala em português: original vira a amarela, sem tradução
+        proj["idioma"] = "pt"
+        proj["estilo"] = {"legenda": {"so_pt": True}}  # pt vazio: sai o original na amarela
     if a.balao:
         proj["balao"] = {"texto": a.balao, "de": 0, "ate": round(min(3.5, ini), 3)}
     with open(a.saida, "w", encoding="utf-8") as f:

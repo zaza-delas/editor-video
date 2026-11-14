@@ -43,6 +43,7 @@ Caminhos de mídia são relativos ao projeto.json. Tempos em segundos.
   - imagem como trecho: `{"midia": "foto", "duracao": 1.5}`.
 - `legendas`, `balao`, `sfx`: tempo NO VÍDEO FINAL (use `--info` pra ver onde cada trecho cai).
   - legenda: `en` (branca, em cima da divisória) e/ou `pt` (amarela, caixa alta, embaixo). Override por legenda: `"estilo": {"cor_pt": "#7fd4ff"}` (ex.: outra pessoa falando).
+  - Fala em português: `"idioma": "pt"` no roteiro (ou, sem idioma no roteiro, transcrição toda em pt nos cortes) liga `estilo.legenda.so_pt` e já copia o original pro `pt` (nada pra traduzir). Com `so_pt` só sai a amarela (o `pt`, ou o `en` se o `pt` estiver vazio). Na página: Estilo das legendas > "Fala em português".
   - `sfx`: `duracao` opcional corta o som.
 - `estilo.legenda`: `fonte_en`, `fonte_pt` (nome do Google Fonts, tem que estar em `motor/baixar_fontes.py`), `y` (divisória entre EN e PT), `largura`, `tam_en`, `tam_pt`, `cor_en`, `cor_pt`, `contorno_en`, `contorno_pt`, `espaco`.
 - `estilo.balao`: `fonte`, `y`, `tam`, `largura`, `fundo`, `cor`; `"quebra": true` no balão deixa o texto quebrar linha.
@@ -121,6 +122,13 @@ Isso evita recodificar o vídeo inteiro antes de começar (era o passo mais lent
 - v7.17: vídeo acima de 95 MB não vai pro GitHub. No projeto a mídia vira `{"arquivo": "midia/x.mp4", "no_pc": {"nome", "tamanho"}, "drive": "link"}`; o site abre do PC do Zaza e pede o arquivo de novo ao reabrir (ou abre com a cópia leve). `nuvem.py baixar <nome>` baixa esses pelo link do Drive (precisa estar "qualquer pessoa com o link"); sem link, imprime `FALTA ...`: peça o link ao Zaza. Depois `subir` gera a cópia leve.
 - v7.18: formato no projeto (`formato.largura/altura`): vertical 1080x1920 ou horizontal 1920x1080 (YouTube); a página tem o seletor "Formato do vídeo" (e no Novo projeto) e o render já respeita. Vídeo H.265 (HEVC): muito Chrome só toca o som; a página detecta e usa a cópia leve (H.264) pra imagem. Pra fazer a cópia sem mexer na edição do Zaza: `nuvem.py baixar <nome>` + pôr o bruto em midia/ + `nuvem.py subir pasta/projeto.json --so-midia`.
 - Corrigido: o som da prévia podia travar a página (laço sem fim) quando um trecho começava no fim exato de um pedaço da cópia leve.
+
+## v7.19 (14/11): roda no Windows também (PC do Zaza, agente agy)
+- Legenda: no servidor usa `/usr/bin/chromium`; no PC usa o Chrome (ou Edge) instalado pelo Playwright (`pip install playwright`, sem baixar navegador).
+- Caminhos: listas ffconcat com barra normal, `file://` via `Path.as_uri()`, modelo do RNNoise com `C\:` escapado no filtro.
+- Saída e leitura de subprocesso em UTF-8 (no Windows o pipe era cp1252 e quebrava com emoji).
+- Fora do King Bot (sem `_compartilhados`) não tenta se atualizar.
+- Pacote do PC: `agente-pc/pacote/agente` (AGENTS.md pro agy, editor, transcritor, instalar.bat, ponte.py) zipado em `agente-pc/agente-zaza.zip`.
 
 ## Fontes
 
