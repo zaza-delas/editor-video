@@ -22,7 +22,7 @@ from render import ler_projeto, sondar, ErroProjeto, IMAGENS, log, empilhar_filt
 
 MODELO = os.path.join(AQUI, "editor_modelo.html")
 CSS = os.path.join(AQUI, "estilo.css")
-CAMPOS = ["nome", "formato", "midia", "trechos", "legendas", "balao", "sfx", "sobre", "musica", "estilo", "ducking", "roteiro"]
+CAMPOS = ["nome", "formato", "midia", "trechos", "legendas", "balao", "sfx", "sobre", "efeitos", "musica", "estilo", "ducking", "granulado", "roteiro"]
 
 
 def limpo(p):

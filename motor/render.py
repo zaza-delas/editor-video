@@ -11,6 +11,7 @@ Uso:
   python3 render.py projeto.json --info          # só mostra a linha do tempo
   python3 render.py projeto.json --quadros 1.2 5 # depois do render, tira JPGs nesses tempos
   python3 render.py projeto.json --saida x.mp4
+  python3 render.py projeto.json --xml           # XML pro Premiere (pasta <nome>_premiere + zip), sem renderizar
 """
 import argparse
 import html
@@ -24,6 +25,9 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import efeitos as FX  # noqa: E402  (v7.23: efeitos e transições)
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 RAIZ = os.path.dirname(AQUI)
@@ -113,12 +117,14 @@ def ler_projeto(caminho):
 
 def sondar(cam):
     out = subprocess.run(
-        ["ffprobe", "-v", "error", "-show_entries", "stream=codec_type:format=duration",
+        ["ffprobe", "-v", "error", "-show_entries", "stream=codec_type,width,height:format=duration",
          "-of", "json", cam], capture_output=True, text=True, encoding="utf-8", errors="replace", check=True).stdout
     j = json.loads(out)
     tipos = [s["codec_type"] for s in j.get("streams", [])]
     dur = float(j.get("format", {}).get("duration") or 0)
-    return {"audios": tipos.count("audio"), "video": "video" in tipos, "duracao": dur}
+    vs = [s for s in j.get("streams", []) if s["codec_type"] == "video" and s.get("width")]
+    larg, alt = (vs[0]["width"], vs[0]["height"]) if vs else (0, 0)
+    return {"audios": tipos.count("audio"), "video": "video" in tipos, "duracao": dur, "largura": larg, "altura": alt}
 
 
 def validar(p):
@@ -148,6 +154,8 @@ def validar(p):
             if info["duracao"] and ate > info["duracao"] + 0.05:
                 log(f"aviso: trecho {i} vai até {ate}s mas '{nome}' tem {info['duracao']:.2f}s (completa congelando o último quadro)")
             t["_dur"] = ate - de
+        cg = t.get("congelar") or {}
+        t["_cong"] = max(0.0, float(cg.get("dur", 0) or 0)) if cg else 0.0
         for f in t.get("faixas", []):
             if f.get("faixa", 0) >= info["audios"]:
                 raise ErroProjeto(f"trecho {i}: faixa {f.get('faixa')} não existe ('{nome}' tem {info['audios']} faixa(s) de áudio)")
@@ -155,7 +163,9 @@ def validar(p):
     # senão a diferença (até meio quadro por corte) soma e o áudio escorrega do vídeo com muitos cortes
     F = p["formato"]["fps"]
     for t in p["trechos"]:
-        t["_dur"] = max(1, round(t["_dur"] * F)) / F
+        t["_src"] = max(1, round(t["_dur"] * F)) / F       # o que sai do arquivo
+        t["_cong"] = round(t["_cong"] * F) / F              # congelado no fim (v7.23)
+        t["_dur"] = t["_src"] + t["_cong"]                  # o que ocupa no vídeo final
     total = 0.0
     for t in p["trechos"]:
         t["_ini"] = total
@@ -199,7 +209,11 @@ def info(p):
             extra.append("mudo")
         if t.get("zoom"):
             extra.append(f"zoom {t['zoom']}")
-        orig = f"{t.get('de', 0):.2f}–{t.get('de', 0) + t['_dur']:.2f}"
+        if t.get("_cong"):
+            extra.append(f"congela {t['_cong']:.2f}s")
+        if (t.get("transicao") or {}).get("tipo"):
+            extra.append(f"transição {t['transicao']['tipo']}")
+        orig = f"{t.get('de', 0):.2f}–{t.get('de', 0) + t['_src']:.2f}"
         log(f"  trecho {i}: {t['midia']} {orig}  ->  final {t['_ini']:.2f}–{t['_ini'] + t['_dur']:.2f}  {' '.join(extra)}")
     log(f"  {len(p.get('legendas', []))} legendas, {len(p.get('sfx', []))} sfx, balão: {'sim' if p.get('balao') else 'não'}")
 
@@ -218,31 +232,85 @@ def css_vars(estilo, mapa):
     return ";".join(partes)
 
 
+def _palavras_html(texto, vis, meio):
+    """Texto com cada palavra num span: as `vis` primeiras aparecem, a seguinte meio-visível se `meio`."""
+    out = []
+    for i, w in enumerate(texto.split(" ")):
+        if i < vis:
+            st = ""
+        elif i == vis and meio:
+            st = ' style="opacity:.45;filter:blur(2px)"'
+        else:
+            st = ' style="opacity:0"'
+        out.append(f"<span{st}>{html.escape(w)}</span>")
+    return " ".join(out)
+
+
+def animar_palavras(de, ate, linhas, embrulho, F):
+    """linhas = [(classe, texto)]. Devolve [(ini, fim, html)]: palavras surgindo uma a uma (v7.23).
+    Espalha nos primeiros 70% do item, no máximo 0,35 s por palavra; cada palavra passa por meio-visível."""
+    n = max((len(t.split(" ")) for _, t in linhas), default=0)
+    if n <= 1:
+        corpo = "".join(html.escape(t) if c == "_b" else f'<div class="{c}">{html.escape(t)}</div>' for c, t in linhas)
+        return [(de, ate, embrulho(corpo))]
+    passo = min(0.35, 0.7 * (ate - de) / n)
+    meio = min(0.06, passo / 2) if passo >= 2 / F else 0
+    itens = []
+    for s_ in range(n):
+        t0 = de + s_ * passo
+        fim = de + (s_ + 1) * passo if s_ < n - 1 else ate
+        def corpo(meia):
+            partes = []
+            for c, t in linhas:
+                nl = len(t.split(" "))
+                vis = math.ceil(s_ * nl / n) if s_ else 0
+                vis_prox = math.ceil((s_ + 1) * nl / n)
+                miolo = _palavras_html(t, vis, vis_prox > vis) if meia else _palavras_html(t, vis_prox, False)
+                partes.append(miolo if c == "_b" else f'<div class="{c}">{miolo}</div>')
+            return embrulho("".join(partes))
+        if meio:
+            itens.append((t0, t0 + meio, corpo(True)))
+            itens.append((t0 + meio, fim, corpo(False)))
+        else:
+            itens.append((t0, fim, corpo(False)))
+    return itens
+
+
 def html_textos(p):
     """Devolve [(inicio, fim, html_do_item)] para cada legenda e balão."""
     est = p.get("estilo", {})
+    F = p["formato"]["fps"]
     itens = []
     for l in p.get("legendas", []):
         if l.get("desativado"):
             continue
         st = css_vars({**est.get("legenda", {}), **l.get("estilo", {})}, VARS_LEGENDA)
-        linhas = ""
+        lin = []
         so_pt = {**est.get("legenda", {}), **l.get("estilo", {})}.get("so_pt")
         if so_pt:  # fala já em português: só a amarela (sem tradução, vale o original)
             t = l.get("pt") or l.get("en")
             if t:
-                linhas += f'<div class="pt">{html.escape(t)}</div>'
+                lin.append(("pt", t))
         else:
             if l.get("en"):
-                linhas += f'<div class="en">{html.escape(l["en"])}</div>'
+                lin.append(("en", l["en"]))
             if l.get("pt"):
-                linhas += f'<div class="pt">{html.escape(l["pt"])}</div>'
-        itens.append((l["de"], l["ate"], f'<div class="legenda" style="{st}">{linhas}</div>'))
+                lin.append(("pt", l["pt"]))
+        emb = lambda corpo, st=st: f'<div class="legenda" style="{st}">{corpo}</div>'
+        if (l.get("animar") or est.get("legenda", {}).get("animar")) == "palavra":  # "nenhum" no item desliga
+            itens += animar_palavras(float(l["de"]), float(l["ate"]), lin, emb, F)
+        else:
+            itens.append((l["de"], l["ate"], emb("".join(f'<div class="{c}">{html.escape(t)}</div>' for c, t in lin))))
     b = p.get("balao")
     if b and b.get("texto") and not b.get("desativado"):
         st = css_vars({**est.get("balao", {}), **b.get("estilo", {})}, VARS_BALAO)
         cls = "balao quebra" if b.get("quebra") else "balao"
-        itens.append((b.get("de", 0), b.get("ate", 3.5), f'<div class="{cls}" style="{st}">{html.escape(b["texto"])}</div>'))
+        if (b.get("animar") or est.get("balao", {}).get("animar")) == "palavra":
+            # o balão tem fundo: a caixa nasce inteira e as palavras aparecem dentro dela
+            itens += animar_palavras(float(b.get("de", 0)), float(b.get("ate", 3.5)), [("_b", b["texto"])],
+                                     lambda corpo, st=st, cls=cls: f'<div class="{cls}" style="{st}">{corpo}</div>', F)
+        else:
+            itens.append((b.get("de", 0), b.get("ate", 3.5), f'<div class="{cls}" style="{st}">{html.escape(b["texto"])}</div>'))
     return itens
 
 
@@ -351,7 +419,282 @@ def tratar_voz(o):
     return ",".join(f) + "," if f else ""
 
 
-def montar(p, textos, rascunho, so_trecho=None, prontos=None):
+def bandas(p, t, H):
+    """[(y, altura)] de cada câmera do trecho empilhado, ou None."""
+    lay = p["_layout"].get(t["midia"])
+    if not lay or len(lay) < 2:
+        return None
+    n = len(lay)
+    alt = [H // n] * n
+    alt[-1] = H - sum(alt[:-1])
+    ys = [sum(alt[:i]) for i in range(n)]
+    return list(zip(ys, alt))
+
+
+def video_trecho(p, t, entrada, out, W, H, F, rascunho, dur, rot, extras=True, zoom_fixo=None):
+    """Filtros do vídeo de um trecho: recorte/empilhar, zoom+foco, encaixe, espelhar, cor e (extras)
+    movimento, balanço e o que vem junto do congelar. Sai em [out] com `dur` s.
+    zoom_fixo: escala constante por cima (sobra de transição: estado do movimento na ponta)."""
+    f = []
+    k_ = min(W, H) / 1080
+    z = float(t.get("zoom", 1) or 1)
+    foco = t.get("foco") or {}
+    fx_, fy_ = float(foco.get("x", 0.5)), float(foco.get("y", 0.5))
+    cw, ch = par(W * z), par(H * z)
+    cobrir = (f"scale={cw}:{ch}:force_original_aspect_ratio=increase,"
+              f"crop={W}:{H}:'{fx_:.4f}*(iw-{W})':'{fy_:.4f}*(ih-{H})'")
+    pre = f"{entrada}setpts=PTS-STARTPTS,fps={F}"
+    if t["midia"] in p["_layout"]:  # bruto do OmeTV: recorta as câmeras e empilha em pé, só neste trecho
+        f.append(f"{pre},{empilhar_filtro(p['_layout'][t['midia']], W, H, f'e{rot}')}[emp{rot}]")
+        pre = f"[emp{rot}]null"
+    enc = t.get("encaixe", "cobrir")
+    acab = FX.filtro_cor(t.get("cor")) + ("hflip," if t.get("espelhar") else "")
+    fim_ = f"setsar=1,{acab}format=yuv420p,tpad=stop_mode=clone:stop_duration={dur:.3f},trim=duration={dur:.3f}"
+    base = f"{out}_b"
+    if enc == "borrado":
+        f.append(f"{pre},split[bg{rot}][fg{rot}]")
+        f.append(f"[bg{rot}]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},gblur=sigma={20 if rascunho else 40},eq=brightness=-0.08[bgb{rot}]")
+        f.append(f"[fg{rot}]scale={par(W * z)}:{par(H * z)}:force_original_aspect_ratio=decrease[fgs{rot}]")
+        f.append(f"[bgb{rot}][fgs{rot}]overlay=(W-w)/2:(H-h)/2,{fim_}[{base}]")
+    else:
+        esc = (f"scale={W}:{H}:force_original_aspect_ratio=decrease,pad={W}:{H}:(ow-iw)/2:(oh-ih)/2:black"
+               if enc == "conter" else cobrir)
+        f.append(f"{pre},{esc},{fim_}[{base}]")
+    atual = base
+    passos = []  # (função(rin, rout, px, py), por câmera?)
+    if zoom_fixo and abs(zoom_fixo - 1) > 1e-4:
+        passos.append((lambda a, b, px, py, s_=zoom_fixo: FX.geo(a, b, F, 0, dur, s=f"{s_:.5f}", px=px, py=py), True))
+    if extras:
+        mv = t.get("movimento") or {}
+        if mv.get("tipo") in ("aproximar", "afastar"):
+            fo = float(mv.get("forca", 0.08) or 0.08)
+            de_, ate_ = (1.0, 1 + fo) if mv["tipo"] == "aproximar" else (1 + fo, 1.0)
+            passos.append((lambda a, b, px, py, d=de_, e=ate_: FX.movimento(a, b, F, 0, dur, d, e, px, py,
+                                                                          fim=t.get("_src", dur)), True))
+        bal = float(t.get("balanco", 0) or 0)
+        if bal > 0:
+            passos.append((lambda a, b, px, py, g=bal: FX.balanco(a, b, F, 0, dur, g, k_), True))
+        cg = t.get("congelar") or {}
+        src = t.get("_src", dur)
+        if t.get("_cong"):
+            ap = float(cg.get("aproximar", 0) or 0)
+            if ap > 0:
+                passos.append((lambda a, b, px, py, ap=ap: FX.movimento(a, b, F, src, dur, 1.0, 1 + ap, px, py), True))
+            if cg.get("flash"):
+                passos.append((lambda a, b, px, py: FX.lampejo(a, b, F, W, H, src, 0.0, 0.25, 0.9), False))
+    bs = bandas(p, t, H)
+    for j, (fn, por_cam) in enumerate(passos):
+        prox = f"{out}_p{j}"
+        if por_cam and bs:
+            cur = atual
+            for i, (y0, hb) in enumerate(bs):
+                nxt = prox if i == len(bs) - 1 else f"{prox}_c{i}"
+                f += FX.regiao(cur, nxt, 0, y0, W, hb, lambda a, b, fn=fn: fn(a, b, fx_, 0.5))
+                cur = nxt
+        else:
+            f += fn(atual, prox, fx_, fy_)
+        atual = prox
+    f.append(f"[{atual}]null[{out}]")
+    return f
+
+
+def rodar_grafo(entradas, filtros, saida_args, oque):
+    script = os.path.join(tempfile.gettempdir(), f"grafo_{os.getpid()}_{time.time_ns()}.txt")
+    with open(script, "w", encoding="utf-8") as f:
+        f.write(";\n".join(filtros))
+    cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-filter_complex_threads", "2"]
+    for e in entradas:
+        cmd += e
+    r = subprocess.run(cmd + ["-filter_complex_script", script] + saida_args)
+    os.remove(script)
+    if r.returncode != 0:
+        raise ErroProjeto(f"ffmpeg falhou ({oque})")
+
+
+def janela_transicao(p, k):
+    """(tipo, dur, corte, início, fim) da transição que entra no trecho k, ou None. Tempo final."""
+    F = p["formato"]["fps"]
+    tr = p["trechos"]
+    t = tr[k]
+    cfg = t.get("transicao") or {}
+    tipo = cfg.get("tipo")
+    if not tipo or tipo not in FX.DUR_TRANSICAO:
+        return None
+    vertical = p["formato"]["altura"] > p["formato"]["largura"]
+    dur = float(cfg.get("dur") or FX.DUR_TRANSICAO[tipo][1 if vertical else 0])
+    if k == 0:
+        if tipo != "escurecer":
+            return None
+        dur = min(dur, t["_dur"])
+        return tipo, dur, 0.0, 0.0, dur
+    ant = tr[k - 1]
+    dur = max(2 / F, min(dur, 0.9 * min(ant["_dur"], t["_dur"])))
+    dur = round(dur * F / 2) * 2 / F  # número par de quadros: metade de cada lado
+    c = t["_ini"]
+    return tipo, dur, c, c - dur / 2, c + dur / 2
+
+
+def janela_efeito(e):
+    tipo = e.get("tipo")
+    a = float(e.get("de", 0))
+    b = float(e.get("ate", a + (0.5 if tipo == "tremida" else 1.0)))
+    return a, b
+
+
+def dentro(jan, a, b):
+    return jan is None or (a >= jan[0] - 1e-6 and b <= jan[1] + 1e-6)
+
+
+def transicoes(p, entradas, filtros, atual, W, H, F, rascunho, off=0.0, jan=None):
+    """Transição entrando em cada trecho ("transicao": {"tipo", "dur"}), no tempo final.
+    dissolver/chicote: A e B com sobra do arquivo (como no Premiere) viram um clipe que cobre o corte.
+    jan/off: só as que cabem na janela (a, b), com o tempo contado a partir de off."""
+    k_ = min(W, H) / 1080
+    tr = p["trechos"]
+    for k, t in enumerate(tr):
+        jt = janela_transicao(p, k)
+        if not jt or not dentro(jan, jt[3], jt[4]):
+            continue
+        tipo, dur, c, _, _ = jt
+        c -= off
+        prox = f"tr{k}"
+        if k == 0:
+            filtros += FX.trans_escurecer(atual, prox, F, W, H, 0.0, dur, primeiro=True)
+            atual = prox
+            continue
+        ant = tr[k - 1]
+        h = dur / 2
+        if tipo == "zoom":
+            filtros += FX.trans_zoom(atual, prox, F, c, dur)
+        elif tipo == "escurecer":
+            filtros += FX.trans_escurecer(atual, prox, F, W, H, c, dur)
+        elif tipo == "flash":
+            filtros += FX.trans_flash(atual, prox, F, W, H, c, dur)
+        elif tipo == "glitch":
+            filtros += FX.trans_glitch(atual, prox, F, c, dur, k=k_, semente=k)
+        elif tipo == "desfoque":
+            filtros += FX.trans_desfoque(atual, prox, F, c, dur, k_)
+        elif tipo in FX.CRUZADAS:
+            # a transição sai pronta num arquivo à parte (2 decodificadores a menos no grafo grande: memória)
+            ent_x, fil_x = (entradas, filtros) if not p.get("_tmp") else ([], [])
+            lados = []
+            for lado, tt in (("a", ant), ("b", t)):
+                cam = p["_midia"][tt["midia"]]
+                idx = len(ent_x)
+                rot = f"x{k}{lado}"
+                mv = tt.get("movimento") or {}
+                zf = None
+                if mv.get("tipo") in ("aproximar", "afastar"):  # estado do movimento na ponta que encosta no corte
+                    fo = float(mv.get("forca", 0.08) or 0.08)
+                    no_fim = (lado == "a")
+                    zf = (1 + fo) if (mv["tipo"] == "aproximar") == no_fim else 1.0
+                pad_ini = 0.0
+                if tt["_imagem"]:
+                    ent_x.append(["-loop", "1", "-framerate", str(F), "-t", f"{dur:.3f}", "-i", cam])
+                elif lado == "a":
+                    if tt.get("_cong"):  # A congelado: a sobra é o próprio quadro parado
+                        ini_a = float(tt["de"]) + tt["_src"] - 1 / F
+                        ent_x.append(["-threads", "1", "-ss", f"{ini_a:.3f}", "-t", f"{1 / F:.3f}", "-i", cam])
+                    else:
+                        ini_a = float(tt["de"]) + tt["_src"] - h
+                        ent_x.append(["-threads", "1", "-ss", f"{ini_a:.3f}", "-t", f"{dur:.3f}", "-i", cam])
+                else:
+                    ini_b = float(tt["de"]) - h
+                    if ini_b < 0:
+                        pad_ini, ini_b = -ini_b, 0.0
+                    ent_x.append(["-threads", "1", "-ss", f"{ini_b:.3f}", "-t", f"{dur - pad_ini:.3f}", "-i", cam])
+                ent = f"[{idx}:v]"
+                if pad_ini > 0:
+                    fil_x.append(f"{ent}setpts=PTS-STARTPTS,fps={F},tpad=start_mode=clone:start_duration={pad_ini:.3f}[{rot}pi]")
+                    ent = f"[{rot}pi]"
+                fil_x += video_trecho(p, tt, ent, f"{rot}v", W, H, F, rascunho, dur, rot, extras=False, zoom_fixo=zf)
+                fil_x.append(f"[{rot}v]settb=AVTB,fps={F},format=yuv420p[{rot}]")
+                lados.append(rot)
+            fil_x += FX.trans_cruzada(lados[0], lados[1], f"{prox}x", tipo, dur, W, H, F, k_)
+            if p.get("_tmp"):
+                arq = os.path.join(p["_tmp"], f"transicao_{k:03d}.mkv")
+                fil_x.append(f"[{prox}x]format=yuv420p[vf]")
+                rodar_grafo(ent_x, fil_x, ["-map", "[vf]", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "24" if rascunho else "12",
+                                           "-pix_fmt", "yuv420p", "-r", str(F), "-t", f"{dur:.4f}", arq], f"transição do trecho {k}")
+                idx = len(entradas)
+                entradas.append(["-i", arq])
+                filtros.append(f"[{idx}:v]setpts=PTS-STARTPTS+{c - h:.4f}/TB[{prox}y]")
+            else:
+                filtros.append(f"[{prox}x]setpts=PTS-STARTPTS+{c - h:.4f}/TB[{prox}y]")
+            filtros.append(f"[{atual}][{prox}y]overlay=eof_action=pass:repeatlast=0:"
+                           f"enable='between(t,{c - h - 0.4 / F:.4f},{c + h - 0.6 / F:.4f})'[{prox}]")
+        else:
+            continue
+        atual = prox
+    return atual
+
+
+def trecho_em(p, tempo):
+    for t in p["trechos"]:
+        if t["_ini"] - 1e-6 <= tempo < t["_ini"] + t["_dur"]:
+            return t
+    return p["trechos"][-1]
+
+
+def efeitos_ativos(p):
+    return sorted((e for e in p.get("efeitos", []) if not e.get("desativado") and janela_efeito(e)[1] > janela_efeito(e)[0]),
+                  key=lambda e: float(e.get("de", 0)))
+
+
+def efeitos_linha(p, entradas, filtros, atual, W, H, F, off=0.0, jan=None):
+    """Lista "efeitos" (tempo final): punch, crash, tremida, destaque, flash. jan/off: como em transicoes."""
+    k_ = min(W, H) / 1080
+    for j, e in enumerate(efeitos_ativos(p)):
+        tipo = e.get("tipo")
+        a_abs, b_abs = janela_efeito(e)
+        if not dentro(jan, a_abs, b_abs):
+            continue
+        a, b = a_abs - off, b_abs - off
+        x, y = float(e.get("x", 0.5)), float(e.get("y", 0.42 if tipo in ("punch", "crash") else 0.45))
+        prox = f"ef{j}"
+        # câmera de um trecho empilhado: o efeito fica preso na faixa dela
+        reg = None
+        if e.get("camera") is not None:
+            bs = bandas(p, trecho_em(p, a_abs), H)
+            ci = int(e["camera"])
+            if bs and 0 <= ci < len(bs):
+                reg = bs[ci]
+        def aplicar(fn, x=x, y=y):
+            if reg:
+                y0, hb = reg
+                py = min(1.0, max(0.0, (y * H - y0) / hb))
+                return FX.regiao(atual, prox, 0, y0, W, hb, lambda r1, r2: fn(r1, r2, x, py, W, hb))
+            return fn(atual, prox, x, y, W, H)
+        if tipo == "punch":
+            filtros += aplicar(lambda r1, r2, px, py, w, h: FX.punch(r1, r2, F, a, b, float(e.get("zoom", 1.2)), px, py))
+        elif tipo == "crash":
+            filtros += aplicar(lambda r1, r2, px, py, w, h: FX.crash(r1, r2, F, a, b, float(e.get("zoom", 1.5)), px, py,
+                                                                      int(e.get("quadros", 3)), k_))
+        elif tipo == "tremida":
+            filtros += aplicar(lambda r1, r2, px, py, w, h: FX.tremida(r1, r2, F, a, b - a, float(e.get("forca", 1)), k_))
+        elif tipo == "flash":
+            sobe = min(0.06, (b - a) / 4)
+            filtros += FX.lampejo(atual, prox, F, W, H, a + sobe, sobe, b - a - sobe, float(e.get("forca", 0.9)))
+        elif tipo == "destaque":
+            def fn_dest(r1, r2, px, py, w, h):
+                png = os.path.join(p["_tmp"], f"destaque_{j}.png")
+                cor, alfa = FX.mascara_destaque(w, h, px, py, float(e.get("raio", 0.16)),
+                                                float(e.get("escurecer", 0.6)), e.get("anel", True), k_)
+                subprocess.run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i",
+                                f"color=c=black:s={w}x{h}:d=1,format=rgba", "-vf",
+                                f"geq=r='{cor}':g='{cor}':b='{cor}':a='{alfa}'", "-frames:v", "1", png], check=True)
+                idx = len(entradas)
+                entradas.append(["-loop", "1", "-framerate", str(F), "-t", f"{b - a + 0.1:.3f}", "-i", png])
+                return FX.destaque(r1, r2, F, w, h, a, b, f"[{idx}:v]", px, py, float(e.get("zoom", 1.15)))
+            filtros += aplicar(fn_dest)
+        else:
+            log(f"aviso: efeito {j} com tipo desconhecido '{tipo}' (pulado)")
+            continue
+        atual = prox
+    return atual
+
+
+def montar(p, textos, rascunho, so_trecho=None, prontos=None, base_so=False):
     """Grafo inteiro. so_trecho=k: só o trecho k (vídeo+áudio prontos, pra pré-render).
     prontos=lista ffconcat dos trechos já prontos: entra como uma entrada só, no lugar do concat."""
     W, H, F = p["formato"]["largura"], p["formato"]["altura"], p["formato"]["fps"]
@@ -372,29 +715,9 @@ def montar(p, textos, rascunho, so_trecho=None, prontos=None):
         idx = len(entradas)
         if t["_imagem"]:
             entradas.append(["-loop", "1", "-framerate", str(F), "-t", f"{dur:.3f}", "-i", cam])
-        else:
-            entradas.append(["-threads", "1", "-ss", f"{float(t['de']):.3f}", "-t", f"{dur:.3f}", "-i", cam])  # 1 thread por entrada: menos memória
-        z = float(t.get("zoom", 1) or 1)
-        cw, ch = par(W * z), par(H * z)
-        cobrir = f"scale={cw}:{ch}:force_original_aspect_ratio=increase,crop={W}:{H}"
-        pre = f"[{idx}:v]setpts=PTS-STARTPTS,fps={F}"
-        if t["midia"] in p["_layout"]:  # bruto do OmeTV: recorta as câmeras e empilha em pé, só neste trecho
-            filtros.append(f"{pre},{empilhar_filtro(p['_layout'][t['midia']], W, H, f'e{k}')}[emp{k}]")
-            pre = f"[emp{k}]null"
-        enc = t.get("encaixe", "cobrir")
-        if enc == "borrado":
-            filtros.append(f"{pre},split[bg{k}][fg{k}]")
-            filtros.append(f"[bg{k}]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},gblur=sigma={20 if rascunho else 40},eq=brightness=-0.08[bgb{k}]")
-            filtros.append(f"[fg{k}]scale={par(W * z)}:{par(H * z)}:force_original_aspect_ratio=decrease[fgs{k}]")
-            filtros.append(f"[bgb{k}][fgs{k}]overlay=(W-w)/2:(H-h)/2,setsar=1,format=yuv420p,"
-                           f"tpad=stop_mode=clone:stop_duration={dur:.3f},trim=duration={dur:.3f}[v{k}]")
-        else:
-            if enc == "conter":
-                esc = f"scale={W}:{H}:force_original_aspect_ratio=decrease,pad={W}:{H}:(ow-iw)/2:(oh-ih)/2:black"
-            else:
-                esc = cobrir
-            filtros.append(f"{pre},{esc},setsar=1,format=yuv420p,"
-                           f"tpad=stop_mode=clone:stop_duration={dur:.3f},trim=duration={dur:.3f}[v{k}]")
+        else:  # lê só o que sai do arquivo; o congelado (v7.23) é o tpad repetindo o último quadro
+            entradas.append(["-threads", "1", "-ss", f"{float(t['de']):.3f}", "-t", f"{t['_src']:.3f}", "-i", cam])  # 1 thread por entrada: menos memória
+        filtros += video_trecho(p, t, f"[{idx}:v]", f"v{k}", W, H, F, rascunho, dur, f"t{k}")
 
         info = t["_info"]
         fade = min(0.012, dur / 4)
@@ -422,8 +745,11 @@ def montar(p, textos, rascunho, so_trecho=None, prontos=None):
         n = len(p["trechos"])
         filtros.append("".join(vs_as) + f"concat=n={n}:v=1:a=1[vc][ac]")
 
+    # transições entre trechos (v7.23), depois clipes por cima, efeitos da linha do tempo, granulado e textos
+    # base_so: sem transições, efeitos, granulado e textos (render em passadas, v7.23)
+    atual = "vc" if base_so else transicoes(p, entradas, filtros, "vc", W, H, F, rascunho)
+
     # clipes por cima (camadas): pista maior fica por cima; texto vai por cima de tudo
-    atual = "vc"
     sobre = sorted((o for o in p.get("sobre", []) if not o.get("desativado")), key=lambda o: o.get("pista", 0))
     aud_sobre = []
     for j, o in enumerate(sobre):
@@ -440,16 +766,58 @@ def montar(p, textos, rascunho, so_trecho=None, prontos=None):
         if o["midia"] in p["_layout"]:
             filtros.append(f"{pre},{empilhar_filtro(p['_layout'][o['midia']], W, H, f'so{j}')}[soe{j}]")
             pre = f"[soe{j}]null"
-        filtros.append(f"{pre},scale={larg}:-2,format=yuva420p,setpts=PTS+{em:.3f}/TB[so{j}]")
-        x = f"{float(o.get('x', 0)) * k:.1f}"
-        y = f"{float(o['y']) * k:.1f}" if o.get("y") is not None else "(H-h)/2"
-        filtros.append(f"[{atual}][so{j}]overlay={x}:{y}:eof_action=pass:enable='between(t,{em:.3f},{em + dur:.3f})'[vso{j}]")
+        acab = FX.filtro_cor(o.get("cor")) + ("hflip," if o.get("espelhar") else "")
+        fades = []
+        if o.get("entrada") == "surgir":
+            fades.append(f"fade=t=in:st=0:d={min(0.2, dur / 3):.3f}:alpha=1")
+        if o.get("saida") == "sumir":
+            fades.append(f"fade=t=out:st={max(0, dur - min(0.2, dur / 3)):.3f}:d={min(0.2, dur / 3):.3f}:alpha=1")
+        fades = "," + ",".join(fades) if fades else ""
+        en = f"enable='between(t,{em:.3f},{em + dur:.3f})'"
+        metade = o.get("metade")
+        if metade in ("esquerda", "direita", "cima", "baixo"):  # tela dividida (v7.23)
+            hw, hh = (par(W / 2) if metade in ("esquerda", "direita") else W), (H if metade in ("esquerda", "direita") else par(H / 2))
+            ox, oy = {"esquerda": (0, 0), "direita": (W - hw, 0), "cima": (0, 0), "baixo": (0, H - hh)}[metade]
+            bx, by = {"esquerda": (W - hw, 0), "direita": (0, 0), "cima": (0, H - hh), "baixo": (0, 0)}[metade]
+            filtros.append(f"{pre},scale={hw}:{hh}:force_original_aspect_ratio=increase,crop={hw}:{hh},setsar=1,{acab}"
+                           f"format=yuva420p{fades},setpts=PTS+{em:.3f}/TB[so{j}]")
+            filtros.append(f"[{atual}]split[sb{j}a][sb{j}b]")
+            filtros.append(f"[sb{j}b]crop={hw}:{hh}:{(W - hw) // 2}:{(H - hh) // 2}[sb{j}c]")
+            filtros.append(f"[sb{j}a][sb{j}c]overlay={bx}:{by}:{en}[sb{j}d]")
+            filtros.append(f"[sb{j}d][so{j}]overlay={ox}:{oy}:eof_action=pass:{en}[vso{j}]")
+        else:
+            mola = FX.escala_mola(o.get("entrada"), o.get("saida"), dur, F)
+            if mola:
+                esc = f"scale=w='max(2,trunc({larg}*({mola})/2)*2)':h=-2:eval=frame"
+            else:
+                esc = f"scale={larg}:-2"
+            filtros.append(f"{pre},{acab}{esc},format=yuva420p{fades},setpts=PTS+{em:.3f}/TB[so{j}]")
+            x0 = float(o.get('x', 0)) * k
+            if o["midia"] in p["_layout"]:
+                alt0 = larg * H / W
+            else:
+                iw, ih = o["_info"].get("largura") or 16, o["_info"].get("altura") or 9
+                alt0 = larg * ih / iw
+            if mola:  # cresce e encolhe em volta do centro do lugar dele
+                x = f"{x0 + larg / 2:.1f}-w/2"
+                y = f"{float(o['y']) * k + alt0 / 2:.1f}-h/2" if o.get("y") is not None else "(H-h)/2"
+            else:
+                x = f"{x0:.1f}"
+                y = f"{float(o['y']) * k:.1f}" if o.get("y") is not None else "(H-h)/2"
+            filtros.append(f"[{atual}][so{j}]overlay=x='{x}':y='{y}':eof_action=pass:{en}[vso{j}]")
         atual = f"vso{j}"
         if not (o.get("mudo") or o["_imagem"] or o["_info"]["audios"] == 0):
             fx = (o.get("faixas") or [{"faixa": 0}])[0].get("faixa", 0)
             filtros.append(f"[{idx}:a:{fx}]asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,"
                            f"{tratar_voz(o)}atrim=duration={dur:.3f},volume={float(o.get('volume', 1.0)):.4f},adelay={int(round(em * 1000))}:all=1[sa{j}]")
             aud_sobre.append(f"[sa{j}]")
+
+    if not base_so:
+        atual = efeitos_linha(p, entradas, filtros, atual, W, H, F)
+    gr = FX.filtro_granulado(p.get("granulado")) if not base_so else ""
+    if gr:
+        filtros.append(f"[{atual}]{gr}[vgr]")
+        atual = "vgr"
 
     # textos por cima
     if textos:
@@ -508,6 +876,14 @@ def medir_lufs(cam):
     return json.loads(m.group(0)) if m else None
 
 
+CAMPOS_EFEITO_TRECHO = ("movimento", "balanco", "cor", "espelhar", "congelar", "foco")
+
+
+def efeito_no_trecho(t):
+    """Trecho com efeito (v7.23) vai pelo pré-render: o grafo grande cabe na memória."""
+    return any(t.get(c) for c in CAMPOS_EFEITO_TRECHO)
+
+
 LIMITE_TRECHOS = 6  # acima disso cada trecho é renderizado sozinho antes (um decodificador por vez)
 
 
@@ -542,34 +918,148 @@ def pre_render_trechos(p, rascunho, tmp):
     return cam
 
 
+def passada_unica(p, entradas, filtros, rascunho, tmp, saida):
+    """O grafo inteiro num ffmpeg só (projeto sem efeito de linha do tempo/transição)."""
+    script = os.path.join(tmp, "grafo.txt")
+    with open(script, "w", encoding="utf-8") as f:
+        f.write(";\n".join(filtros))
+    bruto = os.path.join(tmp, "sem_loudnorm.mp4")
+    F = p["formato"]["fps"]
+    # a máquina dos agentes tem 2 GB pra todos: limita threads e buffers do ffmpeg
+    cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-stats", "-filter_complex_threads", "2"]
+    for e in entradas:
+        cmd += e
+    cmd += ["-filter_complex_script", script, "-map", "[vf]", "-map", "[af]"] + (["-map", "[efx]"] if p.get("_duck") else []) + [
+            "-c:v", "libx264", "-preset", "ultrafast", "-threads", "2", "-x264-params", "rc-lookahead=10",
+            "-crf", "28" if rascunho else "18", "-pix_fmt", "yuv420p", "-r", str(F),
+            "-c:a", "pcm_f32le", "-t", f"{p['_total']:.3f}", bruto.replace(".mp4", ".mkv")]
+    bruto = bruto.replace(".mp4", ".mkv")
+    r = subprocess.run(cmd)
+    if r.returncode != 0:
+        shutil.copy(script, os.path.join(os.path.dirname(os.path.abspath(saida)), "grafo_com_erro.txt"))
+        with open(os.path.join(os.path.dirname(os.path.abspath(saida)), "comando_com_erro.json"), "w", encoding="utf-8") as f:
+            json.dump(cmd, f)
+        raise ErroProjeto("ffmpeg falhou (grafo salvo em grafo_com_erro.txt)")
+    return bruto
+
+
+def janelas_efeitos(p):
+    """Janelas (início, fim) do vídeo final que têm transição ou efeito da linha do tempo, já juntas."""
+    F = p["formato"]["fps"]
+    total = p["_total"]
+    js = []
+    for k in range(len(p["trechos"])):
+        jt = janela_transicao(p, k)
+        if jt:
+            js.append((jt[3], jt[4]))
+    for e in efeitos_ativos(p):
+        js.append(janela_efeito(e))
+    out = []
+    for a, b in sorted(js):
+        a = max(0.0, math.floor(a * F - 1) / F)
+        b = min(total, math.ceil(b * F + 1) / F)
+        if b - a < 1 / F:
+            continue
+        if out and a <= out[-1][1] + 0.5:
+            out[-1][1] = max(out[-1][1], b)
+        else:
+            out.append([a, b])
+    # cola na ponta se sobrou pedaço menor que meio segundo
+    for w in out:
+        if w[0] < 0.5:
+            w[0] = 0.0
+        if total - w[1] < 0.5:
+            w[1] = total
+    return [(round(a * F) / F, round(b * F) / F) for a, b in out]
+
+
+def em_passadas(p, textos, rascunho, pre, tmp, janelas, saida):
+    """Render com efeitos em 3 passadas, pra memória não crescer com o número de efeitos (2 GB pra todos):
+    1) vídeo base (trechos + clipes por cima) cortado em pedaços exatamente nas pontas das janelas;
+    2) cada janela com efeito/transição renderizada sozinha a partir do pedaço dela;
+    3) pedaços em sequência + granulado + textos, com o áudio da passada 1."""
+    F = p["formato"]["fps"]
+    total = p["_total"]
+    W, H = p["formato"]["largura"], p["formato"]["altura"]
+    if rascunho:
+        W, H = W // 2, H // 2
+    crf = "24" if rascunho else "12"
+    pontas = sorted({x for w in janelas for x in w if 1 / F / 2 < x < total - 1 / F / 2})
+    marcas = ",".join(f"{(round(x * F) - 0.1) / F:.6f}" for x in pontas)
+    # 1) base
+    entradas, filtros = montar(p, None, rascunho, prontos=pre, base_so=True)
+    audio = os.path.join(tmp, "audio_base.mkv")
+    saidas = ["-map", "[vf]", "-c:v", "libx264", "-preset", "ultrafast", "-crf", crf, "-pix_fmt", "yuv420p",
+              "-r", str(F), "-t", f"{total:.4f}"]
+    if marcas:
+        saidas += ["-force_key_frames", marcas, "-f", "segment", "-segment_times", marcas, "-reset_timestamps", "1",
+                   "-segment_format", "matroska", os.path.join(tmp, "pedaco_%04d.mkv")]
+    else:
+        saidas += [os.path.join(tmp, "pedaco_0000.mkv")]
+    saidas += ["-map", "[af]"] + (["-map", "[efx]"] if p.get("_duck") else []) + ["-c:a", "pcm_f32le", "-t", f"{total:.4f}", audio]
+    rodar_grafo(entradas, filtros, saidas, "passada 1 (vídeo base)")
+    pedacos = sorted(f for f in os.listdir(tmp) if f.startswith("pedaco_") and f.endswith(".mkv"))
+    pontas_todas = [0.0] + pontas + [total]
+    if len(pedacos) != len(pontas_todas) - 1:
+        raise ErroProjeto(f"passada 1: esperava {len(pontas_todas) - 1} pedaços e saíram {len(pedacos)}")
+    arquivos = [os.path.join(tmp, f) for f in pedacos]
+    # 2) janelas
+    for a, b in janelas:
+        i = min(range(len(pontas_todas) - 1), key=lambda i: abs(pontas_todas[i] - a))
+        ent = [["-threads", "1", "-i", arquivos[i]]]
+        fil = [f"[0:v]setpts=PTS-STARTPTS,fps={F}[w0]"]
+        atual = transicoes(p, ent, fil, "w0", W, H, F, rascunho, off=a, jan=(a, b))
+        atual = efeitos_linha(p, ent, fil, atual, W, H, F, off=a, jan=(a, b))
+        fil.append(f"[{atual}]format=yuv420p[vf]")
+        novo = os.path.join(tmp, f"janela_{i:04d}.mkv")
+        rodar_grafo(ent, fil, ["-map", "[vf]", "-c:v", "libx264", "-preset", "ultrafast", "-crf", crf, "-pix_fmt", "yuv420p",
+                               "-r", str(F), "-t", f"{b - a:.4f}", novo], f"efeitos de {a:.2f}s a {b:.2f}s")
+        arquivos[i] = novo
+    log(f"{len(janelas)} janela(s) com efeito prontas")
+    # 3) junta + granulado + textos
+    lista = os.path.join(tmp, "pedacos.ffconcat")
+    with open(lista, "w", encoding="utf-8") as f:
+        f.write("ffconcat version 1.0\n" + "".join(f"file '{ff_caminho(c)}'\n" for c in arquivos))
+    ent = [["-f", "concat", "-safe", "0", "-i", lista], ["-i", audio]]
+    fil = [f"[0:v]setpts=N/{F}/TB[v0]"]
+    atual = "v0"
+    gr = FX.filtro_granulado(p.get("granulado"))
+    if gr:
+        fil.append(f"[{atual}]{gr}[vgr]")
+        atual = "vgr"
+    if textos:
+        ent.append(["-f", "concat", "-safe", "0", "-i", textos])
+        esc_txt = f",scale={W}:{H}" if rascunho else ""
+        fil.append(f"[2:v]fps={F}{esc_txt},format=yuva420p[txt]")
+        fil.append(f"[{atual}][txt]overlay=0:0:eof_action=pass:format=yuv420[vt]")
+        atual = "vt"
+    fil.append(f"[{atual}]null[vf]")
+    bruto = os.path.join(tmp, "sem_loudnorm.mkv")
+    rodar_grafo(ent, fil, ["-map", "[vf]", "-map", "1:a", "-c:v", "libx264", "-preset", "ultrafast", "-threads", "2",
+                           "-x264-params", "rc-lookahead=10", "-crf", "28" if rascunho else "18", "-pix_fmt", "yuv420p",
+                           "-r", str(F), "-c:a", "copy", "-t", f"{total:.3f}", bruto], "passada 3 (junta e textos)")
+    return bruto
+
+
 def render(p, saida, rascunho):
     t0 = time.time()
     tmp = tempfile.mkdtemp(prefix="render_")
     try:
+        p["_tmp"] = tmp
         textos = desenhar_textos(p, tmp)
         log(f"textos prontos ({time.time() - t0:.1f}s)")
         pre = None
-        if len(p["trechos"]) > LIMITE_TRECHOS:
+        if len(p["trechos"]) > LIMITE_TRECHOS or any(efeito_no_trecho(t) for t in p["trechos"]):
             pre = pre_render_trechos(p, rascunho, tmp)
-        entradas, filtros = montar(p, textos, rascunho, prontos=pre)
-        script = os.path.join(tmp, "grafo.txt")
-        with open(script, "w", encoding="utf-8") as f:
-            f.write(";\n".join(filtros))
-        bruto = os.path.join(tmp, "sem_loudnorm.mp4")
+        janelas = janelas_efeitos(p)
+        if janelas:
+            bruto = em_passadas(p, textos, rascunho, pre, tmp, janelas, saida)
+            entradas = None
+        else:
+            entradas, filtros = montar(p, textos, rascunho, prontos=pre)
         F = p["formato"]["fps"]
-        # a máquina dos agentes tem 2 GB pra todos: limita threads e buffers do ffmpeg
-        cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-stats", "-filter_complex_threads", "2"]
-        for e in entradas:
-            cmd += e
-        cmd += ["-filter_complex_script", script, "-map", "[vf]", "-map", "[af]"] + (["-map", "[efx]"] if p.get("_duck") else []) + [
-                "-c:v", "libx264", "-preset", "ultrafast", "-threads", "2", "-x264-params", "rc-lookahead=10",
-                "-crf", "28" if rascunho else "18", "-pix_fmt", "yuv420p", "-r", str(F),
-                "-c:a", "pcm_f32le", "-t", f"{p['_total']:.3f}", bruto.replace(".mp4", ".mkv")]
-        bruto = bruto.replace(".mp4", ".mkv")
-        r = subprocess.run(cmd)
-        if r.returncode != 0:
-            shutil.copy(script, os.path.join(os.path.dirname(os.path.abspath(saida)), "grafo_com_erro.txt"))
-            raise ErroProjeto("ffmpeg falhou (grafo salvo em grafo_com_erro.txt)")
+        if entradas is not None:
+            bruto = passada_unica(p, entradas, filtros, rascunho, tmp, saida)
         log(f"vídeo montado ({time.time() - t0:.1f}s)")
 
         # volume final: ganho fixo + limitador de pico, medido e corrigido. O loudnorm "linear" do ffmpeg
@@ -605,7 +1095,8 @@ def render(p, saida, rascunho):
         fim = medir_lufs(saida)
         log(f"pronto: {saida}  ({time.time() - t0:.1f}s, {fim['input_i'] if fim else '?'} LUFS)")
     finally:
-        shutil.rmtree(tmp, ignore_errors=True)
+        if not os.environ.get("KINGBOT_GUARDAR_TMP"):
+            shutil.rmtree(tmp, ignore_errors=True)
 
 
 def quadros(saida, tempos):
@@ -629,11 +1120,16 @@ def main():
     ap.add_argument("--rascunho", action="store_true")
     ap.add_argument("--info", action="store_true")
     ap.add_argument("--quadros", nargs="*", type=float, default=[])
+    ap.add_argument("--xml", action="store_true", help="só exporta o XML do Premiere (motor/premiere.py), sem renderizar")
     a = ap.parse_args()
     try:
         p = ler_projeto(a.projeto)
         info(p)
         if a.info:
+            return
+        if a.xml:
+            import premiere
+            premiere.exportar(a.projeto)
             return
         nome = p.get("nome") or os.path.splitext(os.path.basename(a.projeto))[0]
         saida = a.saida or os.path.join(p["_base"], f"{nome}{'_rascunho' if a.rascunho else ''}.mp4")

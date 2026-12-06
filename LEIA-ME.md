@@ -45,6 +45,7 @@ Caminhos de mídia são relativos ao projeto.json. Tempos em segundos.
   - legenda: `en` (branca, em cima da divisória) e/ou `pt` (amarela, caixa alta, embaixo). Override por legenda: `"estilo": {"cor_pt": "#7fd4ff"}` (ex.: outra pessoa falando).
   - Fala em português: `"idioma": "pt"` no roteiro (ou, sem idioma no roteiro, transcrição toda em pt nos cortes) liga `estilo.legenda.so_pt` e já copia o original pro `pt` (nada pra traduzir). Com `so_pt` só sai a amarela (o `pt`, ou o `en` se o `pt` estiver vazio). Na página: Estilo das legendas > "Fala em português".
   - `sfx`: `duracao` opcional corta o som.
+  - No ROTEIRO (v7.21), sfx pela fala, sem calcular segundo: `{"som": "C:/caminho/boom.mp3", "na": "Ô filho da puta!", "quando": "fim", "atraso": 0.05, "volume": 1.0}`. O fazer.py acha a fala nas palavras do bruto (1ª vez que ela entra no vídeo, tolera diferença pequena), põe o som em `midia` (`sfx_<nome>`) e grava `em` no projeto. `quando`: `fim` (padrão) ou `inicio`. Frase não achada ou som que não existe vão pro `conferir.md` em "Resolver antes do final"; a lista de efeitos sai em "Efeitos sonoros". O formato do projeto (`midia` + `em`) continua valendo no roteiro.
 - `estilo.legenda`: `fonte_en`, `fonte_pt` (nome do Google Fonts, tem que estar em `motor/baixar_fontes.py`), `y` (divisória entre EN e PT), `largura`, `tam_en`, `tam_pt`, `cor_en`, `cor_pt`, `contorno_en`, `contorno_pt`, `espaco`.
 - `estilo.balao`: `fonte`, `y`, `tam`, `largura`, `fundo`, `cor`; `"quebra": true` no balão deixa o texto quebrar linha.
 
@@ -129,6 +130,33 @@ Isso evita recodificar o vídeo inteiro antes de começar (era o passo mais lent
 - Saída e leitura de subprocesso em UTF-8 (no Windows o pipe era cp1252 e quebrava com emoji).
 - Fora do King Bot (sem `_compartilhados`) não tenta se atualizar.
 - Pacote do PC: `agente-pc/pacote/agente` (AGENTS.md pro agy, editor, transcritor, instalar.bat, ponte.py) zipado em `agente-pc/agente-zaza.zip`.
+
+## XML pro Premiere (v7.22, 03/12/2026, pedido do Zaza)
+```
+python3 motor/premiere.py pasta/projeto.json      # pasta/<nome>_premiere/ + <nome>_premiere.zip
+python3 motor/render.py   pasta/projeto.json --xml   # o mesmo, pelo render
+python3 motor/fazer.py    pasta/roteiro.json --final # vídeo final + XML juntos (sempre)
+```
+- No Premiere: Arquivo > Importar > `<nome>.xml`. Abre uma sequência 1080x1920 (ou 1920x1080) montada igual ao render.
+- Trilhas: V1/V2... trechos (bruto do OmeTV = uma trilha por câmera, cada uma com Crop + Escala + Posição; `borrado` = fundo com Gaussian Blur na V1 e o clipe inteiro na V2); depois os clipes por cima (uma trilha por pista); depois os textos (uma PNG transparente por legenda e pelo balão, mesmo visual do render); por último o vídeo final do render DESLIGADO, pra comparar (só quando já existe). Áudio: uma trilha por faixa do arquivo (volume do trecho x faixa em Audio Levels), som dos clipes por cima, efeitos (inicio/duracao viram in/out), música (repete se acabar, fade de 1 s no fim).
+- `<nome>.srt` com EN e PT, pra quem quiser legenda nativa.
+- Caminhos: no Linux (King Bot) relativos, com a mídia dentro da pasta e zip pronto pra mandar; mídia acima de 100 MB vai só nos pedaços usados (2 s de folga, H.264 + PCM em .mov), `--midia-inteira` desliga. No Windows (PC do Zaza) absolutos, apontando pros arquivos originais, sem zip. `--relativo`/`--absoluto` forçam.
+- Se o Premiere abrir com mídia offline: Vincular mídia, aponta o primeiro arquivo dentro de `<nome>_premiere/midia` e ele acha o resto.
+- NÃO vai pro XML (o render faz): ducking, volume final em -14 LUFS, reduzir ruído, realçar voz, fundo do borrado 8% mais escuro. Fica escrito no marcador "Leia" no começo da sequência.
+- Conferido aqui: XML lido pelo OpenTimelineIO (tempos certos) e um montador independente que lê o XML e monta o quadro bateu com o render (OmeTV empilhado, clipe por cima, borrado, conter, foto, zoom, pedaços). Não dá pra abrir o Premiere aqui: a semântica de Escala/Centro/Crop vem da documentação do formato.
+
+## Efeitos e transições (v7.23, 06/12/2026, pedido do Zaza)
+Contrato completo (campos, padrões, o que cada um faz): `ESPEC-EFEITOS.md`. Pesquisa com os números: `pesquisa-efeitos/relatorio.md` no workspace do code guide.
+- No trecho: `foco` (centro do zoom), `movimento` (aproximar/afastar lento, curva S), `balanco` (câmera na mão), `espelhar`, `cor` (brilho, contraste, saturacao, temperatura), `transicao` (entrando no trecho: zoom, dissolver, escurecer, chicote, flash, glitch, desfoque) e `congelar` (segura o último quadro `dur` s, com flash e aproximar opcionais; conta na duração do trecho).
+- Lista `efeitos` (tempo final, como sfx): `punch` (zoom de corte), `crash` (crash zoom), `tremida`, `destaque` (escurece em volta + anel + zoom), `flash`. `camera` prende o efeito numa câmera do OmeTV empilhado.
+- Clipe por cima: `entrada`/`saida` (`mola`, `surgir`/`sumir`), `espelhar`, `cor`, `metade` (tela dividida).
+- Legenda/balão: `animar: "palavra"` (no item ou em `estilo.legenda.animar` / `estilo.balao.animar`; `"nenhum"` no item desliga).
+- Projeto: `granulado` 0 a 1.
+- Roteiro (fazer.py): os mesmos campos de trecho podem vir em cada corte (`{"de": 12.4, "ate": 21, "transicao": {"tipo": "zoom"}, "movimento": {"tipo": "aproximar"}}`), e `efeitos`/`granulado` no roteiro vão pro projeto. O congelar empurra as legendas que vêm depois.
+- Como o render faz (memória: a máquina tem 2 GB pra todos): trecho com efeito vai pelo pré-render (um ffmpeg por trecho). Com transição ou efeito na linha do tempo, o render vira 3 passadas: (1) vídeo base cortado em pedaços exatamente nas pontas das janelas com efeito, (2) cada janela renderizada sozinha, (3) pedaços em sequência + granulado + textos, com o áudio da passada 1. Medido em 06/12 (teste_efeitos, 19,5 s, 4 trechos, 5 efeitos, 4 transições): pico ~210 MB no rascunho; o grafo único antigo passava de 800 MB e morria.
+- Dissolver e chicote usam a sobra do arquivo antes/depois do corte (como o Premiere); sem sobra, repete o quadro da ponta.
+- Premiere: dissolver vira Cross Dissolve, foco entra na Escala/Centro e o congelado vira foto do último quadro; o resto fica listado no marcador "Leia" com o tempo (a trilha de referência do render mostra como ficou).
+- Teste: `exemplos/teste_efeitos/projeto.json` (vertical OmeTV, todos os efeitos) e `projeto_h.json` (horizontal 1920x1080).
 
 ## Fontes
 

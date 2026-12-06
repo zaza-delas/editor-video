@@ -31,5 +31,5 @@
   "regras": {"alvo": [20, 30], "max_sem_fala": 4},
   "_regras": "o fazer.py confere: duração no alvo, nada de max_sem_fala segundos sem legenda nova, final seco no fecho.",
   "sfx": [],
-  "_sfx": "opcional, igual ao projeto.json: [{\"midia\": \"vineboom\", \"em\": 1.07}] com tempo NO VÍDEO FINAL (a mídia tem que estar em midia do projeto). Mais fácil: o editorzin põe depois da prévia."
+  "_sfx": "opcional: [{\"som\": \"C:/Users/Isaiah/Videos/Editing Pack/boom.mp3\", \"na\": \"fala exata\", \"quando\": \"fim\", \"atraso\": 0.05, \"volume\": 1.0}]. O fazer.py acha o tempo pela fala. Também aceita o formato do projeto ({\"midia\", \"em\"} com tempo no vídeo final)."
 }

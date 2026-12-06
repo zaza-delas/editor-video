@@ -1,0 +1,635 @@
+"""v7.22 (03/12/2026): exporta o projeto.json como XML pro Premiere (formato Final Cut 7, o que o Premiere importa).
+
+  python3 motor/premiere.py pasta/projeto.json            # cria pasta/<nome>_premiere/ (+ .zip quando os caminhos são relativos)
+  python3 motor/render.py   pasta/projeto.json --xml      # mesma coisa, pelo render (sem renderizar)
+  python3 motor/fazer.py    pasta/roteiro.json --final    # o final já sai com o XML junto
+
+O que sai em <nome>_premiere/:
+  <nome>.xml        Arquivo > Importar no Premiere: abre a sequência montada
+  <nome>.srt        as legendas (EN e PT) pra quem quiser legenda nativa do Premiere
+  textos/*.png      uma imagem transparente por legenda e pelo balão (mesmo visual do render)
+  midia/            os arquivos usados (só no modo relativo; no modo absoluto o XML aponta pro original)
+
+Trilhas:
+  V1, V2...   os trechos. Bruto do OmeTV (empilhar) = uma trilha por câmera, cada uma com Crop + posição;
+              "borrado" = fundo borrado na V1 e o clipe inteiro na V2
+  depois      clipes por cima (sobre), uma trilha por pista
+  depois      textos (legendas e balão), em cima de tudo
+  última      o vídeo do render (<nome>.mp4), DESLIGADO, pra comparar (só se já existir)
+  A1, A2...   faixas de áudio dos trechos (faixa do arquivo = trilha), som dos clipes por cima, efeitos, música
+
+O que NÃO vai pro XML (faz no Premiere se quiser): ducking, volume final em -14 LUFS, reduzir ruído, realçar voz,
+fundo do borrado um pouco mais escuro. Fica escrito no marcador do começo da sequência.
+"""
+import argparse
+import html
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unicodedata
+import urllib.parse
+import zipfile
+from pathlib import Path
+from xml.sax.saxutils import escape
+
+AQUI = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, AQUI)
+import render as R  # noqa: E402
+
+log = R.log
+
+
+# ------------------------------------------------------------------ utilidades
+
+def _ascii(t):
+    return unicodedata.normalize("NFKD", str(t or "")).encode("ascii", "ignore").decode()
+
+
+def nome_limpo(t, padrao="arquivo"):
+    base = re.sub(r"[^A-Za-z0-9._-]+", "_", _ascii(t)).strip("._")
+    return base or padrao
+
+
+def dims(cam):
+    """(largura, altura) do vídeo/imagem, já girado se o arquivo tem rotação."""
+    out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                          "stream=width,height:stream_side_data=rotation:stream_tags=rotate", "-of", "json", cam],
+                         capture_output=True, text=True, encoding="utf-8", errors="replace").stdout
+    import json
+    try:
+        s = json.loads(out)["streams"][0]
+    except Exception:
+        return None
+    w, h = int(s.get("width") or 0), int(s.get("height") or 0)
+    rot = s.get("tags", {}).get("rotate")
+    for sd in s.get("side_data_list", []) or []:
+        if "rotation" in sd:
+            rot = sd["rotation"]
+    if rot is not None and abs(int(float(rot))) % 180 == 90:
+        w, h = h, w
+    return (w, h) if w and h else None
+
+
+def url_absoluta(caminho):
+    p = str(Path(caminho).resolve()).replace("\\", "/")
+    if re.match(r"^[A-Za-z]:/", p):
+        return "file://localhost/" + urllib.parse.quote(p, safe="/:")
+    return "file://localhost" + urllib.parse.quote(p, safe="/")
+
+
+def ganho_xml(v):
+    return max(0.00003, min(31.6228, float(v)))
+
+
+# ------------------------------------------------------------------ XML
+
+class Seq:
+    def __init__(self, fps, W, H, relativo, pasta_saida):
+        self.tb = int(round(fps))
+        self.ntsc = abs(fps - self.tb) > 0.01
+        self.W, self.H = W, H
+        self.relativo = relativo
+        self.saida = pasta_saida
+        self.arquivos = {}   # caminho original -> id
+        self.copias = {}     # caminho original -> caminho relativo dentro da saída
+        self.n = 0
+
+    def rate(self):
+        return f"<rate><timebase>{self.tb}</timebase><ntsc>{'TRUE' if self.ntsc else 'FALSE'}</ntsc></rate>"
+
+    def caminho_xml(self, cam, sub="midia"):
+        """Caminho que vai no <pathurl>. Relativo: liga/copia o arquivo pra dentro da pasta de saída."""
+        if not self.relativo:
+            return url_absoluta(cam)
+        if cam not in self.copias:
+            if os.path.abspath(cam).startswith(os.path.abspath(self.saida) + os.sep):
+                rel = os.path.relpath(cam, self.saida).replace("\\", "/")
+            else:
+                nome = nome_limpo(os.path.basename(cam))
+                usados = set(self.copias.values())
+                b, e = os.path.splitext(nome)
+                k = 1
+                while f"{sub}/{nome}" in usados:
+                    k += 1
+                    nome = f"{b}_{k}{e}"
+                rel = f"{sub}/{nome}"
+                dest = os.path.join(self.saida, rel)
+                os.makedirs(os.path.dirname(dest), exist_ok=True)
+                if os.path.exists(dest):
+                    os.remove(dest)
+                real = os.path.realpath(cam)   # midia/ às vezes é atalho (symlink): liga no arquivo de verdade
+                try:
+                    os.link(real, dest)
+                except OSError:
+                    shutil.copy2(real, dest)
+            self.copias[cam] = rel
+        return urllib.parse.quote(self.copias[cam], safe="/")
+
+    def arquivo(self, cam, dur_f, tam=None, audios=0, video=True):
+        if cam in self.arquivos:
+            return f'<file id="{self.arquivos[cam]}"/>'
+        fid = f"arq-{len(self.arquivos) + 1}"
+        self.arquivos[cam] = fid
+        mid = ""
+        if video:
+            fw, fh = tam or (self.W, self.H)
+            mid += (f"<video><samplecharacteristics>{self.rate()}<width>{fw}</width><height>{fh}</height>"
+                    "<anamorphic>FALSE</anamorphic><pixelaspectratio>square</pixelaspectratio><fielddominance>none</fielddominance>"
+                    "</samplecharacteristics></video>")
+        for _ in range(audios):
+            mid += ("<audio><samplecharacteristics><depth>16</depth><samplerate>48000</samplerate></samplecharacteristics>"
+                    "<channelcount>2</channelcount></audio>")
+        return (f'<file id="{fid}"><name>{escape(os.path.basename(cam))}</name><pathurl>{escape(self.caminho_xml(cam))}</pathurl>'
+                f"{self.rate()}<duration>{dur_f}</duration><media>{mid}</media></file>")
+
+    def clip(self, nome, cam, ini, fim, entrada, dur_arq, tam=None, audios=0, video=True, faixa_audio=None,
+             filtros="", ligado=True, imagem=False):
+        """faixa_audio=None: clipe de vídeo; número (0, 1...) = clipe de áudio daquela faixa do arquivo."""
+        self.n += 1
+        trilha = ""
+        if faixa_audio is not None:
+            trilha = f"<sourcetrack><mediatype>audio</mediatype><trackindex>{faixa_audio + 1}</trackindex></sourcetrack>"
+        elif imagem:
+            trilha = "<sourcetrack><mediatype>video</mediatype><trackindex>1</trackindex></sourcetrack>"
+        extra = "<alphatype>straight</alphatype>" if imagem else ""
+        return (f'<clipitem id="clip-{self.n}"><name>{escape(nome)}</name><enabled>{"TRUE" if ligado else "FALSE"}</enabled>'
+                f"<duration>{dur_arq}</duration>{self.rate()}<start>{ini}</start><end>{fim}</end>"
+                f"<in>{entrada}</in><out>{entrada + fim - ini}</out>{extra}"
+                f"{self.arquivo(cam, dur_arq, tam=tam, audios=audios, video=video)}{trilha}{filtros}</clipitem>")
+
+
+def f_movimento(escala, cx, cy, W, H):
+    """Basic Motion do Premiere: escala em % do tamanho original do arquivo; centro = onde cai o meio do
+    arquivo, em fração do quadro a partir do centro (0,0 = meio; 0,5 = borda direita/de baixo)."""
+    return ("<filter><effect><name>Basic Motion</name><effectid>basic</effectid><effectcategory>motion</effectcategory>"
+            "<effecttype>motion</effecttype><mediatype>video</mediatype>"
+            '<parameter authoringApp="PremierePro"><parameterid>scale</parameterid><name>Scale</name>'
+            f"<valuemin>0</valuemin><valuemax>1000</valuemax><value>{escala:.4f}</value></parameter>"
+            '<parameter authoringApp="PremierePro"><parameterid>center</parameterid><name>Center</name>'
+            f"<value><horiz>{(cx - W / 2) / W:.6f}</horiz><vert>{(cy - H / 2) / H:.6f}</vert></value></parameter>"
+            "</effect></filter>")
+
+
+def f_recorte(l, r, t, b):
+    par = lambda k, v: (f"<parameter><parameterid>{k}</parameterid><name>{k}</name><valuemin>0</valuemin>"
+                        f"<valuemax>100</valuemax><value>{v:.4f}</value></parameter>")
+    return ("<filter><effect><name>Crop</name><effectid>crop</effectid><effectcategory>motion</effectcategory>"
+            "<effecttype>motion</effecttype><mediatype>video</mediatype>"
+            f"{par('left', l)}{par('right', r)}{par('top', t)}{par('bottom', b)}{par('edgefeather', 0)}</effect></filter>")
+
+
+def f_borrao(raio=40):
+    return ("<filter><effect><name>Gaussian Blur</name><effectid>Gaussian Blur</effectid><effectcategory>Blur &amp; Sharpen</effectcategory>"
+            "<effecttype>filter</effecttype><mediatype>video</mediatype>"
+            f"<parameter><parameterid>radius</parameterid><name>Radius</name><valuemin>0</valuemin><valuemax>100</valuemax>"
+            f"<value>{raio}</value></parameter></effect></filter>")
+
+
+def f_volume(g):
+    return ("<filter><effect><name>Audio Levels</name><effectid>audiolevels</effectid><effectcategory>audiolevels</effectcategory>"
+            "<effecttype>audiolevels</effecttype><mediatype>audio</mediatype><parameter><parameterid>level</parameterid>"
+            f"<name>Level</name><valuemin>0.00003</valuemin><valuemax>31.6228</valuemax><value>{ganho_xml(g):.5f}</value></parameter>"
+            "</effect></filter>")
+
+
+def transicao_fade(S, ini, fim):
+    """fade no fim do som, no formato que o próprio Premiere exporta (Cross Fade +3dB, end-black)."""
+    return (f"<transitionitem><start>{ini}</start><end>{fim}</end><alignment>end-black</alignment>{S.rate()}"
+            "<effect><name>Cross Fade (+3dB)</name><effectid>KGAudioTransCrossFade3dB</effectid><effecttype>transition</effecttype>"
+            "<mediatype>audio</mediatype><wipecode>0</wipecode><wipeaccuracy>100</wipeaccuracy><startratio>0</startratio>"
+            "<endratio>1</endratio><reverse>FALSE</reverse></effect></transitionitem>")
+
+
+def transicao_video(S, ini, fim):
+    """Cross Dissolve centrado no corte (o Premiere usa a sobra do arquivo dos dois lados)."""
+    return (f"<transitionitem><start>{ini}</start><end>{fim}</end><alignment>center</alignment>{S.rate()}"
+            "<effect><name>Cross Dissolve</name><effectid>Cross Dissolve</effectid><effectcategory>Dissolve</effectcategory>"
+            "<effecttype>transition</effecttype><mediatype>video</mediatype><wipecode>0</wipecode><wipeaccuracy>100</wipeaccuracy>"
+            "<startratio>0</startratio><endratio>1</endratio><reverse>FALSE</reverse></effect></transitionitem>")
+
+
+def trilha(itens, ligado=True):
+    return f"<track><enabled>{'TRUE' if ligado else 'FALSE'}</enabled><locked>FALSE</locked>{''.join(itens)}</track>"
+
+
+class Pistas:
+    """Distribui itens com (início, fim) em trilhas sem sobreposição, na ordem em que chegam."""
+    def __init__(self):
+        self.trilhas, self.fins = [], []
+
+    def por(self, ini, fim, xml):
+        for k, f in enumerate(self.fins):
+            if ini >= f:
+                self.trilhas[k].append(xml)
+                self.fins[k] = fim
+                return
+        self.trilhas.append([xml])
+        self.fins.append(fim)
+
+
+# ------------------------------------------------------------------ geometria
+
+def camadas(p, nome_midia, tam, encaixe, zoom, foco=None):
+    """Como o render monta o quadro, em camadas do Premiere: [{escala %, cx, cy (px do quadro), recorte, borrao}].
+    foco (v7.23) = ponto fixo do zoom no modo cobrir, fração do quadro (padrão o meio)."""
+    W, H = p["formato"]["largura"], p["formato"]["altura"]
+    sw, sh = tam
+    z = float(zoom or 1)
+    fx_, fy_ = float((foco or {}).get("x", 0.5)), float((foco or {}).get("y", 0.5))
+    lay = p["_layout"].get(nome_midia)
+    out = []
+    if lay:   # recorta cada câmera e empilha (empilhar_filtro do render): cobre a faixa W x Hi
+        n = len(lay)
+        alts = [H // n] * n
+        alts[-1] = H - sum(alts[:-1])
+        y0 = 0
+        for c, hi in zip(lay, alts):
+            s = max(W / c["w"], hi / c["h"])
+            cw, ch = min(c["w"], W / s), min(c["h"], hi / s)   # pedaço do original que aparece (cobre e corta o meio)
+            mx, my = c["x"] + c["w"] / 2, c["y"] + c["h"] / 2
+            rec = (100 * (mx - cw / 2) / sw, 100 * (sw - (mx + cw / 2)) / sw,
+                   100 * (my - ch / 2) / sh, 100 * (sh - (my + ch / 2)) / sh)
+            cx = W / 2 - (mx - sw / 2) * s
+            cy = y0 + hi / 2 - (my - sh / 2) * s
+            # zoom do trecho: o quadro empilhado inteiro cresce a partir do foco (meio, se não tiver)
+            out.append({"escala": 100 * s * z, "cx": cx * z - fx_ * W * (z - 1), "cy": cy * z - fy_ * H * (z - 1),
+                        "recorte": tuple(max(0.0, v) for v in rec)})
+            y0 += hi
+        return out
+    cobre = max(W / sw, H / sh)
+    contem = min(W / sw, H / sh)
+    if encaixe == "borrado":
+        out.append({"escala": 100 * cobre, "cx": W / 2, "cy": H / 2, "borrao": True})
+        out.append({"escala": 100 * contem * z, "cx": W / 2, "cy": H / 2})
+    elif encaixe == "conter":
+        out.append({"escala": 100 * contem, "cx": W / 2, "cy": H / 2})
+    else:  # cobre e corta: o render recorta em foco*(sobra), então o meio do arquivo cai em iw/2 - foco*(iw - W)
+        iw, ih = sw * cobre * z, sh * cobre * z
+        out.append({"escala": 100 * cobre * z, "cx": iw / 2 - fx_ * (iw - W), "cy": ih / 2 - fy_ * (ih - H)})
+    return out
+
+
+def filtros_camada(c, W, H):
+    f = ""
+    if c.get("recorte"):
+        f += f_recorte(*c["recorte"])
+    f += f_movimento(c["escala"], c["cx"], c["cy"], W, H)
+    if c.get("borrao"):
+        f += f_borrao(40)
+    return f
+
+
+# ------------------------------------------------------------------ textos
+
+def desenhar_itens(p, pasta):
+    """Uma PNG transparente do tamanho do quadro por legenda e pelo balão. Devolve [(de, ate, png, nome)]."""
+    itens = R.html_textos(p)
+    if not itens:
+        return []
+    nomes = []
+    for l in p.get("legendas", []):
+        if l.get("desativado"):
+            continue
+        nomes.append("leg: " + " / ".join(x for x in (l.get("en"), l.get("pt")) if x))
+    b = p.get("balao")
+    if b and b.get("texto") and not b.get("desativado"):
+        nomes.append("balão: " + b["texto"])
+    from playwright.sync_api import sync_playwright
+    W, H = p["formato"]["largura"], p["formato"]["altura"]
+    css = open(R.CSS, encoding="utf-8").read()
+    pasta_f = os.path.join(R.RAIZ, "fontes")
+    fontes_css = open(os.path.join(pasta_f, "fontes.css"), encoding="utf-8").read().replace('url("', 'url("' + Path(pasta_f).as_uri() + '/')
+    fontes_css += '@font-face { font-family: "Noto Color Emoji"; src: local("Noto Color Emoji"); }\n'
+    os.makedirs(pasta, exist_ok=True)
+    saida = []
+    tmp = tempfile.mkdtemp(prefix="xmltextos_")
+    try:
+        with sync_playwright() as pw:
+            nav = R.abrir_navegador(pw)
+            pg = nav.new_page(viewport={"width": W, "height": H})
+            doc = f"""<!doctype html><html><head><meta charset="utf-8"><style>
+{fontes_css}
+html,body {{ margin:0; background: transparent; }}
+{css}
+.quadro {{ width:{W}px; height:{H}px; }}
+</style></head><body><div class="quadro" id="q"></div></body></html>"""
+            cam_doc = os.path.join(tmp, "textos.html")
+            with open(cam_doc, "w", encoding="utf-8") as f:
+                f.write(doc)
+            pg.goto(Path(cam_doc).resolve().as_uri())
+            pg.evaluate("async () => { await Promise.all([...document.fonts].map(f => f.load().catch(() => null))); }")
+            for k, ((de, ate, h), nome) in enumerate(zip(itens, nomes)):
+                png = os.path.join(pasta, f"{'balao' if nome.startswith('balão') else 'leg'}_{k + 1:03d}.png")
+                pg.evaluate("async (h) => { document.getElementById('q').innerHTML = h; await document.fonts.ready; "
+                            "await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); }", h)
+                pg.screenshot(path=png, omit_background=True, clip={"x": 0, "y": 0, "width": W, "height": H})
+                saida.append((float(de), float(ate), png, nome))
+            nav.close()
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    return saida
+
+
+def srt(p, cam):
+    def tc(s):
+        ms = int(round(max(0.0, s) * 1000))
+        return f"{ms // 3600000:02d}:{ms // 60000 % 60:02d}:{ms // 1000 % 60:02d},{ms % 1000:03d}"
+    blocos = []
+    for l in sorted((x for x in p.get("legendas", []) if not x.get("desativado")), key=lambda x: x["de"]):
+        txt = "\n".join(x for x in (l.get("en"), l.get("pt")) if x)
+        if txt:
+            blocos.append(f"{len(blocos) + 1}\n{tc(l['de'])} --> {tc(l['ate'])}\n{txt}\n")
+    if blocos:
+        with open(cam, "w", encoding="utf-8") as f:
+            f.write("\n".join(blocos))
+    return len(blocos)
+
+
+# ------------------------------------------------------------------ montagem
+
+LEVE_MB = 100   # mídia maior que isso, no modo relativo, vai só nos pedaços usados
+FOLGA = 2.0     # s de sobra antes e depois de cada pedaço (pra esticar o corte no Premiere)
+
+
+def exportar(caminho_projeto, relativo=None, saida=None, zipar=None, referencia=None, leve=True):
+    """Gera a pasta do Premiere. relativo=None: relativo no Linux (pra mandar zipado), absoluto no Windows (o PC do Zaza).
+    Devolve o caminho do XML."""
+    p = R.ler_projeto(caminho_projeto)
+    if relativo is None:
+        relativo = os.name != "nt"
+    if zipar is None:
+        zipar = relativo
+    W, H, F = p["formato"]["largura"], p["formato"]["altura"], p["formato"]["fps"]
+    nome = p.get("nome") or os.path.splitext(os.path.basename(caminho_projeto))[0]
+    nome_arq = nome_limpo(nome, "projeto")
+    pasta = saida or os.path.join(p["_base"], f"{nome_arq}_premiere")
+    if os.path.isdir(pasta):
+        shutil.rmtree(pasta)
+    os.makedirs(pasta)
+    S = Seq(F, W, H, relativo, pasta)
+    fr = lambda s: int(round(float(s) * F))
+    total = fr(p["_total"])
+    tams, durs = {}, {}
+
+    def info_arq(cam, sond=None):
+        if cam not in tams:
+            tams[cam] = dims(cam) or (W, H)
+            d = (sond or R.sondar(cam))["duracao"]
+            durs[cam] = max(1, fr(d)) if d else None
+        return tams[cam], durs[cam]
+
+    # mídia grande + caminho relativo: em vez de copiar o bruto inteiro, recorta só os pedaços usados (com folga)
+    seg = {}   # caminho original -> [(início s, fim s, arquivo do pedaço)]
+    if relativo and leve:
+        usos = {}
+        for o in list(p["trechos"]) + [x for x in p.get("sobre", []) if not x.get("desativado")]:
+            if not o["_imagem"]:
+                de = float(o.get("de", 0))
+                usos.setdefault(p["_midia"][o["midia"]], []).append((de, de + o.get("_src", o["_dur"])))
+        for cam, rs in usos.items():
+            if os.path.getsize(cam) < LEVE_MB * 1e6:
+                continue
+            dur = R.sondar(cam)["duracao"] or 1e9
+            juntos = []
+            for a, b in sorted(rs):
+                a, b = max(0.0, a - FOLGA), min(dur, b + FOLGA)
+                if juntos and a <= juntos[-1][1]:
+                    juntos[-1][1] = max(juntos[-1][1], b)
+                else:
+                    juntos.append([a, b])
+            base_n = nome_limpo(os.path.splitext(os.path.basename(cam))[0])
+            os.makedirs(os.path.join(pasta, "midia"), exist_ok=True)
+            for k, (a, b) in enumerate(juntos):
+                dest = os.path.join(pasta, "midia", f"{base_n}_pedaco{k + 1:02d}.mov")
+                subprocess.run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-ss", f"{a:.3f}", "-t", f"{b - a:.3f}", "-i", cam,
+                                "-map", "0:v:0", "-map", "0:a?", "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-threads", "2",
+                                "-pix_fmt", "yuv420p", "-r", str(F), "-c:a", "pcm_s16le", "-ar", "48000", dest], check=True)
+                seg.setdefault(cam, []).append((a, b, dest))
+            log(f"  {os.path.basename(cam)} ({os.path.getsize(cam) / 1e6:.0f} MB): só os {len(juntos)} pedaço(s) usados vão pro zip")
+
+    def fonte(cam, de):
+        for a, b, c in seg.get(cam, []):
+            if a - 1e-6 <= de <= b:
+                return c, de - a
+        return cam, de
+
+    fora = []   # o que o render faz e o XML não leva
+    # ---- trechos
+    v_trechos, a_trechos = [], []
+    n_camadas_ant = 0
+    for k, t in enumerate(p["trechos"]):
+        cam0 = p["_midia"][t["midia"]]
+        cam, de_local = fonte(cam0, float(t.get("de", 0)))
+        tam, dur_arq = info_arq(cam, t["_info"] if cam == cam0 else None)
+        ini, n_tot = fr(t["_ini"]), fr(t["_dur"])
+        n = fr(t["_src"]) if not t["_imagem"] else n_tot   # congelado (v7.23) entra depois como foto
+        ent = 0 if t["_imagem"] else fr(de_local)
+        if t["_imagem"] or not dur_arq:
+            dur_arq = max(ent + n, dur_arq or 0)
+        dur_arq = max(dur_arq, ent + n)   # trecho que passa do fim do arquivo: o Premiere congela/encurta
+        nome_c = f"T{k + 1:02d} {t['midia']}"
+        cams = camadas(p, t["midia"], tam, t.get("encaixe", "cobrir"), t.get("zoom"), t.get("foco"))
+        congelado = None
+        if n_tot > n:  # último quadro do trecho vira foto (mesmo tamanho do arquivo, mesmas camadas)
+            os.makedirs(os.path.join(pasta, "midia"), exist_ok=True)
+            congelado = os.path.join(pasta, "midia", f"congelado_T{k + 1:02d}.png")
+            subprocess.run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-ss", f"{float(t['de']) + t['_src'] - 1 / F:.3f}",
+                            "-i", cam0, "-frames:v", "1", congelado], check=True)
+        trans = (t.get("transicao") or {}) if k else {}
+        cruza = trans.get("tipo") == "dissolver" and len(cams) == n_camadas_ant
+        for j, c in enumerate(cams):
+            while len(v_trechos) <= j:
+                v_trechos.append([])
+            if cruza:
+                d = fr(float(trans.get("dur") or 0.47))
+                d -= d % 2
+                v_trechos[j].append(transicao_video(S, ini - d // 2, ini + d // 2))
+            v_trechos[j].append(S.clip(nome_c + (f" cam {j + 1}" if len(cams) > 1 and not c.get("borrao") else (" fundo" if c.get("borrao") else "")),
+                                       cam, ini, ini + n, ent, dur_arq, tam=tam, audios=t["_info"]["audios"],
+                                       filtros=filtros_camada(c, W, H), imagem=t["_imagem"]))
+            if congelado:
+                v_trechos[j].append(S.clip(f"{nome_c} congelado", congelado, ini + n, ini + n_tot, 0, n_tot - n, tam=tam,
+                                           filtros=filtros_camada(c, W, H), imagem=True))
+        n_camadas_ant = len(cams)
+        for campo, txt in (("movimento", "movimento"), ("balanco", "balanço"), ("cor", "cor"), ("espelhar", "espelhar")):
+            if t.get(campo):
+                fora.append(f"T{k + 1:02d}: {txt}")
+        if congelado:
+            cg = t.get("congelar") or {}
+            if cg.get("flash") or cg.get("aproximar"):
+                fora.append(f"T{k + 1:02d}: flash/aproximar do congelado")
+        if trans.get("tipo") and not cruza:
+            fora.append(f"T{k + 1:02d}: transição {trans['tipo']} em {t['_ini']:.2f}s")
+        elif k == 0 and (t.get("transicao") or {}).get("tipo") == "escurecer":
+            fora.append("T01: abre do preto")
+        if not (t.get("mudo") or t["_imagem"] or t["_info"]["audios"] == 0):
+            base = float(t.get("volume", 1.0))
+            for j, fx in enumerate(t.get("faixas") or [{"faixa": 0}]):
+                while len(a_trechos) <= j:
+                    a_trechos.append([])
+                a_trechos[j].append(S.clip(f"{nome_c} faixa {fx.get('faixa', 0)}", cam, ini, ini + n, ent, dur_arq, tam=tam,
+                                           audios=t["_info"]["audios"], faixa_audio=int(fx.get("faixa", 0)),
+                                           filtros=f_volume(float(fx.get("volume", 1.0)) * base)))
+        if t.get("reduzir_ruido"):
+            fora.append(f"T{k + 1:02d}: reduzir ruído {t['reduzir_ruido']}")
+        if t.get("realcar_voz"):
+            fora.append(f"T{k + 1:02d}: realçar voz")
+    if any(t.get("encaixe") == "borrado" for t in p["trechos"]):
+        fora.append("fundo do borrado no render fica 8% mais escuro")
+    # ---- clipes por cima
+    v_sobre, a_sobre = Pistas(), Pistas()
+    sobre = sorted((o for o in p.get("sobre", []) if not o.get("desativado")), key=lambda o: o.get("pista", 0))
+    for j, o in enumerate(sobre):
+        cam0 = p["_midia"][o["midia"]]
+        cam, de_local = fonte(cam0, float(o.get("de", 0)))
+        tam, dur_arq = info_arq(cam, o["_info"] if cam == cam0 else None)
+        ini, n = fr(o.get("em", 0)), fr(o["_dur"])
+        ent = 0 if o["_imagem"] else fr(de_local)
+        dur_arq = max(dur_arq or 0, ent + n)
+        # quadro "virtual" do clipe: o arquivo (ou as câmeras empilhadas em W x H), depois reduzido pra largura e posto em x, y
+        if o["midia"] in p["_layout"]:
+            base = camadas(p, o["midia"], tam, "cobrir", 1)
+            vw, vh = W, H
+        else:
+            base = [{"escala": 100.0, "cx": tam[0] / 2, "cy": tam[1] / 2}]
+            vw, vh = tam
+        larg = float(o.get("largura", W))
+        kk = larg / vw
+        alt = vh * kk
+        x0 = float(o.get("x", 0))
+        y0 = float(o["y"]) if o.get("y") is not None else (H - alt) / 2
+        for c in base:
+            c2 = dict(c, escala=c["escala"] * kk, cx=x0 + c["cx"] * kk, cy=y0 + c["cy"] * kk)
+            v_sobre.por(ini, ini + n, S.clip(f"por cima: {o['midia']}", cam, ini, ini + n, ent, dur_arq, tam=tam,
+                                             audios=o["_info"]["audios"], filtros=filtros_camada(c2, W, H), imagem=o["_imagem"]))
+        if not (o.get("mudo") or o["_imagem"] or o["_info"]["audios"] == 0):
+            fx = (o.get("faixas") or [{"faixa": 0}])[0].get("faixa", 0)
+            a_sobre.por(ini, ini + n, S.clip(f"por cima: {o['midia']} (som)", cam, ini, ini + n, ent, dur_arq, tam=tam,
+                                             audios=o["_info"]["audios"], faixa_audio=int(fx), filtros=f_volume(o.get("volume", 1.0))))
+        if o.get("reduzir_ruido") or o.get("realcar_voz"):
+            fora.append(f"clipe por cima {o['midia']}: reduzir ruído/realçar voz")
+    # ---- textos
+    v_txt = Pistas()
+    pngs = desenhar_itens(p, os.path.join(pasta, "textos"))
+    for de, ate, png, nm in sorted(pngs, key=lambda x: x[0]):
+        a, b = fr(de), min(fr(ate), total)
+        if b <= a:
+            continue
+        v_txt.por(a, b, S.clip(nm[:80], png, a, b, 0, b - a, tam=(W, H), filtros="", imagem=True))
+    # ---- efeitos sonoros
+    a_sfx = Pistas()
+    for s in (x for x in p.get("sfx", []) if not x.get("desativado")):
+        cam = p["_midia"][s["midia"]]
+        _, dur_arq = info_arq(cam)
+        ent = fr(s.get("inicio", 0) or 0)
+        n = fr(s["duracao"]) if s.get("duracao") else (dur_arq or 0) - ent
+        ini = fr(s["em"])
+        n = min(n, total - ini)
+        if n <= 0:
+            continue
+        a_sfx.por(ini, ini + n, S.clip("sfx: " + s["midia"], cam, ini, ini + n, ent, max(dur_arq or 0, ent + n), audios=1,
+                                       video=False, faixa_audio=0, filtros=f_volume(s.get("volume", 1.0))))
+    # ---- música (repete se acabar antes do vídeo, como o render; fade de 1 s no fim)
+    t_mus = []
+    m = p.get("musica")
+    if m:
+        cam = p["_midia"][m["midia"]]
+        _, dur_arq = info_arq(cam)
+        ent, pos = fr(m.get("de", 0)), 0
+        while dur_arq and pos < total:
+            n = min(dur_arq - ent, total - pos)
+            if n <= 0:
+                break
+            x = S.clip("música: " + m["midia"], cam, pos, pos + n, ent, dur_arq, audios=1, video=False, faixa_audio=0,
+                       filtros=f_volume(m.get("volume", 0.15)))
+            pos += n
+            ent = 0
+            if pos >= total and n > F:
+                x = x.replace(f"<end>{pos}</end>", "<end>-1</end>", 1) + transicao_fade(S, pos - F, pos)
+            t_mus.append(x)
+    for e in p.get("efeitos", []):
+        if not e.get("desativado"):
+            fora.append(f"efeito {e.get('tipo')} {float(e.get('de', 0)):.2f}-{float(e.get('ate', 0)):.2f}s")
+    for o in sobre:
+        extras = [x for x in ("entrada", "saida", "metade", "espelhar", "cor") if o.get(x)]
+        if extras:
+            fora.append(f"clipe por cima {o['midia']} em {float(o.get('em', 0)):.2f}s: {', '.join(extras)}")
+    if p.get("granulado"):
+        fora.append(f"granulado {p['granulado']}")
+    if p.get("ducking", True) and (p.get("sfx") or p.get("musica") or a_sobre.trilhas):
+        fora.append("ducking (efeitos e música abaixam sozinhos na fala)")
+    fora.append(f"volume final em {p['formato'].get('lufs', -14)} LUFS")
+    # ---- referência: o vídeo do render, desligado
+    ref = referencia or os.path.join(p["_base"], f"{nome}.mp4")
+    v_ref = a_ref = []
+    if ref and os.path.exists(ref):
+        rt, rd = info_arq(ref)
+        n = min(total, rd or total)
+        v_ref = [S.clip("REFERÊNCIA: render do editor (liga pra comparar)", ref, 0, n, 0, max(rd or 0, n), tam=rt, audios=1,
+                        ligado=False)]
+        a_ref = [S.clip("REFERÊNCIA (som)", ref, 0, n, 0, max(rd or 0, n), tam=rt, audios=1, faixa_audio=0, ligado=False)]
+    # ---- sequência
+    fmt = (f"<format><samplecharacteristics>{S.rate()}<width>{W}</width><height>{H}</height><anamorphic>FALSE</anamorphic>"
+           "<pixelaspectratio>square</pixelaspectratio><fielddominance>none</fielddominance></samplecharacteristics></format>")
+    video = ("".join(trilha(t) for t in v_trechos) + "".join(trilha(t) for t in v_sobre.trilhas)
+             + "".join(trilha(t) for t in v_txt.trilhas) + (trilha(v_ref, ligado=False) if v_ref else ""))
+    audio = ("".join(trilha(t) for t in a_trechos) + "".join(trilha(t) for t in a_sobre.trilhas)
+             + "".join(trilha(t) for t in a_sfx.trilhas) + (trilha(t_mus) if t_mus else "") + (trilha(a_ref, ligado=False) if a_ref else ""))
+    nota = "Não veio no XML (o render faz): " + "; ".join(dict.fromkeys(fora))
+    marca = f"<marker><name>Leia</name><comment>{escape(nota)}</comment><in>0</in><out>-1</out></marker>"
+    xml = ('<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE xmeml>\n<xmeml version="4">'
+           f'<sequence id="seq-1"><name>{escape(nome)}</name><duration>{total}</duration>{S.rate()}'
+           f"<timecode>{S.rate()}<string>00:00:00:00</string><frame>0</frame><displayformat>NDF</displayformat></timecode>"
+           f"<media><video>{fmt}{video}</video><audio><numOutputChannels>2</numOutputChannels>{audio}</audio></media>"
+           f"{marca}</sequence></xmeml>\n")
+    arq_xml = os.path.join(pasta, f"{nome_arq}.xml")
+    with open(arq_xml, "w", encoding="utf-8") as f:
+        f.write(xml)
+    import xml.dom.minidom
+    xml.dom.minidom.parse(arq_xml)   # quebra aqui se o XML saiu malformado
+    n_srt = srt(p, os.path.join(pasta, f"{nome_arq}.srt"))
+    log(f"xml: {arq_xml}")
+    log(f"  {len(p['trechos'])} trechos em {len(v_trechos)} trilha(s) de vídeo, {sum(len(t) for t in v_sobre.trilhas)} clipes por cima, "
+        f"{len(pngs)} textos, {sum(len(t) for t in a_sfx.trilhas)} efeitos, música: {'sim' if t_mus else 'não'}, "
+        f"referência: {'sim' if v_ref else 'não'}, srt: {n_srt} legendas")
+    log(f"  caminhos {'relativos (mídia copiada pra pasta)' if relativo else 'absolutos (aponta pros arquivos originais)'}")
+    log("  " + nota)
+    if zipar:
+        arq_zip = pasta + ".zip"
+        with zipfile.ZipFile(arq_zip, "w") as z:
+            for raiz, _, arqs in os.walk(pasta):
+                for a in arqs:
+                    c = os.path.join(raiz, a)
+                    comp = zipfile.ZIP_STORED if a.lower().endswith((".mp4", ".mov", ".mp3", ".m4a", ".png", ".jpg", ".webm")) else zipfile.ZIP_DEFLATED
+                    z.write(c, os.path.join(os.path.basename(pasta), os.path.relpath(c, pasta)), compress_type=comp)
+        log(f"zip: {arq_zip} ({os.path.getsize(arq_zip) / 1e6:.1f} MB)")
+    return arq_xml
+
+
+def main():
+    from atualizar import atualizar
+    atualizar(__file__)
+    ap = argparse.ArgumentParser(description="projeto.json -> XML do Premiere")
+    ap.add_argument("projeto")
+    ap.add_argument("--saida", help="pasta de saída (padrão: <nome>_premiere ao lado do projeto)")
+    g = ap.add_mutually_exclusive_group()
+    g.add_argument("--relativo", action="store_true", help="copia a mídia pra pasta e usa caminho relativo (padrão no Linux)")
+    g.add_argument("--absoluto", action="store_true", help="aponta pros arquivos originais (padrão no Windows)")
+    ap.add_argument("--sem-zip", action="store_true")
+    ap.add_argument("--midia-inteira", action="store_true", help="no modo relativo, copia o bruto inteiro mesmo se for grande")
+    ap.add_argument("--referencia", help="vídeo pra trilha de comparação (padrão: <nome>.mp4 ao lado do projeto)")
+    a = ap.parse_args()
+    rel = True if a.relativo else (False if a.absoluto else None)
+    try:
+        exportar(a.projeto, relativo=rel, saida=a.saida, zipar=False if a.sem_zip else None, referencia=a.referencia,
+                 leve=not a.midia_inteira)
+    except R.ErroProjeto as e:
+        log(f"ERRO: {e}")
+        sys.exit(2)
+
+
+if __name__ == "__main__":
+    main()

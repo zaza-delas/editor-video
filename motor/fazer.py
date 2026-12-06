@@ -2,7 +2,7 @@
 """Um comando do roteiro até a prévia conferida.
 
   python3 motor/fazer.py pasta/roteiro.json            # projeto.json + prévia 540x960 + quadros + conferir.md + post.txt
-  python3 motor/fazer.py pasta/roteiro.json --final    # depois de revisar: render final 1080x1920 do projeto.json
+  python3 motor/fazer.py pasta/roteiro.json --final    # depois de revisar: render final 1080x1920 do projeto.json + XML do Premiere
   python3 motor/fazer.py pasta/roteiro.json --sem-previa   # só o projeto.json e o conferir.md (sem render)
 
 Formato do roteiro: ver exemplos/roteiro_modelo.json e o LEIA-ME.
@@ -72,6 +72,102 @@ def fala_em_pt(R, bruto, cortes):
     return idi == {"pt"}
 
 
+def bruto_pra_final(t, trechos):
+    """Tempo no bruto -> tempo no vídeo final (o 1º trecho do bruto que contém t), ou None."""
+    ini = 0.0
+    for tr in trechos:
+        if tr.get("midia") == "bruto" and tr["de"] - 0.05 <= t <= tr["ate"] + 0.05:
+            return round(ini + min(max(t, tr["de"]), tr["ate"]) - tr["de"], 3)
+        ini += tr["ate"] - tr["de"] + float((tr.get("congelar") or {}).get("dur", 0) or 0)
+    return None
+
+
+CAMPOS_EFEITO_CORTE = ("transicao", "movimento", "balanco", "cor", "espelhar", "congelar", "foco", "zoom")
+
+
+def efeitos_do_roteiro(R, p, cortes):
+    """v7.23: campos de efeito de cada corte do roteiro vão pro trecho; "efeitos" e "granulado" pro projeto.
+    O congelar empurra pra frente legendas e balão que vêm depois dele."""
+    if len(cortes) == len(p["trechos"]):
+        fim = 0.0
+        for c, t in zip(cortes, p["trechos"]):
+            fim += t["ate"] - t["de"]
+            for k in CAMPOS_EFEITO_CORTE:
+                if c.get(k) not in (None, False, {}):
+                    t[k] = c[k]
+            cg = float((t.get("congelar") or {}).get("dur", 0) or 0)
+            if cg > 0:
+                for l in p.get("legendas", []):
+                    if l["de"] >= fim - 0.01:
+                        l["de"] = round(l["de"] + cg, 3)
+                        l["ate"] = round(l["ate"] + cg, 3)
+                fim += cg
+    elif any(any(c.get(k) for k in CAMPOS_EFEITO_CORTE) for c in cortes):
+        print("AVISO: o número de cortes do roteiro não bate com o de trechos: efeitos dos cortes não foram aplicados", file=sys.stderr)
+    for k in ("efeitos", "granulado"):
+        if R.get(k):
+            p[k] = R[k]
+
+
+def achar_frase(ws, frase, trechos):
+    """(começo, fim) da frase no VÍDEO FINAL, pelas palavras do bruto. Pega a 1ª ocorrência que entrou no vídeo;
+    tolera diferença pequena de transcrição (difflib >= 0.75 numa janela do mesmo tamanho)."""
+    alvo = norm(frase)
+    if not alvo:
+        return None
+    toks = [(t, w) for w in ws for t in norm(w["w"])]
+    n, melhor = len(alvo), None
+    for i in range(len(toks) - n + 1):
+        jan = toks[i:i + n]
+        r = 1.0 if [t for t, _ in jan] == alvo else difflib.SequenceMatcher(None, " ".join(t for t, _ in jan), " ".join(alvo)).ratio()
+        if r < 0.75:
+            continue
+        a, b = bruto_pra_final(jan[0][1]["de"], trechos), bruto_pra_final(jan[-1][1]["ate"], trechos)
+        if a is None or b is None or b < a:
+            continue
+        if melhor is None or r > melhor[0] + 0.05 or (r >= melhor[0] - 0.05 and a < melhor[1]):
+            melhor = (r, a, b)
+    return melhor and (melhor[1], melhor[2])
+
+
+def montar_sfx(R, p, ws, pasta):
+    """sfx do roteiro -> sfx do projeto. Cada um: {"som": arquivo, "na": "frase", "quando": "fim"|"inicio",
+    "atraso": s, "volume", "duracao", "inicio"} ou o formato do projeto ({"midia", "em"}). Devolve (lista, problemas)."""
+    out, prob = [], []
+    p.setdefault("midia", {})
+    for i, s in enumerate(R.get("sfx") or []):
+        s = dict(s)
+        if s.get("som"):
+            arq = s.pop("som")
+            cam = arq if os.path.isabs(arq) else os.path.join(pasta, arq)
+            if not os.path.exists(cam):
+                prob.append(f"Efeito {i + 1}: som não encontrado: {arq}")
+                continue
+            base = re.sub(r"[^a-z0-9]+", "_", os.path.splitext(os.path.basename(cam))[0].lower()).strip("_") or "sfx"
+            nome = "sfx_" + base
+            while nome in p["midia"] and p["midia"][nome] != arq:
+                nome += "_"
+            p["midia"][nome] = arq
+            s["midia"] = nome
+        if s.get("midia") not in p["midia"]:
+            prob.append(f"Efeito {i + 1}: sem \"som\" (arquivo) nem \"midia\" que exista no projeto.")
+            continue
+        if s.get("na"):
+            ach = achar_frase(ws, s["na"], p["trechos"])
+            if ach is None:
+                prob.append(f"Efeito {i + 1} ({s['midia']}): não achei a frase \"{s['na']}\" dentro dos cortes.")
+                continue
+            t = ach[0] if s.get("quando") == "inicio" else ach[1]
+            s["em"] = round(max(0, t + float(s.get("atraso", 0) or 0)), 3)
+        if "em" not in s:
+            prob.append(f"Efeito {i + 1} ({s['midia']}): falta \"na\" (frase) ou \"em\" (segundos).")
+            continue
+        for k in ("quando", "atraso", "nota"):
+            s.pop(k, None)
+        out.append(s)
+    return sorted(out, key=lambda x: x["em"]), prob
+
+
 def achar_fecho(ws, fecho, de, ate):
     """Fim da última ocorrência da frase de fecho dentro do corte (folga de 3 s pra depois)."""
     alvo = norm(fecho)
@@ -132,7 +228,12 @@ def main():
         sem_pt = [l for l in p.get("legendas", []) if not l.get("pt") and not l.get("desativado")]
         if sem_pt:
             log(f"aviso: {len(sem_pt)} legendas sem PT (ex.: '{sem_pt[0].get('en')}')")
-        subprocess.run([sys.executable, render, proj_path, "--saida", os.path.join(pasta, f"{nome}.mp4")], check=True)
+        final = os.path.join(pasta, f"{nome}.mp4")
+        subprocess.run([sys.executable, render, proj_path, "--saida", final], check=True)
+        # v7.22: o XML do Premiere sai junto (pasta <nome>_premiere + zip), com o vídeo final de referência desligado
+        r = subprocess.run([sys.executable, os.path.join(AQUI, "premiere.py"), proj_path, "--referencia", final])
+        if r.returncode != 0:
+            log("aviso: o vídeo saiu, mas o XML do Premiere falhou (rode motor/premiere.py projeto.json pra ver o erro)")
         return
 
     def caminho(x):
@@ -194,9 +295,13 @@ def main():
     n_tr = traduzir(p["legendas"], R.get("traducoes"))
     if balao_txt and balao.get("ate"):
         p["balao"]["ate"] = balao["ate"]
-    for k in ("estilo", "sfx", "musica"):
+    for k in ("estilo", "musica"):
         if R.get(k):
             p[k] = R[k]
+    efeitos_do_roteiro(R, p, cortes)
+    sfx_prob = []
+    if R.get("sfx"):
+        p["sfx"], sfx_prob = montar_sfx(R, p, ws, pasta)
     so_pt = fala_em_pt(R, bruto, cortes)
     if so_pt:  # fala em PT: só a legenda amarela, o original já é o "pt"
         p.setdefault("estilo", {}).setdefault("legenda", {}).setdefault("so_pt", True)
@@ -208,15 +313,15 @@ def main():
     json.dump(p, open(proj_path, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
 
     # 4) conferência automática das regras
-    dur = round(sum(c["ate"] - c["de"] for c in p["trechos"]), 2)
+    dur = round(sum(c["ate"] - c["de"] + float((c.get("congelar") or {}).get("dur", 0) or 0) for c in p["trechos"]), 2)
     leg = [l for l in p["legendas"] if not l.get("desativado")]
     regras = R.get("regras", {})
     alvo = regras.get("alvo", [20, 45])
     max_sem = regras.get("max_sem_fala", 4)
-    ok, prob = [], []
+    ok, prob = [], list(sfx_prob)
     if so_pt:
         ok.append("Fala em português: só a legenda amarela (estilo.legenda.so_pt), sem tradução.")
-    planejado = round(sum(c["ate"] - c["de"] for c in cortes), 2)
+    planejado = round(sum(c["ate"] - c["de"] + float((c.get("congelar") or {}).get("dur", 0) or 0) for c in cortes), 2)
     extra = round(dur - planejado, 2)
     nota = (f" O roteiro somava {planejado}s; colar nas falas {'somou' if extra > 0 else 'tirou'} {abs(extra)}s"
             f" (cada corte pode crescer até 0,3s de cada lado pra não cortar palavra; colar:false trava o corte)."
@@ -250,6 +355,9 @@ def main():
         linhas += [f"## Sem tradução PT ({len(sem_pt)}; {n_tr} preenchidas pelo roteiro)"]
         linhas += [f"- {l['de']:.2f}s {l['en']}" for l in sem_pt] + [""]
     linhas += ["## OK"] + [f"- {x}" for x in ok] + [""]
+    if p.get("sfx"):
+        linhas += ["## Efeitos sonoros", ""] + [f"- {x['em']:6.2f}s {x['midia']}" + (f" (vol {x['volume']})" if "volume" in x else "")
+                                                + (f"  <- \"{x['na']}\"" if x.get("na") else "") for x in p["sfx"]] + [""]
     linhas += ["## Legendas", ""] + [f"- {l['de']:6.2f}-{l['ate']:6.2f} {l.get('quem', '?'):6} {l['en']}  |  {l.get('pt', '')}" for l in leg]
     open(os.path.join(pasta, "conferir.md"), "w", encoding="utf-8").write("\n".join(linhas) + "\n")
     if R.get("legenda_post"):
