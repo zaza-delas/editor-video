@@ -78,9 +78,9 @@ class TrackSettingsRegressionTests(unittest.TestCase):
                     + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF))
 
         width = height = 96
-        scanline = b"\\x00" + bytes([190, 40, 30]) * width
+        scanline = b"\x00" + bytes([190, 40, 30]) * width
         raw = scanline * height
-        png = (b"\\x89PNG\\r\\n\\x1a\\n"
+        png = (b"\x89PNG\r\n\x1a\n"
                + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
                + chunk(b"IDAT", zlib.compress(raw))
                + chunk(b"IEND", b""))
