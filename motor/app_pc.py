@@ -1247,7 +1247,11 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             with _TRAVA_EXPORTACOES:
                 ativos = [x for x in _EXPORTACOES.values() if x.get("nome") == nome and x.get("status") in ("na_fila", "renderizando")]
                 if ativos:
-                    return self._json(409, {"ok": False, "erro": "Já existe uma exportação deste projeto em andamento", "id": ativos[0].get("id")})
+                    ativo = ativos[0]
+                    mesma_opcao = ativo.get("tipo", "mp4") == tipo and ativo.get("qualidade", "padrao") == qualidade
+                    if mesma_opcao:
+                        return self._json(409, {"ok": False, "erro": "Já existe uma exportação com estas opções em andamento", "id": ativo.get("id")})
+                    return self._json(409, {"ok": False, "erro": "Já existe uma exportação deste projeto com outras opções. Aguarde ela terminar antes de iniciar outra."})
                 job_id = uuid.uuid4().hex
                 _EXPORTACOES[job_id] = {"id": job_id, "nome": nome, "status": "na_fila",
                                         "mensagem": "Exportação na fila", "rascunho": rascunho,
