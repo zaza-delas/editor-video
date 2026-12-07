@@ -104,10 +104,10 @@ def executar_exportacao(nome, job_id, rascunho=False, tipo="mp4", qualidade="pad
         else:
             pasta_tmp = tempfile.mkdtemp(prefix="zaza_export_")
             master = os.path.join(pasta_tmp, nome + "_master.mp4")
-            motor.render(p, master, rascunho)
+            qualidade_video = qualidade if tipo in ("mp4", "video") else "padrao"
+            motor.render(p, master, rascunho, qualidade_video)
 
             bitrate_audio = {"padrao": "192k", "alta": "256k", "compacta": "128k"}[qualidade]
-            crf_video = {"alta": "16", "compacta": "24"}.get(qualidade)
 
             if tipo == "audio":
                 estado_exportacao(job_id, mensagem="Extraindo áudio AAC")
@@ -118,22 +118,11 @@ def executar_exportacao(nome, job_id, rascunho=False, tipo="mp4", qualidade="pad
             elif tipo == "video":
                 estado_exportacao(job_id, mensagem="Preparando vídeo sem áudio")
                 cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", master,
-                       "-map", "0:v:0", "-an"]
-                if crf_video is None:
-                    cmd += ["-c:v", "copy"]
-                else:
-                    cmd += ["-c:v", "libx264", "-preset", "medium", "-crf", crf_video, "-pix_fmt", "yuv420p"]
-                cmd += ["-movflags", "+faststart", saida]
+                       "-map", "0:v:0", "-an", "-c:v", "copy", "-movflags", "+faststart", saida]
                 subprocess.run(cmd, check=True)
-            elif qualidade == "padrao":
-                shutil.copy2(master, saida)
             else:
-                estado_exportacao(job_id, mensagem="Ajustando qualidade do MP4")
-                cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", master,
-                       "-map", "0:v:0", "-map", "0:a:0?", "-c:v", "libx264", "-preset", "medium",
-                       "-crf", crf_video, "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", bitrate_audio,
-                       "-movflags", "+faststart", saida]
-                subprocess.run(cmd, check=True)
+                # O motor já codificou o MP4 no CRF escolhido; copiar evita uma segunda perda por recompressão.
+                shutil.copy2(master, saida)
 
         if not os.path.isfile(saida) or os.path.getsize(saida) <= 0:
             raise RuntimeError("A exportação terminou sem gerar um arquivo.")
