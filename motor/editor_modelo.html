@@ -2254,9 +2254,22 @@ async function importarArquivos(lista) {
     const url = URL.createObjectURL(f);
     await registrarMidia(nome, url, tipo, 'midia/' + arq);
     if (tipo === 'video' && M[nome] && M[nome].duracao && !(await new Promise((ok) => { const e = document.createElement('video'); e.muted = true; e.onloadedmetadata = () => ok(e.videoWidth > 0); e.onerror = () => ok(false); e.src = url; }))) setTimeout(() => aviso(f.name + ': vídeo H.265, este navegador só toca o som. Me avisa no chat que eu faço a cópia leve'), 2800);
+    // Online e no app do PC: só conclui a importação depois que o arquivo foi persistido.
+    // Antes o callback era disparado sem await; falhas passavam despercebidas e o projeto
+    // guardava apenas midia/arquivo.mp4, sem existir o arquivo depois de reabrir.
+    if (window.kbEnviarMidia) {
+      try {
+        await window.kbEnviarMidia(f, 'midia/' + arq, nome);
+      } catch (err) {
+        delete P.midia?.[nome];
+        delete M[nome]; delete els[nome]; delete elsS[nome]; delete elsT[nome];
+        try { URL.revokeObjectURL(url); } catch (e) { }
+        aviso('Não consegui salvar ' + f.name + ': ' + (err && err.message || 'erro no envio'));
+        continue;
+      }
+    }
     confirmar(antes);
     novos.push({ nome, tipo });
-    if (window.kbEnviarMidia) window.kbEnviarMidia(f, 'midia/' + arq, nome);
   }
   if (!novos.length) return;
   abaSons = novos.every((x) => x.tipo === 'audio') ? 'audio' : 'midia';
