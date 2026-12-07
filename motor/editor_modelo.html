@@ -284,6 +284,7 @@ details.sec > summary small { color: var(--destaque); font-weight: 500; }
 details.sec > div { display: grid; gap: 10px; margin-top: 8px; }
 .dica { color: var(--fraco); font-size: 13px; margin: 0; }
 .tela.marcar { touch-action: none; cursor: crosshair; }
+.tela.arrastar { touch-action: none; cursor: move; }
 .alvo-xy { position: absolute; left: 50%; top: 50%; width: 30px; height: 30px; transform: translate(-50%, -50%); border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px #000, inset 0 0 0 1px #000; pointer-events: none; display: none; z-index: 3; }
 .alvo-xy::before, .alvo-xy::after { content: ""; position: absolute; left: 50%; top: 50%; background: #fff; box-shadow: 0 0 0 1px #000; }
 .alvo-xy::before { width: 2px; height: 10px; margin: -5px 0 0 -1px; }
@@ -2828,30 +2829,82 @@ $('props').addEventListener('dblclick', (e) => { // Lumetri: duplo clique na bar
 });
 $('props').addEventListener('toggle', (e) => { const d = e.target; if (!d.dataset || !d.dataset.sec) return; if (d.open) secAbertas.add(d.dataset.sec); else secAbertas.delete(d.dataset.sec); telaMarca(); }, true);
 
-// ---------- ponto x,y tocando no player (foco do trecho, ponto do efeito) ----------
-function alvoXY() { // o que um toque no player marca agora (ou null)
+// ---------- transformação direta na preview ----------
+// Selecione o item na timeline e arraste no player:
+// - V1: ajusta o ponto de foco do zoom.
+// - Efeito: ajusta o ponto x/y.
+// - Clipe por cima: move a posição x/y do clipe (tamanho continua no painel).
+// - Legenda e balão: ajustam a altura apenas daquele item.
+function alvoXY() {
   if (!sel || multi.length > 1) return null;
-  if (sel.tipo === 'efeito') { const f = (P.efeitos || [])[sel.i]; return f && FX[f.tipo] && 'x' in FX[f.tipo].campos ? { o: f, ef: true } : null; }
-  if (sel.tipo === 'trecho' && secAbertas.has('mov') && abaProps === 'video') { const t = P.trechos[sel.i]; return t ? { o: t, ef: false } : null; }
+  if (sel.tipo === 'efeito') {
+    const f = (P.efeitos || [])[sel.i];
+    return f && FX[f.tipo] && 'x' in FX[f.tipo].campos ? { o: f, kind: 'efeito' } : null;
+  }
+  if (sel.tipo === 'trecho') {
+    const t = P.trechos[sel.i];
+    return t ? { o: t, kind: 'foco' } : null;
+  }
+  if (sel.tipo === 'sobre') {
+    const o = P.sobre[sel.i];
+    if (!o || o.metade) return null; // tela dividida tem geometria própria
+    const el = elsS[o.midia], iw = el && (el.videoWidth || el.naturalWidth), ih = el && (el.videoHeight || el.naturalHeight);
+    return iw && ih ? { o, kind: 'sobre', iw, ih } : null;
+  }
+  if (sel.tipo === 'legenda') {
+    const o = P.legendas[sel.i];
+    return o ? { o, kind: 'legenda' } : null;
+  }
+  if (sel.tipo === 'balao') return P.balao ? { o: P.balao, kind: 'balao' } : null;
   return null;
 }
-function telaMarca() { $('tela').classList.toggle('marcar', !!alvoXY()); }
+function telaMarca() {
+  const a = alvoXY(), t = $('tela');
+  t.classList.toggle('marcar', !!a && a.kind !== 'sobre');
+  t.classList.toggle('arrastar', !!a && a.kind === 'sobre');
+}
 function marcadorXY() {
   const m = $('alvo-xy'), a = alvoXY();
   if (!a) { if (m.style.display !== 'none') m.style.display = 'none'; return; }
-  const p = a.ef ? { x: fxv(a.o, 'x'), y: fxv(a.o, 'y') } : (a.o.foco || { x: 0.5, y: 0.5 }), tl = $('tela');
-  const tam = a.ef && a.o.tipo === 'destaque' ? Math.max(16, 2 * fxv(a.o, 'raio') * Math.min(tl.clientWidth, tl.clientHeight)) : 30;
-  m.style.display = 'block'; m.style.left = (p.x * 100) + '%'; m.style.top = (p.y * 100) + '%'; m.style.width = m.style.height = tam + 'px';
+  let p = { x: 0.5, y: 0.5 }, tam = 30;
+  if (a.kind === 'efeito') {
+    p = { x: fxv(a.o, 'x'), y: fxv(a.o, 'y') };
+    if (a.o.tipo === 'destaque') tam = Math.max(16, 2 * fxv(a.o, 'raio') * Math.min($('tela').clientWidth, $('tela').clientHeight));
+  } else if (a.kind === 'foco') {
+    p = a.o.foco || { x: 0.5, y: 0.5 };
+  } else if (a.kind === 'sobre') {
+    const w = a.o.largura || FW(), h = w * a.ih / a.iw;
+    const x = a.o.x || 0, y = a.o.y == null ? (FH() - h) / 2 : a.o.y;
+    p = { x: (x + w / 2) / FW(), y: (y + h / 2) / FH() };
+    tam = 36;
+  } else if (a.kind === 'legenda') {
+    const estilo = { ...(P.estilo.legenda || {}), ...(a.o.estilo || {}) };
+    p.y = (estilo.y ?? 960) / FH();
+  } else if (a.kind === 'balao') {
+    const estilo = { ...(P.estilo.balao || {}), ...(a.o.estilo || {}) };
+    p.y = (estilo.y ?? 40) / FH();
+  }
+  m.style.display = 'block'; m.style.left = (cl01(p.x) * 100) + '%'; m.style.top = (cl01(p.y) * 100) + '%'; m.style.width = m.style.height = tam + 'px';
 }
 let marcando = false;
 function moverXY(e) {
   const a = alvoXY(); if (!a) return;
   const r = $('tela').getBoundingClientRect(), x = r3(cl01((e.clientX - r.left) / r.width)), y = r3(cl01((e.clientY - r.top) / r.height));
-  if (a.ef) {
+  if (a.kind === 'efeito') {
     a.o.x = x; a.o.y = y;
     const L = linha(), xt = L.tr[trechoEm(a.o.de, L.tr, false)], n = xt ? nCam(xt.t.midia) : 1;
     if (n > 1 && a.o.camera != null) a.o.camera = Math.min(n - 1, Math.floor(y * n)); // efeito preso numa câmera vai pra câmera tocada
-  } else a.o.foco = { x, y };
+  } else if (a.kind === 'foco') {
+    a.o.foco = { x, y };
+  } else if (a.kind === 'sobre') {
+    const w = a.o.largura || FW(), h = w * a.ih / a.iw;
+    a.o.x = r3(x * FW() - w / 2);
+    a.o.y = r3(y * FH() - h / 2);
+  } else if (a.kind === 'legenda') {
+    a.o.estilo = { ...(a.o.estilo || {}), y: r3(Math.min(FH() - 60, Math.max(60, y * FH()))) };
+  } else if (a.kind === 'balao') {
+    a.o.estilo = { ...(a.o.estilo || {}), y: r3(Math.min(FH() - 80, Math.max(0, y * FH()))) };
+  }
   textoAtual = null;
 }
 $('tela').addEventListener('pointerdown', (e) => {
