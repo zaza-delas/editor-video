@@ -1333,7 +1333,7 @@ function desenharVideo(L, comSom) {
   if (pistaOculta('video', 0)) { cx.fillStyle = '#000'; cx.fillRect(0, 0, W, H); return; }
   const k = trechoEm(T, L.tr, false), x = L.tr[k]; if (!x) return;
   if (T < x.ini - 1e-6) return; // vazio antes do trecho (ímã desligado): fica preto
-  const t = x.t, m = M[t.midia] || {}, el = els[t.midia], W = cv.width, H = cv.height;
+  const t = x.t, m = M[t.midia] || {}, el = els[t.midia];
   if (m.tipo === 'video' && el) { if (comSom) el.muted = true; else { el.muted = !!t.mudo || T - x.ini >= x.base; el.volume = Math.min(1, t.volume ?? 1); } }
   const Tq = Math.round(T * FPS) / FPS; // efeitos e transições no quadro inteiro mais próximo, como o render
   const tr = transicaoEm(L, Tq);
