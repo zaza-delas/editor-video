@@ -686,6 +686,16 @@ function carregarSom(n) {
   const m = M[n];
   bytesDe(m.src).then(decodificar).then((b) => {
     bufs[n] = b; somOk = true;
+    // Se a reprodução começou antes deste áudio terminar de decodificar, ele não foi
+    // incluído no primeiro agendamento. Reagenda uma vez após uma pequena janela de
+    // debounce para preencher as faixas que ainda estão por vir, sem reagendar cada item.
+    const emUso = P.sfx.some((s) => s.midia === n && !s.desativado && s.em + durSfx(s) > T)
+      || linha().tr.some((x) => x.t.midia === n && !x.t.mudo && x.ini + x.base > T)
+      || P.sobre.some((o) => o.midia === n && !o.desativado && !o.mudo && o.em + durSobre(o) > T);
+    if (tocando && emUso) {
+      clearTimeout(carregarSom.re);
+      carregarSom.re = setTimeout(() => { if (tocando) agendarTudo(); }, 80);
+    }
     if (!m.picos) { m.picos = picosDoBuffer(b); if (typeof desenharTimeline === 'function' && document.readyState !== 'loading') { desenharTimeline(); if (abaSons === 'midia' && !arrM) sons(); } }
   }).catch(() => {});
 }
