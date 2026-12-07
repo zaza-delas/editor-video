@@ -157,6 +157,9 @@ body.arrastando-div.lin, body.arrastando-div.lin * { cursor: row-resize !importa
 .player { grid-area: player; padding: 0; display: flex; flex-direction: column; align-items: center; justify-content: space-between; background: #16161a; }
 .player-palco { flex: 1; min-height: 0; width: 100%; display: flex; align-items: flex-start; justify-content: flex-start; overflow: auto; padding: 8px; background: #0f0f12; }
 .player-palco .tela { margin: auto; flex: none; }
+.player-zoom { display:flex; align-items:center; gap:3px; margin-left:auto; }
+.player-zoom button { min-height:24px; width:25px; padding:0; font-size:15px; }
+.player-zoom select { width:82px; min-height:24px; padding:2px 5px; font-size:11px; background:var(--painel2); }
 .tela { position: relative; flex: none; width: 100%; max-height: 100%; max-width: max(200px, calc(46vh * var(--arn, 0.5625))); aspect-ratio: var(--ar, 9 / 16); background: #000; overflow: visible; box-shadow: 0 8px 28px rgba(0,0,0,.6); }
 .tela canvas { position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden; }
 .tela .camada { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; transform-origin: 0 0; pointer-events: none; overflow: hidden; }
@@ -549,7 +552,7 @@ button.perigo:hover:not(:disabled) { color: #fff; border-color: #b45467; backgro
   <div class="divisoria v" data-div="ce" style="grid-area:de" title="Arraste pra mudar o tamanho (2 cliques volta ao padrão)"></div>
 
   <div class="caixa player">
-    <div class="painel-hdr" style="width:100%"><span class="aba-ativa"><span id="nome-prog">Programa: Sequência</span></span><span class="ham" style="align-self:center">≡</span></div>
+    <div class="painel-hdr" style="width:100%"><span class="aba-ativa"><span id="nome-prog">Programa: Sequência</span></span><div class="player-zoom" title="Zoom do preview (não altera o vídeo exportado)"><button type="button" id="bt-preview-menos" aria-label="Afastar preview">−</button><select id="zoom-preview" aria-label="Zoom do preview"><option value="fit">Ajustar</option><option value="0.75">75%</option><option value="1">100%</option><option value="1.25">125%</option><option value="1.5">150%</option><option value="2">200%</option></select><button type="button" id="bt-preview-mais" aria-label="Aproximar preview">+</button></div></div>
     <div class="player-palco" id="palco">
       <div class="tela" id="tela">
         <canvas id="cv" width="540" height="960"></canvas>
@@ -3835,11 +3838,23 @@ document.querySelectorAll('.divisoria').forEach((d) => {
 });
 addEventListener('resize', aplicarLayout);
 aplicarLayout();
-function encaixarTela() { // player do tamanho do painel (no PC): a tela cresce quando a linha do tempo diminui
-  const tl = $('tela'), pl = document.querySelector('.player');
-  if (!largo() || pl.classList.contains('cheia')) { if (tl.style.width) { tl.style.width = ''; tl.style.maxWidth = ''; } return; }
-  const pa = $('palco'), w = pa.clientWidth - 16, hh = pa.clientHeight - 16; if (w <= 0 || hh <= 0) return;
-  tl.style.maxWidth = 'none'; tl.style.width = Math.max(40, Math.floor(Math.min(w, hh * FW() / FH()))) + 'px';
+let zoomPreview = 1;
+function aplicarZoomPreview(v) {
+  zoomPreview = Math.min(2, Math.max(0.5, Number(v) || 1));
+  $('zoom-preview').value = String(zoomPreview);
+  encaixarTela();
+  requestAnimationFrame(() => { escalar(); marcadorXY(); });
+}
+$('bt-preview-menos').onclick = () => aplicarZoomPreview(zoomPreview / 1.15);
+$('bt-preview-mais').onclick = () => aplicarZoomPreview(zoomPreview * 1.15);
+$('zoom-preview').onchange = (e) => aplicarZoomPreview(e.target.value === 'fit' ? 1 : +e.target.value);
+function encaixarTela() { // escala de visualização independente da composição final
+  const tl = $('tela'), pa = $('palco');
+  const w = pa.clientWidth - 16, hh = pa.clientHeight - 16;
+  if (w <= 0 || hh <= 0) return;
+  const base = Math.max(40, Math.floor(Math.min(w, hh * FW() / FH())));
+  tl.style.maxWidth = 'none'; tl.style.maxHeight = 'none';
+  tl.style.width = Math.floor(base * zoomPreview) + 'px';
 }
 new ResizeObserver(encaixarTela).observe($('palco'));
 document.addEventListener('pointerdown', (e) => { // painel ativo com a borda azul, como o Premiere
