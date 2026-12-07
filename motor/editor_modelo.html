@@ -1948,8 +1948,14 @@ function soltar(e) {
   if (a.modo === 'agulha') return;
   if (a.modo === 'colocar') { if (!a.mexeu && e.type === 'pointerup' && armado) colocarMidia(armado, a.alvo); return; }
   if (a.mexeu) {
-    if (sel && COM_PISTA.includes(sel.tipo)) { // não deixa dois na mesma camada no mesmo tempo: sobe pra próxima livre
-      const tp = sel.tipo, lista = LISTA[tp](), o = lista[sel.i]; if (o) { acomodar(tp, o); compactar(tp); lista.sort((x, y) => iv(tp, x)[0] - iv(tp, y)[0]); sel = { tipo: tp, i: lista.indexOf(o) }; }
+    if (sel && COM_PISTA.includes(sel.tipo)) {
+      const tp = sel.tipo, lista = LISTA[tp](), o = lista[sel.i];
+      if (o) {
+        if (tp === 'sobre' || tp === 'sfx') sobreporFaixa(tp, o);
+        else acomodar(tp, o);
+        compactar(tp); lista.sort((x, y) => iv(tp, x)[0] - iv(tp, y)[0]);
+        sel = { tipo: tp, i: lista.indexOf(o) };
+      }
     }
     if (a.v1BaseObrigatoria) aviso('A faixa V1 precisa manter um clipe principal');
     else if (a.virouConflito) aviso('V1 ocupada: o clipe ficou na faixa de vídeo por cima');
@@ -2121,7 +2127,7 @@ function aplicarArraste(dt) {
         if (t[k] != null) o[k] = clone(t[k]);
       }
       if (arr.pistaAlvo != null) o.pista = arr.pistaAlvo;
-      acomodar('sobre', o);
+      sobreporFaixa('sobre', o);
       P.sobre.push(o);
       P.sobre.sort((x, y) => x.em - y.em);
       sel = { tipo: 'sobre', i: P.sobre.indexOf(o) };
@@ -2377,7 +2383,7 @@ function addSfx(nome, tempo = T, pista = 0) { // som solto numa faixa de áudio;
     const novo = { midia: nome, em, volume: 1 };
     if (m.tipo === 'video') { const seg = (m.mapa || [])[0] || { a: 0, b: Math.min(m.duracao || 3, 10) }; if (seg.a) novo.inicio = r3(seg.a); novo.duracao = r3(seg.b - seg.a); }
     if (pista) novo.pista = pista;
-    acomodar('sfx', novo); P.sfx.push(novo); P.sfx.sort((a, b) => a.em - b.em); sel = { tipo: 'sfx', i: P.sfx.indexOf(novo) }; multi = []; tudo();
+    sobreporFaixa('sfx', novo); P.sfx.push(novo); P.sfx.sort((a, b) => a.em - b.em); sel = { tipo: 'sfx', i: P.sfx.indexOf(novo) }; multi = []; tudo();
   });
   aviso(m.tipo === 'video' ? `Só o som de ${nome} em ${curto(em)}` : `${nome} em ${curto(em)}`);
 }
@@ -2404,7 +2410,7 @@ function addSobre(nome, tempo = T, pista = 0) { // clipe por cima (V2+) na pista
     if (m.tipo === 'imagem') novo.duracao = 2;
     else { const seg = (m.mapa || [])[0] || { a: 0, b: 3 }; novo.de = r3(seg.a); novo.ate = r3(seg.b); }
     if (pista) novo.pista = pista;
-    acomodar('sobre', novo); P.sobre.push(novo); sel = { tipo: 'sobre', i: P.sobre.indexOf(novo) }; multi = []; tudo();
+    sobreporFaixa('sobre', novo); P.sobre.push(novo); sel = { tipo: 'sobre', i: P.sobre.indexOf(novo) }; multi = []; tudo();
   });
   aviso(`${nome} por cima (V${(P.sobre[sel.i].pista || 0) + 2}) em ${curto(em)}`);
 }
