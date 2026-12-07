@@ -542,7 +542,13 @@ button.perigo:hover:not(:disabled) { color: #fff; border-color: #b45467; backgro
     <select id="pc-projetos" hidden style="width:auto;min-width:160px;max-width:240px"></select>
     <button id="pc-salvar" class="principal" hidden>Salvar</button>
     <button id="pc-sync" hidden>Sincronizar</button>
-    <button id="pc-exportar" class="principal" hidden>Exportar MP4</button>
+    <select id="pc-export-tipo" hidden aria-label="Formato da exportação" style="width:128px">
+      <option value="mp4">Vídeo + áudio</option><option value="video">Só vídeo</option><option value="audio">Só áudio</option><option value="legendas">Legendas SRT</option>
+    </select>
+    <select id="pc-export-qualidade" hidden aria-label="Qualidade da exportação" style="width:92px">
+      <option value="padrao">Padrão</option><option value="alta">Alta</option><option value="compacta">Compacta</option>
+    </select>
+    <button id="pc-exportar" class="principal" hidden>Exportar</button>
     <button id="bt-midia" title="Adicionar mídia do computador (Ctrl+O)"><svg style="width:16px;height:16px;vertical-align:-3px;stroke:currentColor;fill:none;stroke-width:2"><use href="#i-midia"/></svg> Mídia</button>
     <input type="file" id="arq-midia" accept="video/*,audio/*,image/*" multiple hidden>
     <button id="bt-baixar" class="principal">Baixar projeto</button>
@@ -696,13 +702,13 @@ function durSfx(s) { // som sem duracao: até 12 s (a cópia leve do áudio tem 
   return Math.max(0.05, Math.min(s.duracao || 99, (s.duracao || m.tipo === 'video' ? tot : Math.min(tot, 12)) - (s.inicio || 0)));
 }
 function durSobre(o) { return (M[o.midia] || {}).tipo === 'imagem' ? (o.duracao || 2) : (o.ate - (o.de || 0)); }
-// When no explicit segment map exists, use the full probed source duration.
+// The proxy map only describes encoded preview ranges; it is not the source duration.
 function segmentoCompleto(m) {
+  const dur = Number(m && m.duracao);
+  if (Number.isFinite(dur) && dur > 0) return { a: 0, b: dur, o: 0 };
   const mapa = Array.isArray(m && m.mapa) ? m.mapa : [];
   const primeiro = mapa.find((x) => Number.isFinite(+x.a) && Number.isFinite(+x.b) && +x.b > +x.a);
-  if (primeiro) return primeiro;
-  const dur = Number(m && m.duracao);
-  return Number.isFinite(dur) && dur > 0 ? { a: 0, b: dur, o: 0 } : null;
+  return primeiro || null;
 }
 
 // ---------- camadas (pistas): legenda, SFX e clipe por cima podem ficar um sobre o outro ----------
@@ -2019,7 +2025,7 @@ $('trilho').addEventListener('pointermove', (e) => {
     }
   }
   arr.mexeu = true;
-  if (arr.som) { aplicarArraste((e.clientX - arr.x0) / pxs); return; } // som ligado (A1): anda no tempo, não troca de faixa
+  if (arr.som) { agendarArraste((e.clientX - arr.x0) / pxs); return; } // som ligado (A1): anda no tempo, não troca de faixa
   if (arr.modo === 'mover' && (arr.tipo === 'trecho' || arr.tipo === 'sobre')) { // vídeo <-> clipe por cima
     const sob = (sel_) => [...document.querySelectorAll(sel_)].find((d) => { const r = d.getBoundingClientRect(); return e.clientY >= r.top - 2 && e.clientY < r.bottom + 2; });
     const z = zonaSob(e.clientY); arr.zona = z ? z.id.slice(5) : null;
@@ -2033,10 +2039,30 @@ $('trilho').addEventListener('pointermove', (e) => {
     if (alvoL) arr.pistaAlvo = +alvoL.dataset.pista;
     else if (z && (z.id === 'zona-baixo') === (arr.tipo === 'sfx')) { arr.zona = z.id.slice(5); arr.pistaAlvo = novaPista(arr.tipo, arr.base[{ legenda: 'legendas', sfx: 'sfx', sobre: 'sobre', efeito: 'efeitos' }[arr.tipo]] || []); }
   }
-  aplicarArraste((e.clientX - arr.x0) / pxs);
+  agendarArraste((e.clientX - arr.x0) / pxs);
 });
+let arrasteRAF = 0, arrastePendente = null;
+function agendarArraste(dt) {
+  arrastePendente = dt;
+  if (arrasteRAF) return;
+  arrasteRAF = requestAnimationFrame(() => {
+    arrasteRAF = 0;
+    const valor = arrastePendente;
+    arrastePendente = null;
+    if (arr && valor != null) aplicarArraste(valor);
+  });
+}
+function finalizarArrastePendente() {
+  if (arrasteRAF) cancelAnimationFrame(arrasteRAF);
+  arrasteRAF = 0;
+  const valor = arrastePendente;
+  arrastePendente = null;
+  if (arr && valor != null) aplicarArraste(valor);
+}
+
 function soltar(e) {
   if (!arr) return;
+  finalizarArrastePendente();
   const a = arr; arr = null; guiaT = null; if (zonasOn && !armado) marcarZonas(null);
   if (a.modo === 'marquee') {
     esconderSelecaoArea();
@@ -4216,7 +4242,11 @@ requestAnimationFrame(() => { const L = linha(); pxs = Math.min(300, Math.max(20
 // Modo PC: seletor de projetos, salvar direto e sync Git
 if (DADOS.pc_projeto !== undefined) {
   const selProj = $('pc-projetos'), btSalvar = $('pc-salvar'), btSync = $('pc-sync'), btExportar = $('pc-exportar'), btBaixar = $('bt-baixar');
+  const selExportTipo = $('pc-export-tipo'), selExportQualidade = $('pc-export-qualidade');
   selProj.hidden = false; btSalvar.hidden = false; btSync.hidden = false; btExportar.hidden = false;
+  selExportTipo.hidden = false; selExportQualidade.hidden = false;
+  selExportTipo.onchange = () => { selExportQualidade.disabled = selExportTipo.value === 'legendas'; };
+  selExportTipo.onchange();
   if (btBaixar) btBaixar.style.display = 'none';
 
   fetch('/api/projetos').then(r => r.json()).then(res => {
@@ -4258,16 +4288,18 @@ if (DADOS.pc_projeto !== undefined) {
     btSync.disabled = false; btSync.textContent = 'Sincronizar';
   };
 
-  // Exportação MP4: salva a edição antes de renderizar, acompanha o job e libera o download.
+  // Exportação: salva primeiro, acompanha o job e baixa o formato escolhido.
   let exportacaoPronta = null;
   btExportar.onclick = async () => {
     const nome = selProj.value || DADOS.pc_projeto || (P.nome || 'projeto').replace(/\s+/g, '_');
     if (exportacaoPronta) {
       const a = document.createElement('a');
-      a.href = '/api/exportacao/' + encodeURIComponent(exportacaoPronta) + '/arquivo';
-      a.download = nome + '.mp4'; document.body.appendChild(a); a.click(); a.remove();
-      exportacaoPronta = null; btExportar.textContent = 'Exportar MP4'; aviso('Download do MP4 iniciado'); return;
+      a.href = '/api/exportacao/' + encodeURIComponent(exportacaoPronta.id) + '/arquivo';
+      a.download = exportacaoPronta.nomeArquivo;
+      document.body.appendChild(a); a.click(); a.remove();
+      exportacaoPronta = null; btExportar.textContent = 'Exportar'; aviso('Download iniciado'); return;
     }
+    const tipo = selExportTipo.value, qualidade = selExportQualidade.value;
     btExportar.disabled = true; btExportar.textContent = 'Salvando...';
     try {
       fecharPendente();
@@ -4279,7 +4311,7 @@ if (DADOS.pc_projeto !== undefined) {
       ultimoBaixado = JSON.stringify(P);
       btExportar.textContent = 'Preparando...';
       const er = await fetch('/api/exportar/' + encodeURIComponent(nome), {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rascunho: false })
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rascunho: false, tipo, qualidade })
       });
       const inicio = await er.json();
       if (!er.ok && !(er.status === 409 && inicio.id)) throw new Error(inicio.erro || 'Não consegui iniciar a exportação');
@@ -4295,12 +4327,12 @@ if (DADOS.pc_projeto !== undefined) {
         btExportar.textContent = estado.mensagem ? estado.mensagem.slice(0, 36) : 'Exportando...';
       } while (estado.status === 'na_fila' || estado.status === 'renderizando');
       if (estado.status !== 'concluido') throw new Error(estado.erro || estado.mensagem || 'A exportação falhou');
-      exportacaoPronta = job;
-      btExportar.textContent = 'Baixar MP4';
-      aviso('MP4 pronto. Clique em Baixar MP4.');
+      exportacaoPronta = { id: job, nomeArquivo: estado.nome_arquivo || (nome + '.mp4') };
+      btExportar.textContent = 'Baixar arquivo';
+      aviso('Arquivo pronto: ' + exportacaoPronta.nomeArquivo);
     } catch (e) {
       aviso('Exportação: ' + (e.message || 'erro'));
-      btExportar.textContent = 'Exportar MP4';
+      btExportar.textContent = 'Exportar';
     } finally {
       btExportar.disabled = false;
     }
