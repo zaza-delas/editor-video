@@ -2039,6 +2039,7 @@ function soltar(e) {
     }
     if (a.v1BaseObrigatoria) aviso('A faixa V1 precisa manter um clipe principal');
     else if (a.virouConflito) aviso('V1 ocupada: o clipe ficou na faixa de vídeo por cima');
+    else if (a.sobreposicaoV1) aviso('Trecho de baixo aparado na sobreposição da V1');
     else if (a.tipo === 'trecho' && sel && sel.tipo === 'sobre') aviso('Clipe movido para uma nova faixa de vídeo');
     if (a.virar === 'trecho' && sel && sel.tipo === 'trecho') aviso('Entrou no vídeo');
     if (a.tipo === 'sobre' && sel && sel.tipo === 'sobre') compactar('sobre');
@@ -2123,35 +2124,18 @@ function aplicarArraste(dt) {
     const o = P.sobre[arr.i], d = durSobre(o), em = Math.max(0, q(o.em + dt));
     const L0 = estrutura(B.trechos);
     const conflita = L0.some((x) => em < x.ini + x.dur - 0.001 && em + d > x.ini + 0.001);
-    if (conflita) {
-      // V1 não aceita sobreposição. Se estiver ocupado, o clipe permanece na sua faixa de vídeo.
-      o.em = r3(em);
-      sel = { tipo: 'sobre', i: arr.i };
-      arr.virouConflito = true;
-    } else {
-      const t = { midia: o.midia };
-      if ((M[o.midia] || {}).tipo === 'imagem') t.duracao = r3(d);
-      else { t.de = r3(o.de || 0); t.ate = r3(o.ate); }
-      for (const k of ['volume', 'mudo', 'faixas', 'reduzir_ruido', 'realcar_voz', 'espelhar', 'cor', 'vinculo', 'fx']) {
-        if (o[k] != null) t[k] = clone(o[k]);
-      }
-      const indices = [...Array(B.trechos.length).keys()];
-      const itens = indices.map((k) => ({ k, ini: L0[k].ini, dur: L0[k].dur, t: clone(B.trechos[k]) }));
-      itens.push({ k: -1, ini: em, dur: d, t });
-      itens.sort((a, b) => a.ini - b.ini);
-      P.trechos = itens.map((x) => x.t);
-      let fim = 0, j = -1;
-      itens.forEach((x, pos) => {
-        const gap = Math.max(0, x.ini - fim);
-        if (gap > 0.0005) P.trechos[pos].antes = r3(gap);
-        else delete P.trechos[pos].antes;
-        fim = x.ini + x.dur;
-        if (x.k === -1) j = pos;
-      });
-      P.sobre.splice(arr.i, 1);
-      sel = j >= 0 ? { tipo: 'trecho', i: j } : { tipo: 'sobre', i: arr.i };
-      guiaT = em;
+    const t = { midia: o.midia };
+    if ((M[o.midia] || {}).tipo === 'imagem') t.duracao = r3(d);
+    else { t.de = r3(o.de || 0); t.ate = r3(o.ate); }
+    for (const k of ['volume', 'mudo', 'faixas', 'reduzir_ruido', 'realcar_voz', 'espelhar', 'cor', 'vinculo', 'fx']) {
+      if (o[k] != null) t[k] = clone(o[k]);
     }
+    const resultado = sobrescreverV1(B.trechos, -1, em, d, t);
+    P.trechos = resultado.trechos;
+    P.sobre.splice(arr.i, 1);
+    sel = { tipo: 'trecho', i: resultado.indice };
+    arr.sobreposicaoV1 = conflita;
+    guiaT = em;
   } else if (arr.tipo === 'sobre') {
     const o = P.sobre[arr.i], m = M[o.midia] || {}, img = m.tipo === 'imagem';
     if (arr.pistaAlvo != null) { if (arr.pistaAlvo) o.pista = arr.pistaAlvo; else delete o.pista; }
@@ -2192,9 +2176,9 @@ function aplicarArraste(dt) {
 
     arr.virouConflito = false;
     arr.v1BaseObrigatoria = false;
-    if ((arr.virar === 'sobre' && B.trechos.length > 1) || conflita) {
-      // Move apenas o clipe selecionado para uma faixa de vídeo por cima.
-      // O restante da sequência e os demais recursos conservam seus tempos absolutos.
+    if (arr.virar === 'sobre' && B.trechos.length > 1) {
+      // Soltar explicitamente numa camada V2+ continua convertendo o clipe.
+      // Colisão dentro da V1, porém, usa o comportamento overwrite e preserva as sobras.
       const indices = [...Array(B.trechos.length).keys()].filter((k) => k !== arr.i);
       const t = clone(B.trechos[arr.i]);
       P.trechos = indices.map((k) => clone(B.trechos[k]));
@@ -2217,6 +2201,10 @@ function aplicarArraste(dt) {
       P.sobre.push(o);
       P.sobre.sort((x, y) => x.em - y.em);
       sel = { tipo: 'sobre', i: P.sobre.indexOf(o) };
+    } else if (conflita) {
+      const resultado = sobrescreverV1(B.trechos, arr.i, ini, x0.dur);
+      P.trechos = resultado.trechos; sel = { tipo: 'trecho', i: resultado.indice };
+      arr.sobreposicaoV1 = true; guiaT = ini;
     } else {
       if (arr.virar === 'sobre' && B.trechos.length <= 1) arr.v1BaseObrigatoria = true;
       // Reordena só o item arrastado. Os outros mantêm seus tempos absolutos.
