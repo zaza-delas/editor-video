@@ -100,5 +100,53 @@ if (positions.some((x,i) => i && x.ini < positions[i-1].ini + positions[i-1].dur
             subprocess.run([NODE, str(path)], check=True, text=True, capture_output=True)
 
 
+    def test_full_source_duration_is_not_limited_by_partial_preview_proxy(self):
+        source = (ROOT / "motor" / "editor_modelo.html").read_text(encoding="utf-8")
+        start = source.index("function segmentoCompleto")
+        end = source.index("\n}", start) + 2
+        helper = source[start:end]
+        script = helper + """
+const full = segmentoCompleto({duracao: 93.25, mapa: [{a: 4, b: 12, o: 0}]});
+if (full.a !== 0 || full.b !== 93.25) throw new Error('source duration was truncated to proxy range');
+const mapped = segmentoCompleto({mapa: [{a: 2, b: 8, o: 0}]});
+if (!mapped || mapped.a !== 2 || mapped.b !== 8) throw new Error('map fallback failed when source duration is missing');
+const empty = segmentoCompleto({duracao: 0, mapa: []});
+if (empty !== null) throw new Error('invalid media should not produce a fake segment');
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "segmento-completo.js"
+            path.write_text(script, encoding="utf-8")
+            subprocess.run([NODE, str(path)], check=True, text=True, capture_output=True)
+
+    def test_timeline_drag_updates_are_frame_scheduled_and_flushed(self):
+        source = (ROOT / "motor" / "editor_modelo.html").read_text(encoding="utf-8")
+        start = source.index("let arrasteRAF = 0, arrastePendente = null;")
+        end = source.index("\nfunction soltar", start)
+        helpers = source[start:end]
+        script = """
+let arr = {};
+let nextId = 0;
+const pending = new Map();
+function requestAnimationFrame(fn) { const id = ++nextId; pending.set(id, fn); return id; }
+function cancelAnimationFrame(id) { pending.delete(id); }
+const rendered = [];
+function aplicarArraste(dt) { rendered.push(dt); }
+""" + helpers + """
+agendarArraste(0.2);
+agendarArraste(0.7);
+if (pending.size !== 1) throw new Error('multiple paints were queued in the same frame');
+const [id, callback] = pending.entries().next().value;
+pending.delete(id); callback();
+if (rendered.length !== 1 || rendered[0] !== 0.7) throw new Error('frame scheduler did not keep the latest pointer position');
+agendarArraste(1.2);
+finalizarArrastePendente();
+if (pending.size !== 0 || rendered.length !== 2 || rendered[1] !== 1.2) throw new Error('pointer release did not flush the last position');
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "arraste-frame.js"
+            path.write_text(script, encoding="utf-8")
+            subprocess.run([NODE, str(path)], check=True, text=True, capture_output=True)
+
+
 if __name__ == "__main__":
     unittest.main()
