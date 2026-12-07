@@ -192,7 +192,13 @@ body.arrastando-div.lin, body.arrastando-div.lin * { cursor: row-resize !importa
 .ferramentas .zoom input { width: 120px; }
 @media (max-width: 420px) { .ferramentas .zoom input { width: 56px; } .ferramentas .sep { margin: 0 2px; } } /* 390 px: a barra cabia 27 px a mais que a tela */
 .tl-corpo { display: grid; grid-template-columns: 92px minmax(0, 1fr); }
-.cabecas { border-right: 1px solid var(--linha); background: #1a1a1b; }
+.timeline-conteudo { min-width: 0; }
+.cabecas { border-right: 1px solid var(--linha); background: #1a1a1b; padding-top: 26px; }
+.regua-viewport {
+  position: sticky; top: 35px; z-index: 7; height: 26px;
+  overflow: hidden; background: var(--painel); border-bottom: 1px solid var(--linha);
+}
+.regua { width: 100%; will-change: transform; }
 .cabecas div { display: flex; align-items: center; gap: 6px; padding-left: 6px; font-size: 12px; color: var(--fraco); border-bottom: 1px solid transparent; white-space: nowrap; overflow: hidden; }
 .cabecas .tg { display: inline-grid; place-items: center; min-width: 26px; height: 19px; padding: 0 3px; border-radius: 3px; background: #2c2c2f; color: #cfcfd4; font-size: 11px; font-weight: 600; flex-shrink: 0; }
 .cabecas .tg.on { background: #2d6fd6; color: #fff; }
@@ -506,7 +512,10 @@ input[type=range].trilha::-moz-range-thumb { width: 11px; height: 11px; border-r
     </div>
     <div class="tl-corpo">
       <div class="cabecas" id="cabecas"></div>
-      <div class="rolagem" id="rolagem"><div class="trilho" id="trilho"></div></div>
+      <div class="timeline-conteudo">
+        <div class="regua-viewport" id="regua-viewport"><div class="regua" id="regua"></div></div>
+        <div class="rolagem" id="rolagem"><div class="trilho" id="trilho"></div></div>
+      </div>
     </div>
   </div>
 </div>
@@ -1693,7 +1702,10 @@ function desenharTimeline() {
   for (const k of usadas('sfx')) { corpo += linhaP('sfx', k, 'h-sfx'); cab += cabL('h-sfx', `${tg('A' + nA++)}Áudio`); }
   corpo += zona('baixo'); cab += '<div class="zona-cab baixo"></div>';
   $('cabecas').innerHTML = cab;
-  tr.innerHTML = `<div class="regua" id="regua">${regua}</div>${corpo}
+  $('regua').innerHTML = regua;
+  $('regua').style.width = tr.style.width;
+  $('regua').style.transform = `translateX(-${$('rolagem').scrollLeft}px)`;
+  tr.innerHTML = `${corpo}
     <div class="guia" id="guia"></div><div class="cabeca" id="cabeca" style="left:${T * pxs}px"></div>`;
   if (guiaT != null) { $('guia').style.display = 'block'; $('guia').style.left = guiaT * pxs + 'px'; }
 }
@@ -1723,9 +1735,14 @@ let ferramenta = 'selecao'; // V seleção, C navalha
 function tempoNavalha(e) { const t = Math.max(0, tempoDoPonteiro(e)); return imaLigado && Math.abs(t - T) < 8 / pxs ? T : q(t); } // com ímã, gruda na agulha
 $('trilho').addEventListener('pointerleave', () => { if (ferramenta === 'navalha' && !arr) { const g = $('guia'); if (g && guiaT == null) g.style.display = 'none'; } });
 
+$('regua').addEventListener('pointerdown', (e) => {
+  if (e.button > 0) return;
+  e.preventDefault();
+  arr = { modo: 'agulha' }; parar(); irPara(tempoDoPonteiro(e));
+  $('trilho').setPointerCapture(e.pointerId);
+});
 $('trilho').addEventListener('pointerdown', (e) => {
   if (e.button > 0) return;
-  if (e.target.closest('#regua')) { arr = { modo: 'agulha' }; parar(); irPara(tempoDoPonteiro(e)); $('trilho').setPointerCapture(e.pointerId); return; }
   // mídia escolhida no painel (toque na mídia e depois na faixa): solta onde tocou, se não virar rolagem
   if (armado) { arr = { modo: 'colocar', x0: e.clientX, y0: e.clientY, alvo: alvoNaTimeline(e.clientX, e.clientY), mexeu: false }; return; }
   if (ferramenta === 'navalha') { // C (Premiere): clique no clipe corta ali
@@ -2295,7 +2312,11 @@ $('menu-trans').addEventListener('click', (e) => {
   aviso(v ? `Transição: ${TRANS[v][0]}` : 'Sem transição (corte seco)');
 });
 document.addEventListener('pointerdown', (e) => { if (!$('menu-trans').hidden && !e.target.closest('#menu-trans') && !e.target.closest('.trans')) fecharMenuTrans(); }, true);
-$('rolagem').addEventListener('scroll', fecharMenuTrans);
+$('rolagem').addEventListener('scroll', () => {
+  const rg = $('regua');
+  if (rg) rg.style.transform = `translateX(-${$('rolagem').scrollLeft}px)`;
+  fecharMenuTrans();
+});
 
 // ---------- painel de mídia (Project/Source): arrastar pra linha do tempo ----------
 let armado = null, arrM = null; // armado: mídia escolhida com um toque (o próximo toque numa faixa põe ela lá)
