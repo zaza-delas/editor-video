@@ -814,9 +814,9 @@ def montar(p, textos, rascunho, so_trecho=None, prontos=None, base_so=False):
 
     if not base_so:
         atual = efeitos_linha(p, entradas, filtros, atual, W, H, F)
-    gr = FX.filtro_granulado(p.get("granulado")) if not base_so else ""
+    gr = FX.granulado(atual, "vgr", p.get("granulado"), W, H, F) if not base_so else []
     if gr:
-        filtros.append(f"[{atual}]{gr}[vgr]")
+        filtros += gr
         atual = "vgr"
 
     # textos por cima
@@ -918,6 +918,13 @@ def pre_render_trechos(p, rascunho, tmp):
     return cam
 
 
+def encode_final(p, rascunho):
+    """ultrafast crf 18 como sempre; com granulado, veryfast crf 20 (ruído no ultrafast virava ~100 Mbps)."""
+    if p.get("granulado") and float(p["granulado"]) > 0:
+        return ["-preset", "veryfast", "-threads", "2", "-crf", "26" if rascunho else "20"]
+    return ["-preset", "ultrafast", "-threads", "2", "-x264-params", "rc-lookahead=10", "-crf", "28" if rascunho else "18"]
+
+
 def passada_unica(p, entradas, filtros, rascunho, tmp, saida):
     """O grafo inteiro num ffmpeg só (projeto sem efeito de linha do tempo/transição)."""
     script = os.path.join(tmp, "grafo.txt")
@@ -930,8 +937,7 @@ def passada_unica(p, entradas, filtros, rascunho, tmp, saida):
     for e in entradas:
         cmd += e
     cmd += ["-filter_complex_script", script, "-map", "[vf]", "-map", "[af]"] + (["-map", "[efx]"] if p.get("_duck") else []) + [
-            "-c:v", "libx264", "-preset", "ultrafast", "-threads", "2", "-x264-params", "rc-lookahead=10",
-            "-crf", "28" if rascunho else "18", "-pix_fmt", "yuv420p", "-r", str(F),
+            "-c:v", "libx264", *encode_final(p, rascunho), "-pix_fmt", "yuv420p", "-r", str(F),
             "-c:a", "pcm_f32le", "-t", f"{p['_total']:.3f}", bruto.replace(".mp4", ".mkv")]
     bruto = bruto.replace(".mp4", ".mkv")
     r = subprocess.run(cmd)
@@ -1023,9 +1029,9 @@ def em_passadas(p, textos, rascunho, pre, tmp, janelas, saida):
     ent = [["-f", "concat", "-safe", "0", "-i", lista], ["-i", audio]]
     fil = [f"[0:v]setpts=N/{F}/TB[v0]"]
     atual = "v0"
-    gr = FX.filtro_granulado(p.get("granulado"))
+    gr = FX.granulado(atual, "vgr", p.get("granulado"), W, H, F)
     if gr:
-        fil.append(f"[{atual}]{gr}[vgr]")
+        fil += gr
         atual = "vgr"
     if textos:
         ent.append(["-f", "concat", "-safe", "0", "-i", textos])
@@ -1035,8 +1041,7 @@ def em_passadas(p, textos, rascunho, pre, tmp, janelas, saida):
         atual = "vt"
     fil.append(f"[{atual}]null[vf]")
     bruto = os.path.join(tmp, "sem_loudnorm.mkv")
-    rodar_grafo(ent, fil, ["-map", "[vf]", "-map", "1:a", "-c:v", "libx264", "-preset", "ultrafast", "-threads", "2",
-                           "-x264-params", "rc-lookahead=10", "-crf", "28" if rascunho else "18", "-pix_fmt", "yuv420p",
+    rodar_grafo(ent, fil, ["-map", "[vf]", "-map", "1:a", "-c:v", "libx264", *encode_final(p, rascunho), "-pix_fmt", "yuv420p",
                            "-r", str(F), "-c:a", "copy", "-t", f"{total:.3f}", bruto], "passada 3 (junta e textos)")
     return bruto
 

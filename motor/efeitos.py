@@ -277,14 +277,17 @@ def filtro_cor(cor):
     return ",".join(f) + "," if f else ""
 
 
-def filtro_granulado(g):
+def granulado(rin, rout, g, W, H, F):
+    """Grão de filme: ruído em meia resolução (grão de ~2 px, sobrevive à compressão do YouTube/Instagram),
+    só na luz, misturado em modo overlay. g 0-1 (0.3 = leve). Lista vazia se g = 0."""
     g = float(g or 0)
     if g <= 0:
-        return ""
-    return f"noise=alls={int(round(4 + 22 * min(g, 1)))}:allf=t+u"
+        return []
+    gid = _id("gr")
+    return [f"color=c=gray:s={max(2, W // 4 * 2)}x{max(2, H // 4 * 2)}:r={F},format=yuv420p,"
+            f"noise=c0s=40:c0f=t+u,scale={W}:{H}:flags=bilinear[{gid}]",
+            f"[{rin}][{gid}]blend=all_mode=overlay:all_opacity={0.2 + 0.6 * min(g, 1):.3f}:shortest=1,format=yuv420p[{rout}]"]
 
-
-# ---------------------------------------------------------------- mola do clipe por cima
 
 def escala_mola(entrada, saida, dur, F):
     """Expressão (em t local) do tamanho relativo do clipe por cima, ou None."""

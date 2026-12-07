@@ -9,59 +9,70 @@
 <style>
 :root {
   color-scheme: dark;
-  /* cor: referência do Zaza = CapCut: grafite quase preto, painéis em camadas, ciano na seleção e na ação */
-  --fundo: #0f0f12;
-  --painel: #1a1a1f;
-  --painel2: #24242b;
+  /* estilo Premiere Pro: grafite profundo, bordas finas, azul Premiere (#3b82f6 / #2d7ff9) */
+  --fundo: #121215;
+  --painel: #1d1d21;
+  --painel2: #26262c;
+  --painel-hdr: #18181c;
   --linha: #2e2e36;
-  --texto: #e8e8ee;
-  --fraco: #8a8a96;
-  --destaque: #22d3ee;
-  /* cores das faixas como no CapCut: texto laranja, áudio verde, adesivo roxo */
+  --texto: #e8e8ed;
+  --fraco: #8c8c98;
+  --destaque: #2d7ff9;
+  /* cores das faixas: texto laranja, áudio verde, adesivo roxo */
   --c-texto: #8c5a1e; --c-texto-t: #ffd59a;
   --c-audio: #17594a; --c-audio-t: #8be8cc;
   --c-balao: #4f3f86;
-  /* fonte: Barlow Semi Condensed cabe muito rótulo de timeline em pouco espaço;
-     Montserrat só dentro do quadro, que é a fonte do vídeo final */
   --ui: "Barlow Semi Condensed", system-ui, sans-serif;
-  /* layout: CapCut. Largo: sons | player | propriedades em cima, timeline na largura toda embaixo.
-     Médio: player | propriedades. Celular: player, timeline, propriedades, sons. */
 }
 * { box-sizing: border-box; }
-html, body { margin: 0; background: var(--fundo); color: var(--texto); font-family: var(--ui); font-size: 15px; }
-body { padding: 8px; }
+html, body { margin: 0; height: 100%; background: var(--fundo); color: var(--texto); font-family: var(--ui); font-size: 14px; }
+body { padding: 4px; overflow: hidden; }
+@media (max-width: 1100px) { body { overflow: auto; height: auto; } }
 button, input, select, textarea { font: inherit; color: inherit; }
-button { background: var(--painel2); border: 1px solid var(--linha); border-radius: 6px; padding: 6px 12px; min-height: 36px; cursor: pointer; }
-button:hover { border-color: var(--fraco); }
+button { background: var(--painel2); border: 1px solid var(--linha); border-radius: 4px; padding: 4px 10px; min-height: 28px; cursor: pointer; font-size: 13px; }
+button:hover { border-color: var(--fraco); background: #2e2e36; }
 button:disabled { opacity: .35; cursor: default; }
-button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--destaque); outline-offset: 1px; }
-button.principal { background: var(--destaque); color: #06272d; border-color: var(--destaque); font-weight: 600; }
-button.icone { width: 36px; padding: 0; display: inline-grid; place-items: center; background: transparent; border-color: transparent; }
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 1px solid var(--destaque); outline-offset: 1px; }
+button.principal { background: var(--destaque); color: #fff; border-color: var(--destaque); font-weight: 600; }
+button.principal:hover { background: #468ff9; }
+button.icone { width: 30px; min-height: 28px; padding: 0; display: inline-grid; place-items: center; background: transparent; border-color: transparent; border-radius: 4px; }
 button.icone:hover:not(:disabled) { background: var(--painel2); }
-button.icone svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-input, select, textarea { background: var(--fundo); border: 1px solid var(--linha); border-radius: 6px; padding: 6px 8px; min-height: 34px; width: 100%; }
-textarea { resize: vertical; min-height: 52px; }
-input[type=range] { accent-color: var(--destaque); padding: 0; border: 0; background: transparent; min-height: 28px; }
-label { display: grid; gap: 4px; color: var(--fraco); font-size: 13px; min-width: 0; }
+button.icone svg { width: 17px; height: 17px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+input, select, textarea { background: #141418; border: 1px solid var(--linha); border-radius: 4px; padding: 4px 8px; min-height: 28px; width: 100%; font-size: 13px; }
+textarea { resize: vertical; min-height: 48px; }
+input[type=range] { accent-color: var(--destaque); padding: 0; border: 0; background: transparent; min-height: 22px; }
+label { display: grid; gap: 3px; color: var(--fraco); font-size: 12px; min-width: 0; }
 
 .app {
-  display: grid; gap: 8px;
-  grid-template-columns: 240px minmax(0, 1fr) 320px;
+  display: grid; gap: 4px; height: 100%;
+  grid-template-columns: 270px minmax(0, 1fr) 320px;
+  grid-template-rows: 38px minmax(0, 1fr) minmax(240px, 38%);
   grid-template-areas: "topo topo topo" "sons player props" "tl tl tl";
 }
 @media (max-width: 1100px) {
-  .app { grid-template-columns: minmax(0, 1fr) minmax(260px, 1fr); grid-template-areas: "topo topo" "player props" "player sons" "tl tl"; }
+  .app { height: auto; grid-template-rows: auto; grid-template-columns: minmax(0, 1fr) minmax(260px, 1fr); grid-template-areas: "topo topo" "player props" "player sons" "tl tl"; }
 }
 @media (max-width: 640px) {
   .app .tela { max-width: max(180px, calc(48vh * var(--arn, 0.5625))); }
   .app { grid-template-columns: minmax(0, 1fr); grid-template-areas: "topo" "player" "tl" "props" "sons"; }
 }
-.caixa { background: var(--painel); border-radius: 8px; min-width: 0; }
+.caixa { background: var(--painel); border: 1px solid var(--linha); border-radius: 4px; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.caixa.tl { overflow-y: auto; } /* timeline mais alta que o painel (tela de PC baixa): rola em vez de cortar Áudio/Balão */
+.painel-hdr {
+  display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 10px;
+  background: var(--painel-hdr); border-bottom: 1px solid var(--linha);
+  font-size: 12px; font-weight: 600; color: var(--fraco); letter-spacing: .03em; text-transform: uppercase; flex-shrink: 0;
+}
+.painel-hdr .aba-ativa {
+  color: var(--texto); border-top: 2px solid var(--destaque); height: 100%;
+  display: inline-flex; align-items: center; padding: 0 8px; background: var(--painel); margin-left: -10px;
+}
 
-.topo { grid-area: topo; display: flex; align-items: center; gap: 8px; padding: 6px 8px; }
-.topo h1 { font-size: 17px; font-weight: 600; margin: 0; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.topo { grid-area: topo; display: flex; align-items: center; gap: 8px; padding: 0 10px; background: var(--painel-hdr); border: 1px solid var(--linha); border-radius: 4px; }
+.pr-badge { background: #00005b; color: #9999ff; border: 1px solid #3c3ca6; font-weight: 700; font-size: 12px; padding: 2px 6px; border-radius: 3px; letter-spacing: .04em; }
+.topo h1 { font-size: 14px; font-weight: 600; margin: 0; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--texto); }
 
-.sons { grid-area: sons; padding: 12px; display: grid; gap: 12px; align-content: start; }
+.sons { grid-area: sons; padding: 8px; display: grid; gap: 8px; align-content: start; overflow-y: auto; }
 .abas { display: flex; gap: 4px; }
 .abas button { flex: 1; background: transparent; border-color: transparent; color: var(--fraco); padding: 6px 4px; min-width: 0; }
 .abas button.on { background: var(--painel2); color: var(--texto); }
@@ -71,15 +82,16 @@ label { display: grid; gap: 4px; color: var(--fraco); font-size: 13px; min-width
 .item-som small { color: var(--fraco); font-variant-numeric: tabular-nums; }
 .item-som .add { min-height: 30px; padding: 2px 10px; }
 
-.player { grid-area: player; padding: 8px; display: grid; gap: 8px; justify-items: center; align-content: start; }
-.tela { position: relative; width: 100%; max-width: max(200px, calc(56vh * var(--arn, 0.5625))); aspect-ratio: var(--ar, 9 / 16); background: #000; overflow: hidden; }
+.player { grid-area: player; padding: 0; display: flex; flex-direction: column; align-items: center; justify-content: space-between; background: #16161a; }
+.player-palco { flex: 1; min-height: 0; width: 100%; display: grid; place-items: center; padding: 8px; background: #0f0f12; }
+.tela { position: relative; width: 100%; max-height: 100%; max-width: max(200px, calc(46vh * var(--arn, 0.5625))); aspect-ratio: var(--ar, 9 / 16); background: #000; overflow: hidden; box-shadow: 0 8px 28px rgba(0,0,0,.6); }
 .tela canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .tela .camada { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; transform-origin: 0 0; pointer-events: none; }
-.transporte { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; width: 100%; max-width: 520px; }
-.tc { font-variant-numeric: tabular-nums; color: var(--fraco); font-size: 14px; }
-.tc b { color: var(--destaque); font-weight: 500; }
+.transporte { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; width: 100%; padding: 4px 10px; background: var(--painel-hdr); border-top: 1px solid var(--linha); }
+.tc { font-variant-numeric: tabular-nums; color: var(--fraco); font-size: 13px; font-family: monospace; }
+.tc b { color: var(--destaque); font-weight: 600; }
 
-.props { grid-area: props; padding: 12px; display: grid; gap: 12px; align-content: start; }
+.props { grid-area: props; padding: 10px; display: grid; gap: 10px; align-content: start; overflow-y: auto; }
 .props h2 { margin: 0; font-size: 16px; font-weight: 600; }
 .vazio { color: var(--fraco); margin: 0; }
 .barra { display: grid; grid-template-columns: 74px minmax(0, 1fr) 52px; align-items: center; gap: 8px; font-size: 14px; }
@@ -91,7 +103,7 @@ label { display: grid; gap: 4px; color: var(--fraco); font-size: 13px; min-width
 .alternar input { width: auto; min-height: 0; accent-color: var(--destaque); }
 
 .tl { grid-area: tl; padding: 4px 0 8px; user-select: none; -webkit-user-select: none; }
-.ferramentas { display: flex; align-items: center; gap: 2px; padding: 0 8px 4px; border-bottom: 1px solid var(--linha); }
+.ferramentas { display: flex; align-items: center; gap: 2px; padding: 4px 8px; border-bottom: 1px solid var(--linha); position: sticky; top: 0; z-index: 6; background: var(--painel); }
 .ferramentas .sep { width: 1px; height: 20px; background: var(--linha); margin: 0 6px; }
 .ferramentas .zoom { margin-left: auto; display: flex; align-items: center; gap: 4px; color: var(--fraco); }
 .ferramentas .zoom input { width: 120px; }
@@ -262,7 +274,11 @@ details.sec > div { display: grid; gap: 10px; margin-top: 8px; }
 <div class="app">
   <div class="topo">
     <button class="icone" id="bt-menu" title="Projetos" hidden><svg><use href="#i-voltar"/></svg></button>
+    <span class="pr-badge">Pr</span>
     <h1 id="titulo">Editor</h1>
+    <select id="pc-projetos" hidden style="width:auto;min-width:160px;max-width:240px"></select>
+    <button id="pc-salvar" class="principal" hidden>Salvar</button>
+    <button id="pc-sync" hidden>Sincronizar</button>
     <button id="bt-midia" title="Adicionar mídia do computador (Ctrl+O)"><svg style="width:16px;height:16px;vertical-align:-3px;stroke:currentColor;fill:none;stroke-width:2"><use href="#i-midia"/></svg> Mídia</button>
     <input type="file" id="arq-midia" accept="video/*,audio/*,image/*" multiple hidden>
     <button id="bt-baixar" class="principal">Baixar projeto</button>
@@ -271,14 +287,17 @@ details.sec > div { display: grid; gap: 10px; margin-top: 8px; }
   <div class="caixa sons" id="sons"></div>
 
   <div class="caixa player">
-    <div class="tela" id="tela">
-      <canvas id="cv" width="540" height="960"></canvas>
-      <div class="camada"><div class="quadro" id="quadro"></div></div>
-      <div class="alvo-xy" id="alvo-xy"></div>
+    <div class="painel-hdr" style="width:100%"><span class="aba-ativa">Programa: Sequência</span></div>
+    <div class="player-palco">
+      <div class="tela" id="tela">
+        <canvas id="cv" width="540" height="960"></canvas>
+        <div class="camada"><div class="quadro" id="quadro"></div></div>
+        <div class="alvo-xy" id="alvo-xy"></div>
+      </div>
     </div>
     <div class="transporte">
       <span class="tc" id="tc"></span>
-      <button id="bt-play" class="icone" title="Tocar (espaço)" style="width:44px;height:44px"><svg><use href="#i-play"/></svg></button>
+      <button id="bt-play" class="icone" title="Tocar (espaço)" style="width:36px;height:36px"><svg><use href="#i-play"/></svg></button>
       <span style="justify-self:end"><button class="icone" id="bt-cheia" title="Tela cheia (F)"><svg><use href="#i-cheia"/></svg></button></span>
     </div>
   </div>
@@ -431,6 +450,9 @@ async function miniLocal(nome) { // tira de miniaturas pra vídeo que veio do co
 function prepararMidia(nome) { // elementos de imagem/vídeo (um pro vídeo principal, outro pro clipe por cima) e o som
   const m = M[nome];
   if (m.tipo === 'video') { els[nome] = novoVideo(m.src); elsS[nome] = novoVideo(m.src); }
+  // arquivo cru do OmeTV (não a cópia leve, que já vem empilhada): a prévia recorta e empilha as câmeras
+  const md = (P.midia || {})[nome];
+  if (m.local && md && typeof md === 'object' && Array.isArray(md.empilhar) && md.empilhar.length) for (const el of [els[nome], elsS[nome]]) if (el) el._emp = md.empilhar;
   else if (m.tipo === 'imagem') { const im = new Image(); im.src = m.src; els[nome] = im; elsS[nome] = im; }
   if (actx && (m.tipo === 'audio' || m.tipo === 'video')) carregarSom(nome);
   if (m.tipo === 'video' && !m.mini) setTimeout(() => miniLocal(nome), 300);
@@ -590,8 +612,21 @@ function trocarFormato(nome) { // muda o quadro e põe a legenda num lugar que f
   for (const l of P.legendas) if (l.estilo && l.estilo.y != null) { delete l.estilo.y; if (!Object.keys(l.estilo).length) delete l.estilo; }
   for (const o of P.sobre) { if (o.largura > f[0]) o.largura = f[0]; if (o.y != null && o.y > f[1] - 50) delete o.y; }
 }
+let cvEmp = null;
+function empilhado(el, W, H) { // mesmo recorte do render (empilhar_filtro): cada câmera cobre W x H/n, cortando o meio
+  if (!(el.videoWidth || el.naturalWidth)) return el;
+  cvEmp = cvEmp || document.createElement('canvas');
+  if (cvEmp.width !== W || cvEmp.height !== H) { cvEmp.width = W; cvEmp.height = H; }
+  const g = cvEmp.getContext('2d'), n = el._emp.length; let y = 0;
+  el._emp.forEach((c, i) => {
+    const h = i === n - 1 ? H - y : Math.floor(H / n), s = Math.max(W / c.w, h / c.h), sw = W / s, sh = h / s;
+    g.drawImage(el, c.x + (c.w - sw) / 2, c.y + (c.h - sh) / 2, sw, sh, 0, y, W, h); y += h;
+  });
+  return cvEmp;
+}
 function desenharMidia(g, el, encaixe, zoom, foco) { // foco (v7.23): ponto que fica parado no zoom (fração do quadro)
-  const W = cv.width, H = cv.height, iw = el.videoWidth || el.naturalWidth, ih = el.videoHeight || el.naturalHeight;
+  if (el._emp) el = empilhado(el, cv.width, cv.height);
+  const W = cv.width, H = cv.height, iw = el.videoWidth || el.naturalWidth || el.width, ih = el.videoHeight || el.naturalHeight || el.height;
   if (!iw) return;
   const z = zoom || 1, fx = foco ? foco.x * W : W / 2, fy = foco ? foco.y * H : H / 2;
   const cobrir = Math.max(W / iw, H / ih), conter = Math.min(W / iw, H / ih);
@@ -1350,7 +1385,11 @@ async function registrarMidia(nome, url, tipo, caminho) { // entra na biblioteca
   M[nome] = { tipo, src: url, duracao: dur, local: true };
   if (tipo === 'video') M[nome].mapa = [{ a: 0, b: dur, o: 0 }];
   prepararMidia(nome);
-  if (caminho) { P.midia = P.midia || {}; P.midia[nome] = caminho; }
+  if (caminho) { // mídia que já está no projeto como objeto (OmeTV com empilhar, no_pc...) não perde os campos
+    P.midia = P.midia || {};
+    const ant = P.midia[nome];
+    if (ant && typeof ant === 'object') ant.arquivo = ant.arquivo || caminho; else P.midia[nome] = caminho;
+  }
 }
 async function importarArquivos(lista) {
   const novos = [];
@@ -1809,6 +1848,52 @@ function sujo() { return JSON.stringify(P) !== ultimoBaixado; }
 window.addEventListener('beforeunload', (e) => { fecharPendente(); if (sujo()) { e.preventDefault(); e.returnValue = ''; } });
 $('titulo').textContent = P.nome ? P.nome.replace(/_/g, ' ') : 'Editor';
 requestAnimationFrame(() => { const L = linha(); pxs = Math.min(300, Math.max(20, ($('rolagem').clientWidth - 40) / Math.max(1, L.total))); $('zoom').value = pxs; tudo(); escalar(); requestAnimationFrame(quadro); });
+
+// Modo PC: seletor de projetos, salvar direto e sync Git
+if (DADOS.pc_projeto !== undefined) {
+  const selProj = $('pc-projetos'), btSalvar = $('pc-salvar'), btSync = $('pc-sync'), btBaixar = $('bt-baixar');
+  selProj.hidden = false; btSalvar.hidden = false; btSync.hidden = false;
+  if (btBaixar) btBaixar.style.display = 'none';
+
+  fetch('/api/projetos').then(r => r.json()).then(res => {
+    if (!res.ok) return;
+    selProj.innerHTML = '';
+    (res.projetos || []).forEach(p => {
+      const nome = typeof p === 'string' ? p : p.nome;
+      const opt = document.createElement('option');
+      opt.value = nome; opt.textContent = nome.replace(/_/g, ' ');
+      if (nome === DADOS.pc_projeto) opt.selected = true;
+      selProj.appendChild(opt);
+    });
+  }).catch(() => {});
+
+  selProj.onchange = () => {
+    if (selProj.value) location.href = '/?projeto=' + encodeURIComponent(selProj.value);
+  };
+
+  btSalvar.onclick = async () => {
+    const nome = selProj.value || DADOS.pc_projeto || (P.nome || 'projeto').replace(/\s+/g, '_');
+    btSalvar.disabled = true; btSalvar.textContent = 'Salvando...';
+    try {
+      const r = await fetch('/api/salvar/' + encodeURIComponent(nome), {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(P)
+      });
+      const res = await r.json();
+      aviso(res.ok ? 'Projeto salvo no PC' : ('Erro ao salvar: ' + (res.erro || '')));
+    } catch (e) { aviso('Erro ao salvar'); }
+    btSalvar.disabled = false; btSalvar.textContent = 'Salvar';
+  };
+
+  btSync.onclick = async () => {
+    btSync.disabled = true; btSync.textContent = 'Sincronizando...';
+    try {
+      const r = await fetch('/api/sincronizar', { method: 'POST' });
+      const res = await r.json();
+      aviso(res.ok ? (res.pushed ? 'Sincronizado e enviado pro GitHub' : 'Sincronizado com o GitHub') : ('Erro no sync: ' + (res.erro || '')));
+    } catch (e) { aviso('Erro ao sincronizar'); }
+    btSync.disabled = false; btSync.textContent = 'Sincronizar';
+  };
+}
 </script>
 <!-- versão online (GitHub Pages): abre o projeto do repo privado, salva sozinho e puxa o que o King Bot mudar -->
 <style>
@@ -1848,7 +1933,7 @@ requestAnimationFrame(() => { const L = linha(); pxs = Math.min(300, Math.max(20
     <div class="cartao" id="bloco-novo" hidden>
       <label for="novo-nome">Novo projeto</label>
       <input type="text" id="novo-nome" placeholder="nome (ex.: chileno_v1)" autocomplete="off" style="width:100%;padding:10px 12px;border-radius:8px;border:1px solid var(--linha);background:var(--painel2);color:var(--texto);font:inherit;font-size:15px">
-      <div class="linha"><input type="file" id="novo-video" accept="video/*"></div>
+      <div class="linha"><span class="fraco" style="font-size:13px">Vídeo (opcional, dá pra pôr depois):</span> <input type="file" id="novo-video" accept="video/*"></div>
       <div class="linha"><select id="novo-formato" style="width:100%;padding:9px 12px;border-radius:8px;border:1px solid var(--linha);background:var(--painel2);color:var(--texto);font:inherit;font-size:15px">
         <option value="vertical">Vertical 9:16 (Reels, Shorts, TikTok)</option><option value="horizontal">Horizontal 16:9 (YouTube)</option></select></div>
       <div id="novo-h265" class="erro" hidden></div>
@@ -2110,25 +2195,25 @@ $$('bt-novo').onclick = async () => {
   const nome = slug($$('novo-nome').value), f = $$('novo-video').files[0], E = (t) => { $$('erro-novo').textContent = t; };
   E('');
   if (!nome) return E('Põe um nome.');
-  if (!f) return E('Escolhe o vídeo.');
-  const grande = f.size > LIMITE_MB * 1e6, drive = $$('novo-drive').value.trim();
+  const grande = !!f && f.size > LIMITE_MB * 1e6, drive = $$('novo-drive').value.trim();
   const bt = $$('bt-novo'), st = (t) => { $$('novo-estado').textContent = t; };
   bt.disabled = true;
   try {
     try { await gh(pasta(nome)); return E('Já existe um projeto com esse nome.'); } catch (e) { if (e.status !== 404) throw e; }
-    const ext = (f.name.match(/\.[^.]+$/) || ['.mp4'])[0].toLowerCase(), caminho = 'midia/bruto' + ext, url = URL.createObjectURL(f);
-    const dur = await duracaoMidia(url, 'video');
-    if (!dur) return E('Não consegui ler esse vídeo.');
-    if (!grande) {
+    // vídeo é opcional (como no Premiere): sem ele, o projeto nasce vazio e a mídia entra depois pelo botão Mídia
+    const ext = f ? (f.name.match(/\.[^.]+$/) || ['.mp4'])[0].toLowerCase() : '', caminho = 'midia/bruto' + ext, url = f ? URL.createObjectURL(f) : '';
+    const dur = f ? await duracaoMidia(url, 'video') : 0;
+    if (f && !dur) return E('Não consegui ler esse vídeo.');
+    if (f && !grande) {
       st('enviando o vídeo 0%');
       await enviarArquivo(pasta(nome) + '/' + caminho, await arquivoB64(f), 'projeto novo: ' + nome, (p) => st(`enviando o vídeo ${p}%`));
     }
-    locais[nome + '/' + caminho] = url;
-    const k = nome + '/' + caminho; if (novoAtalho && novoAtalho.arq === f) { atalhos[k] = novoAtalho.handle; await idb.por(k, novoAtalho.handle); }
+    if (f) locais[nome + '/' + caminho] = url;
+    const k = nome + '/' + caminho; if (f && novoAtalho && novoAtalho.arq === f) { atalhos[k] = novoAtalho.handle; await idb.por(k, novoAtalho.handle); }
     st('criando o projeto...');
     const horiz = $$('novo-formato').value === 'horizontal';
-    const projeto = { nome, formato: { largura: horiz ? 1920 : 1080, altura: horiz ? 1080 : 1920, fps: 30, lufs: -14 }, ...(horiz ? { estilo: { legenda: { y: 900, largura: 1500 } } } : {}), midia: { bruto: grande ? { arquivo: caminho, no_pc: { nome: f.name, tamanho: f.size }, ...(drive ? { drive } : {}) } : caminho },
-      trechos: [{ midia: 'bruto', de: 0, ate: Math.round(dur * 1000) / 1000 }], legendas: [] };
+    const projeto = { nome, formato: { largura: horiz ? 1920 : 1080, altura: horiz ? 1080 : 1920, fps: 30, lufs: -14 }, ...(horiz ? { estilo: { legenda: { y: 900, largura: 1500 } } } : {}), midia: !f ? {} : { bruto: grande ? { arquivo: caminho, no_pc: { nome: f.name, tamanho: f.size }, ...(drive ? { drive } : {}) } : caminho },
+      trechos: f ? [{ midia: 'bruto', de: 0, ate: Math.round(dur * 1000) / 1000 }] : [], legendas: [] };
     await gh(pasta(nome) + '/projeto.json', { method: 'PUT', body: { message: 'projeto novo: ' + nome, content: txtb64(JSON.stringify(projeto, null, 2) + '\n'), branch: NUVEM.ramo } });
     let ind = [], shaInd;
     try { const r = await gh('/contents/projetos/indice.json'); shaInd = r.sha; ind = JSON.parse(b64txt(r.content)); } catch (e) { if (e.status !== 404) throw e; }
@@ -2226,6 +2311,6 @@ function ligarNuvem() {
 })();
 </script>
 
-<!-- editor v7.23 -->
+<!-- editor v7.24 -->
 </body>
 </html>

@@ -158,6 +158,13 @@ Contrato completo (campos, padrões, o que cada um faz): `ESPEC-EFEITOS.md`. Pes
 - Premiere: dissolver vira Cross Dissolve, foco entra na Escala/Centro e o congelado vira foto do último quadro; o resto fica listado no marcador "Leia" com o tempo (a trilha de referência do render mostra como ficou).
 - Teste: `exemplos/teste_efeitos/projeto.json` (vertical OmeTV, todos os efeitos) e `projeto_h.json` (horizontal 1920x1080).
 
+## App do PC estilo Premiere (v7.24, 07/12/2026)
+- Feito pela IA do PC do Zaza (branch local pc-premiere) e juntado aqui: visual menor estilo Premiere (azul, painéis com cabeçalho, tela inteira sem rolar no PC) e `motor/app_pc.py` + `motor/inicio.html` + `iniciar_pc.bat`.
+- `iniciar_pc.bat` sobe um servidor local (127.0.0.1, porta livre) e abre o Edge/Chrome em modo app. Tela inicial: projetos recentes, Novo projeto (só o nome basta; formato e arquivos são opcionais), Abrir. Projetos ficam em `..\editor-video-projetos\projetos\<nome>\` (clone do repo privado). Salvar grava o projeto.json no PC; Sincronizar faz pull --rebase + commit + push do repo de projetos (arquivo > 95 MB fica só no PC).
+- Procurar atualizações (tela inicial): `git fetch origin main` na pasta do editor, compara `motor/VERSAO`; se a do GitHub for maior, guarda o que foi mexido à mão num `git stash` e faz `checkout -f -B main origin/main`, depois reinicia o app na mesma porta (a janela só recarrega). Mesma ideia do Zaza AI. Precisa da pasta ser clone do GitHub (tem .git) e de git no PATH.
+- Corrigido ao juntar (07/12): mídia do OmeTV (`{arquivo, empilhar}`) não aparecia no app e o salvar trocava o objeto por texto, perdendo o empilhar; arquivo cru do OmeTV agora é empilhado na prévia (antes só a cópia leve vinha empilhada); timeline do PC cortava as faixas de baixo (agora rola, com a barra de ferramentas fixa).
+- Site: Novo projeto também cria sem vídeo (projeto vazio, mídia entra depois pelo botão Mídia).
+
 ## Fontes
 
 Montserrat, Poppins, Oswald, Anton, Bebas Neue, Bangers, Luckiest Guy, Archivo Black, Lilita One, Permanent Marker. TTFs em `fontes/` (render) e as mesmas via Google Fonts na página. Fonte nova: pôr em `FONTES` do `motor/baixar_fontes.py`, rodar, e acrescentar no `<link>` e na lista `FONTES` do `editor_modelo.html`. Emoji: Noto Color Emoji nos dois (no Windows o Chrome não tem bandeira sem isso).

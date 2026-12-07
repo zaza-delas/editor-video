@@ -287,6 +287,10 @@ def publicar_site():
     shutil.copy(os.path.join(RAIZ, "LEIA-ME.md"), repo)
     os.makedirs(os.path.join(repo, "exemplos"), exist_ok=True)
     shutil.copy(os.path.join(RAIZ, "exemplos", "roteiro_modelo.json"), os.path.join(repo, "exemplos"))
+    # app do PC (v7.24): o PC do Zaza é um clone deste repo e se atualiza pelo botão "Procurar atualizações"
+    for n in ("ESPEC-EFEITOS.md", "iniciar_pc.bat", "zaza_edit_B.ico", "zaza_edit_B.png"):
+        if os.path.exists(os.path.join(RAIZ, n)):
+            shutil.copy(os.path.join(RAIZ, n), repo)
     readme = os.path.join(RAIZ, "README_github.md")
     if os.path.exists(readme):
         shutil.copy(readme, os.path.join(repo, "README.md"))

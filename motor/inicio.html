@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Editor de Vídeo</title>
+<style>
+:root {
+  color-scheme: dark;
+  --fundo: #121215; --painel: #1d1d21; --painel2: #26262c; --linha: #2e2e36;
+  --texto: #e8e8ed; --fraco: #8c8c98; --destaque: #2d7ff9; --erro: #ff6b6b;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { background: var(--fundo); color: var(--texto); font: 14px/1.4 system-ui, "Segoe UI", sans-serif; display: flex; flex-direction: column; }
+button, input { font: inherit; color: inherit; }
+button { background: var(--painel2); border: 1px solid var(--linha); border-radius: 6px; padding: 8px 14px; cursor: pointer; }
+button:hover:not(:disabled) { border-color: #4a4a58; }
+button:disabled { opacity: .5; cursor: default; }
+button.principal { background: var(--destaque); border-color: var(--destaque); color: #fff; font-weight: 600; }
+button.principal:hover:not(:disabled) { filter: brightness(1.1); }
+.pr-badge { background: #00005b; color: #9999ff; border: 1px solid #3c3ca6; font-weight: 700; font-size: 12px; padding: 2px 6px; border-radius: 3px; letter-spacing: .04em; }
+
+header { display: flex; align-items: center; gap: 10px; padding: 14px 24px; border-bottom: 1px solid var(--linha); background: #18181c; }
+header h1 { margin: 0; font-size: 15px; font-weight: 600; flex: 1; }
+.versao { color: var(--fraco); font-size: 12px; }
+#bt-atualizar.tem { background: var(--destaque); border-color: var(--destaque); color: #fff; font-weight: 600; }
+
+main { flex: 1; overflow: auto; padding: 28px 24px 40px; }
+.miolo { max-width: 960px; margin: 0 auto; }
+.acoes { display: flex; gap: 12px; margin-bottom: 30px; }
+.acao { flex: 1; display: flex; align-items: center; gap: 14px; padding: 18px 20px; text-align: left; background: var(--painel); border-radius: 10px; }
+.acao .ico { width: 42px; height: 42px; display: grid; place-items: center; border-radius: 8px; background: var(--painel2); font-size: 22px; }
+.acao.novo .ico { background: var(--destaque); color: #fff; }
+.acao b { display: block; font-size: 15px; }
+.acao small { color: var(--fraco); }
+
+.titulo-lista { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.titulo-lista h2 { margin: 0; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--fraco); flex: 1; }
+#busca { width: 220px; background: var(--painel); border: 1px solid var(--linha); border-radius: 6px; padding: 7px 10px; }
+#busca:focus { outline: none; border-color: var(--destaque); }
+
+.grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
+.proj { background: var(--painel); border: 1px solid var(--linha); border-radius: 10px; padding: 0; overflow: hidden; text-align: left; }
+.proj:hover { border-color: var(--destaque); }
+.proj .capa { height: 96px; display: grid; place-items: center; background: linear-gradient(135deg, #22222a, #17171c); }
+.quadro { background: #0b0b0d; border: 1px solid #3a3a46; border-radius: 3px; }
+.quadro.vertical { width: 36px; height: 64px; }
+.quadro.horizontal { width: 84px; height: 47px; }
+.proj .info { padding: 10px 12px 12px; }
+.proj .nome { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.proj .meta { color: var(--fraco); font-size: 12px; margin-top: 2px; }
+.vazio { color: var(--fraco); padding: 40px 0; text-align: center; border: 1px dashed var(--linha); border-radius: 10px; }
+
+/* janela de novo projeto */
+#fundo-modal { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: none; place-items: center; z-index: 10; padding: 16px; }
+#fundo-modal.on { display: grid; }
+.modal { width: 100%; max-width: 560px; max-height: 100%; overflow: auto; background: var(--painel); border: 1px solid var(--linha); border-radius: 12px; padding: 22px; }
+.modal h2 { margin: 0 0 18px; font-size: 17px; }
+.campo { margin-bottom: 18px; }
+.campo > label, .campo > .rot { display: block; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--fraco); margin-bottom: 7px; }
+#nome { width: 100%; background: var(--fundo); border: 1px solid var(--linha); border-radius: 6px; padding: 9px 11px; }
+#nome:focus { outline: none; border-color: var(--destaque); }
+.dica { font-size: 12px; color: var(--fraco); margin-top: 5px; min-height: 16px; }
+.formatos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.fmt { display: flex; align-items: center; gap: 12px; padding: 12px; text-align: left; background: var(--fundo); }
+.fmt.on { border-color: var(--destaque); box-shadow: 0 0 0 1px var(--destaque) inset; }
+.fmt .quadro.vertical { width: 24px; height: 42px; flex: none; }
+.fmt .quadro.horizontal { width: 48px; height: 27px; flex: none; }
+.fmt b { display: block; }
+.fmt small { color: var(--fraco); }
+#zona { border: 1px dashed #4a4a58; border-radius: 8px; padding: 18px; text-align: center; color: var(--fraco); cursor: pointer; background: var(--fundo); }
+#zona.arrastando, #zona:hover { border-color: var(--destaque); color: var(--texto); }
+#arquivos { list-style: none; margin: 8px 0 0; padding: 0; max-height: 150px; overflow: auto; }
+#arquivos li { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 5px; background: var(--fundo); margin-bottom: 4px; font-size: 13px; }
+#arquivos .n { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#arquivos .t { color: var(--fraco); font-size: 12px; }
+#arquivos button { padding: 0 7px; line-height: 20px; background: transparent; border-color: transparent; color: var(--fraco); }
+#erro { color: var(--erro); min-height: 18px; margin-bottom: 8px; font-size: 13px; }
+.rodape { display: flex; gap: 10px; justify-content: flex-end; align-items: center; }
+#progresso { display: none; margin-bottom: 14px; }
+#progresso.on { display: block; }
+#progresso .barra { height: 6px; background: var(--fundo); border-radius: 3px; overflow: hidden; margin-top: 6px; }
+#progresso .barra i { display: block; height: 100%; width: 0; background: var(--destaque); transition: width .15s; }
+</style>
+</head>
+<body>
+<header>
+  <span class="pr-badge">Pr</span>
+  <h1>Editor de Vídeo</h1>
+  <span id="versao" class="versao"></span>
+  <button id="bt-atualizar" title="Busca a versão nova no GitHub">Procurar atualizações</button>
+</header>
+
+<main>
+  <div class="miolo">
+    <div class="acoes">
+      <button class="acao novo" id="bt-novo">
+        <span class="ico">+</span>
+        <span><b>Novo projeto</b><small>Escolher formato e arquivos</small></span>
+      </button>
+      <button class="acao" id="bt-abrir">
+        <span class="ico">&#128194;</span>
+        <span><b>Abrir projeto</b><small>Procurar nos projetos salvos</small></span>
+      </button>
+    </div>
+
+    <div class="titulo-lista">
+      <h2>Projetos recentes</h2>
+      <input id="busca" type="search" placeholder="Buscar projeto...">
+    </div>
+    <div class="grade" id="grade"></div>
+    <div class="vazio" id="vazio" hidden>Nenhum projeto ainda. Clique em <b>Novo projeto</b> pra começar.</div>
+  </div>
+</main>
+
+<div id="fundo-modal">
+  <div class="modal" role="dialog" aria-labelledby="mt">
+    <h2 id="mt">Novo projeto</h2>
+
+    <div class="campo">
+      <label for="nome">Nome do projeto</label>
+      <input id="nome" type="text" autocomplete="off" placeholder="ex.: irlanda_v2" maxlength="60">
+      <div class="dica" id="dica-nome"></div>
+    </div>
+
+    <div class="campo">
+      <span class="rot">Formato do vídeo</span>
+      <div class="formatos">
+        <button type="button" class="fmt on" data-f="vertical">
+          <span class="quadro vertical"></span><span><b>Vertical 9:16</b><small>Reels, Shorts, TikTok</small></span>
+        </button>
+        <button type="button" class="fmt" data-f="horizontal">
+          <span class="quadro horizontal"></span><span><b>Horizontal 16:9</b><small>YouTube</small></span>
+        </button>
+      </div>
+    </div>
+
+    <div class="campo">
+      <span class="rot">Arquivos (opcional)</span>
+      <div id="zona">Clique ou arraste vídeos, áudios e imagens aqui</div>
+      <input type="file" id="entrada" accept="video/*,audio/*,image/*" multiple hidden>
+      <ul id="arquivos"></ul>
+    </div>
+
+    <div id="progresso"><span id="prog-txt"></span><div class="barra"><i id="prog-barra"></i></div></div>
+    <div id="erro"></div>
+    <div class="rodape">
+      <button id="bt-cancelar" type="button">Cancelar</button>
+      <button id="bt-criar" type="button" class="principal">Criar projeto</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let projetos = [], formato = 'vertical', arquivos = [], criando = false;
+
+/* ---------- lista de projetos ---------- */
+function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+function desenhar() {
+  const q = $('busca').value.trim().toLowerCase();
+  const lista = projetos.filter((p) => p.nome.toLowerCase().replace(/_/g, ' ').includes(q.replace(/_/g, ' ')));
+  $('grade').innerHTML = lista.map((p) => `
+    <button class="proj" data-nome="${esc(p.nome)}">
+      <div class="capa"><span class="quadro ${p.formato}"></span></div>
+      <div class="info">
+        <div class="nome">${esc(p.nome.replace(/_/g, ' '))}</div>
+        <div class="meta">${p.formato === 'horizontal' ? '16:9' : '9:16'} · ${p.trechos} trecho${p.trechos === 1 ? '' : 's'} · ${p.quando}</div>
+      </div>
+    </button>`).join('');
+  $('vazio').hidden = projetos.length > 0;
+  if (projetos.length && !lista.length) $('grade').innerHTML = '<div class="vazio" style="grid-column:1/-1">Nada com esse nome.</div>';
+}
+function abrir(nome) { location.href = '/?projeto=' + encodeURIComponent(nome); }
+$('grade').onclick = (e) => { const b = e.target.closest('.proj'); if (b) abrir(b.dataset.nome); };
+$('busca').oninput = desenhar;
+$('bt-abrir').onclick = () => { $('busca').focus(); $('busca').scrollIntoView({ block: 'center' }); };
+fetch('/api/projetos').then((r) => r.json()).then((res) => { projetos = res.projetos || []; desenhar(); })
+  .catch(() => { $('vazio').hidden = false; $('vazio').textContent = 'Não consegui ler a pasta de projetos.'; });
+
+/* ---------- novo projeto ---------- */
+const slug = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40);
+function tamanho(n) { return n > 1e9 ? (n / 1e9).toFixed(1) + ' GB' : n > 1e6 ? (n / 1e6).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1e3)) + ' KB'; }
+function tipoDe(f) { return f.type.startsWith('video') ? 'vídeo' : f.type.startsWith('audio') ? 'áudio' : f.type.startsWith('image') ? 'imagem' : null; }
+
+function validarNome() {
+  const s = slug($('nome').value);
+  const existe = projetos.some((p) => p.nome.toLowerCase() === s.toLowerCase());
+  $('dica-nome').textContent = !$('nome').value.trim() ? '' : existe ? 'Já existe um projeto com esse nome.' : s !== $('nome').value.trim() ? 'Vai ficar salvo como: ' + s : '';
+  $('dica-nome').style.color = existe ? 'var(--erro)' : '';
+  return !!s && !existe;
+}
+function desenharArquivos() {
+  $('arquivos').innerHTML = arquivos.map((f, i) => `<li><span class="n">${esc(f.name)}</span><span class="t">${tipoDe(f)} · ${tamanho(f.size)}</span><button type="button" data-i="${i}" title="Tirar">&times;</button></li>`).join('');
+}
+function addArquivos(lista) {
+  for (const f of lista) {
+    if (!tipoDe(f)) { $('erro').textContent = f.name + ': não é vídeo, áudio nem imagem.'; continue; }
+    if (!arquivos.some((a) => a.name === f.name && a.size === f.size)) arquivos.push(f);
+  }
+  desenharArquivos();
+}
+function abrirModal() {
+  if (criando) return;
+  $('nome').value = ''; arquivos = []; desenharArquivos(); $('erro').textContent = ''; $('dica-nome').textContent = '';
+  $('progresso').classList.remove('on'); $('bt-criar').disabled = false; $('bt-cancelar').disabled = false;
+  $('fundo-modal').classList.add('on'); setTimeout(() => $('nome').focus(), 30);
+}
+function fecharModal() { if (!criando) $('fundo-modal').classList.remove('on'); }
+$('bt-novo').onclick = abrirModal;
+$('bt-cancelar').onclick = fecharModal;
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') fecharModal(); });
+$('nome').oninput = validarNome;
+$('nome').onkeydown = (e) => { if (e.key === 'Enter') criar(); };
+document.querySelectorAll('.fmt').forEach((b) => b.onclick = () => {
+  formato = b.dataset.f; document.querySelectorAll('.fmt').forEach((x) => x.classList.toggle('on', x === b));
+});
+$('zona').onclick = () => $('entrada').click();
+$('entrada').onchange = (e) => { addArquivos([...e.target.files]); e.target.value = ''; };
+['dragenter', 'dragover'].forEach((ev) => $('zona').addEventListener(ev, (e) => { e.preventDefault(); $('zona').classList.add('arrastando'); }));
+['dragleave', 'drop'].forEach((ev) => $('zona').addEventListener(ev, (e) => { e.preventDefault(); $('zona').classList.remove('arrastando'); }));
+$('zona').addEventListener('drop', (e) => addArquivos([...e.dataTransfer.files]));
+$('arquivos').onclick = (e) => { const b = e.target.closest('button'); if (b) { arquivos.splice(+b.dataset.i, 1); desenharArquivos(); } };
+// soltar arquivo fora da zona não pode abrir o vídeo na janela
+window.addEventListener('dragover', (e) => e.preventDefault());
+window.addEventListener('drop', (e) => e.preventDefault());
+
+function enviar(nome, f, texto) {
+  return new Promise((ok, falha) => {
+    const x = new XMLHttpRequest();
+    x.open('POST', '/api/midia/' + encodeURIComponent(nome) + '/' + encodeURIComponent(f.name));
+    x.upload.onprogress = (e) => {
+      if (!e.lengthComputable) return;
+      $('prog-txt').textContent = texto + ' ' + Math.round(e.loaded * 100 / e.total) + '%';
+      $('prog-barra').style.width = (e.loaded * 100 / e.total) + '%';
+    };
+    x.onload = () => { let r = {}; try { r = JSON.parse(x.responseText); } catch (e) { } r.ok ? ok(r) : falha(new Error(r.erro || 'Erro no envio')); };
+    x.onerror = () => falha(new Error('Erro de conexão no envio'));
+    x.send(f);
+  });
+}
+async function criar() {
+  if (criando) return;
+  $('erro').textContent = '';
+  if (!validarNome()) { $('erro').textContent = $('nome').value.trim() ? 'Escolhe outro nome.' : 'Dá um nome pro projeto.'; $('nome').focus(); return; }
+  criando = true; $('bt-criar').disabled = true; $('bt-cancelar').disabled = true; $('progresso').classList.add('on');
+  $('prog-txt').textContent = 'Criando projeto...'; $('prog-barra').style.width = '0';
+  let nome = '';
+  try {
+    const r = await (await fetch('/api/novo', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ nome: $('nome').value, formato }) })).json();
+    if (!r.ok) throw new Error(r.erro || 'Não consegui criar o projeto');
+    nome = r.nome;
+    for (let i = 0; i < arquivos.length; i++) await enviar(nome, arquivos[i], `Arquivo ${i + 1}/${arquivos.length} (${arquivos[i].name})`);
+    abrir(nome);
+  } catch (e) {
+    criando = false; $('bt-criar').disabled = false; $('bt-cancelar').disabled = false; $('progresso').classList.remove('on');
+    $('erro').textContent = e.message + (nome ? ' O projeto ' + nome + ' já foi criado: abre ele na lista.' : '');
+  }
+}
+$('bt-criar').onclick = criar;
+
+// ---- atualizações pelo GitHub
+(function () {
+  const bt = document.getElementById('bt-atualizar'), ver = document.getElementById('versao');
+  let nova = false;
+  async function olhar(mostrar) {
+    bt.disabled = true; bt.textContent = 'Procurando...';
+    try {
+      const r = await (await fetch('/api/versao')).json();
+      if (!r.ok) { ver.textContent = ''; bt.textContent = 'Procurar atualizações'; if (mostrar) alert(r.erro || 'Não consegui olhar o GitHub.'); return; }
+      ver.textContent = 'v' + r.local;
+      nova = r.nova;
+      bt.classList.toggle('tem', nova);
+      bt.textContent = nova ? ('Atualizar pra v' + r.remota) : 'Procurar atualizações';
+      if (mostrar && !nova) alert('Você já está na versão mais nova (v' + r.local + ').');
+    } catch (e) { bt.textContent = 'Procurar atualizações'; if (mostrar) alert('Não consegui olhar o GitHub.'); }
+    finally { bt.disabled = false; }
+  }
+  bt.onclick = async () => {
+    if (!nova) return olhar(true);
+    bt.disabled = true; bt.textContent = 'Atualizando...';
+    try {
+      const r = await (await fetch('/api/atualizar', { method: 'POST' })).json();
+      if (!r.ok || !r.atualizado) { alert(r.erro || 'Não atualizou.'); bt.disabled = false; return olhar(false); }
+      bt.textContent = 'Reiniciando...';
+      const espera = async () => { try { await fetch('/api/projetos'); location.reload(); } catch (e) { setTimeout(espera, 500); } };
+      setTimeout(espera, 1500);
+    } catch (e) { setTimeout(() => location.reload(), 2500); }
+  };
+  olhar(false);  // já olha ao abrir: o botão fica azul se tiver versão nova
+})();
+</script>
+</body>
+</html>

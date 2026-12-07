@@ -36,7 +36,7 @@
     <div class="cartao" id="bloco-novo" hidden>
       <label for="novo-nome">Novo projeto</label>
       <input type="text" id="novo-nome" placeholder="nome (ex.: chileno_v1)" autocomplete="off" style="width:100%;padding:10px 12px;border-radius:8px;border:1px solid var(--linha);background:var(--painel2);color:var(--texto);font:inherit;font-size:15px">
-      <div class="linha"><input type="file" id="novo-video" accept="video/*"></div>
+      <div class="linha"><span class="fraco" style="font-size:13px">Vídeo (opcional, dá pra pôr depois):</span> <input type="file" id="novo-video" accept="video/*"></div>
       <div class="linha"><select id="novo-formato" style="width:100%;padding:9px 12px;border-radius:8px;border:1px solid var(--linha);background:var(--painel2);color:var(--texto);font:inherit;font-size:15px">
         <option value="vertical">Vertical 9:16 (Reels, Shorts, TikTok)</option><option value="horizontal">Horizontal 16:9 (YouTube)</option></select></div>
       <div id="novo-h265" class="erro" hidden></div>
@@ -298,25 +298,25 @@ $$('bt-novo').onclick = async () => {
   const nome = slug($$('novo-nome').value), f = $$('novo-video').files[0], E = (t) => { $$('erro-novo').textContent = t; };
   E('');
   if (!nome) return E('Põe um nome.');
-  if (!f) return E('Escolhe o vídeo.');
-  const grande = f.size > LIMITE_MB * 1e6, drive = $$('novo-drive').value.trim();
+  const grande = !!f && f.size > LIMITE_MB * 1e6, drive = $$('novo-drive').value.trim();
   const bt = $$('bt-novo'), st = (t) => { $$('novo-estado').textContent = t; };
   bt.disabled = true;
   try {
     try { await gh(pasta(nome)); return E('Já existe um projeto com esse nome.'); } catch (e) { if (e.status !== 404) throw e; }
-    const ext = (f.name.match(/\.[^.]+$/) || ['.mp4'])[0].toLowerCase(), caminho = 'midia/bruto' + ext, url = URL.createObjectURL(f);
-    const dur = await duracaoMidia(url, 'video');
-    if (!dur) return E('Não consegui ler esse vídeo.');
-    if (!grande) {
+    // vídeo é opcional (como no Premiere): sem ele, o projeto nasce vazio e a mídia entra depois pelo botão Mídia
+    const ext = f ? (f.name.match(/\.[^.]+$/) || ['.mp4'])[0].toLowerCase() : '', caminho = 'midia/bruto' + ext, url = f ? URL.createObjectURL(f) : '';
+    const dur = f ? await duracaoMidia(url, 'video') : 0;
+    if (f && !dur) return E('Não consegui ler esse vídeo.');
+    if (f && !grande) {
       st('enviando o vídeo 0%');
       await enviarArquivo(pasta(nome) + '/' + caminho, await arquivoB64(f), 'projeto novo: ' + nome, (p) => st(`enviando o vídeo ${p}%`));
     }
-    locais[nome + '/' + caminho] = url;
-    const k = nome + '/' + caminho; if (novoAtalho && novoAtalho.arq === f) { atalhos[k] = novoAtalho.handle; await idb.por(k, novoAtalho.handle); }
+    if (f) locais[nome + '/' + caminho] = url;
+    const k = nome + '/' + caminho; if (f && novoAtalho && novoAtalho.arq === f) { atalhos[k] = novoAtalho.handle; await idb.por(k, novoAtalho.handle); }
     st('criando o projeto...');
     const horiz = $$('novo-formato').value === 'horizontal';
-    const projeto = { nome, formato: { largura: horiz ? 1920 : 1080, altura: horiz ? 1080 : 1920, fps: 30, lufs: -14 }, ...(horiz ? { estilo: { legenda: { y: 900, largura: 1500 } } } : {}), midia: { bruto: grande ? { arquivo: caminho, no_pc: { nome: f.name, tamanho: f.size }, ...(drive ? { drive } : {}) } : caminho },
-      trechos: [{ midia: 'bruto', de: 0, ate: Math.round(dur * 1000) / 1000 }], legendas: [] };
+    const projeto = { nome, formato: { largura: horiz ? 1920 : 1080, altura: horiz ? 1080 : 1920, fps: 30, lufs: -14 }, ...(horiz ? { estilo: { legenda: { y: 900, largura: 1500 } } } : {}), midia: !f ? {} : { bruto: grande ? { arquivo: caminho, no_pc: { nome: f.name, tamanho: f.size }, ...(drive ? { drive } : {}) } : caminho },
+      trechos: f ? [{ midia: 'bruto', de: 0, ate: Math.round(dur * 1000) / 1000 }] : [], legendas: [] };
     await gh(pasta(nome) + '/projeto.json', { method: 'PUT', body: { message: 'projeto novo: ' + nome, content: txtb64(JSON.stringify(projeto, null, 2) + '\n'), branch: NUVEM.ramo } });
     let ind = [], shaInd;
     try { const r = await gh('/contents/projetos/indice.json'); shaInd = r.sha; ind = JSON.parse(b64txt(r.content)); } catch (e) { if (e.status !== 404) throw e; }
