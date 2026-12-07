@@ -1879,8 +1879,8 @@ function desenharTimeline() {
   for (const k of usadas('sobre').reverse()) { corpo += linhaP('sobre', k, 'h-sobre'); cab += cabP('h-sobre', `${tg('V' + (k + 2))}Vídeo`, 'sobre', k, 'Clipe por cima', { olho: true, cadeado: true }); }
   const dicaV1 = L.tr.length ? '' : '<div class="dica-v1">Arraste um vídeo ou imagem da aba Mídia pra cá</div>';
   corpo += `<div class="pista h-video${arr && arr.virar === 'trecho' ? ' alvo' : ''}" data-tp="video">${dicaV1}${v}</div>`; cab += cabP('h-video', `${tg('V1', 1)}Vídeo`, 'video', 0, 'Vídeo principal', { olho: true, cadeado: true });
-  corpo += `<div class="pista h-som" data-tp="a1">${a1}</div>`; cab += cabP('h-som', `${tg('A1', 1)}Som`, 'a1', 0, 'Som do vídeo (V1)', { mudo: true });
-  Object.keys(asob).map(Number).sort((p1, p2) => p1 - p2).forEach((k) => { corpo += `<div class="pista h-som" data-tp="asob" data-pista="${k}">${asob[k]}</div>`; cab += cabP('h-som', `${tg('A' + nA++)}Som V${k + 2}`, 'asob', k, `Som do clipe por cima V${k + 2}`, { mudo: true }); });
+  corpo += `<div class="pista h-som" data-tp="a1">${a1}</div>`; cab += cabP('h-som', `${tg('A1', 1)}Som`, 'a1', 0, 'Som do vídeo (V1)', { mudo: true, cadeado: true });
+  Object.keys(asob).map(Number).sort((p1, p2) => p1 - p2).forEach((k) => { corpo += `<div class="pista h-som" data-tp="asob" data-pista="${k}">${asob[k]}</div>`; cab += cabP('h-som', `${tg('A' + nA++)}Som V${k + 2}`, 'asob', k, `Som do clipe por cima V${k + 2}`, { mudo: true, cadeado: true }); });
   for (const k of usadas('sfx')) { corpo += linhaP('sfx', k, 'h-sfx'); cab += cabP('h-sfx', `${tg('A' + nA++)}Áudio`, 'sfx', k, 'Áudio independente', { mudo: true, cadeado: true }); }
   corpo += zona('baixo'); cab += '<div class="zona-cab baixo"></div>';
   $('cabecas').innerHTML = cab;
