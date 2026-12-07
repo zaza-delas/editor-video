@@ -1155,7 +1155,7 @@ def encode_final(p, rascunho, qualidade="padrao"):
     return ["-preset", "medium", "-threads", "2", "-crf", crf]
 
 
-def passada_unica(p, entradas, filtros, rascunho, tmp, saida, qualidade="padrao")
+def passada_unica(p, entradas, filtros, rascunho, tmp, saida, qualidade="padrao"):
     """O grafo inteiro num ffmpeg só (projeto sem efeito de linha do tempo/transição)."""
     script = os.path.join(tmp, "grafo.txt")
     with open(script, "w", encoding="utf-8") as f:
@@ -1209,7 +1209,7 @@ def janelas_efeitos(p):
     return [(round(a * F) / F, round(b * F) / F) for a, b in out]
 
 
-def em_passadas(p, textos, rascunho, pre, tmp, janelas, saida, qualidade="padrao")
+def em_passadas(p, textos, rascunho, pre, tmp, janelas, saida, qualidade="padrao"):
     """Render com efeitos em 3 passadas, pra memória não crescer com o número de efeitos (2 GB pra todos):
     1) vídeo base (trechos + clipes por cima) cortado em pedaços exatamente nas pontas das janelas;
     2) cada janela com efeito/transição renderizada sozinha a partir do pedaço dela;
