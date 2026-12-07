@@ -47,7 +47,7 @@ label { display: grid; gap: 3px; color: var(--fraco); font-size: 12px; min-width
 /* v7.26: painéis redimensionáveis (divisórias arrastáveis; tamanhos em --ce, --cd, --lt, guardados no navegador) */
 .app {
   display: grid; gap: 0; height: 100%;
-  grid-template-columns: var(--ce, 270px) 5px minmax(0, 1fr) 5px var(--cd, 320px);
+  grid-template-columns: var(--ce, 390px) 5px minmax(0, 1fr) 5px var(--cd, 330px);
   grid-template-rows: 34px 4px minmax(0, 1fr) 5px var(--lt, minmax(240px, 38%));
   grid-template-areas: "topo topo topo topo topo" ". . . . ." "sons de player dd props" "dh dh dh dh dh" "tl tl tl tl tl";
 }
@@ -321,6 +321,79 @@ input[type=range].trilha::-moz-range-thumb { width: 11px; height: 11px; border-r
 /* seletor de fonte com o nome na própria fonte */
 .sel-fonte { display: flex; justify-content: space-between; align-items: center; width: 100%; text-align: left; font-size: 16px; min-height: 32px; background: #141416; }
 .sel-fonte::after { content: "▾"; color: var(--fraco); font-family: var(--ui); font-size: 12px; margin-left: 6px; }
+/* ===== v7.27: layout tipo CapCut (maquete aprovada pelo Zaza) ===== */
+/* painel da esquerda: abas na lateral (Mídia, Áudio, Texto, Legendas, Efeitos, Transições, Filtros) + conteúdo da aba */
+.sons { display: flex; flex-direction: row; overflow: hidden; padding: 0; }
+.abas-lat { flex: 0 0 66px; display: flex; flex-direction: column; gap: 2px; padding: 6px 0; background: #19191a; border-right: 1px solid var(--linha); overflow-y: auto; scrollbar-width: none; }
+.abas-lat::-webkit-scrollbar { display: none; }
+.abas-lat button { position: relative; display: grid; justify-items: center; gap: 3px; padding: 9px 2px 7px; min-height: 0; border: 0; border-radius: 0; background: transparent; color: var(--fraco); font-size: 11.5px; line-height: 1.1; }
+.abas-lat button svg { width: 19px; height: 19px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.abas-lat button:hover { background: #ffffff0a; color: var(--texto); }
+.abas-lat button.on { color: #fff; background: #ffffff10; }
+.abas-lat button.on::before { content: ""; position: absolute; left: 0; top: 6px; bottom: 6px; width: 3px; border-radius: 0 2px 2px 0; background: var(--destaque); }
+.painel-esq { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-y: auto; }
+.painel-esq .tit-aba { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 8px; padding: 10px 12px 6px; background: var(--painel); font-size: 15px; font-weight: 600; }
+.painel-esq .tit-aba span { flex: 1; }
+.painel-esq .tit-aba button { font-size: 12px; font-weight: 500; min-height: 26px; padding: 2px 10px; }
+.sons .corpo-aba { padding: 4px 12px 12px; }
+.fx-cats { flex-wrap: wrap; gap: 6px; }
+.fx-cats button { flex: 0 0 auto; padding: 2px 9px; min-height: 24px; border-radius: 13px; font-size: 12px; }
+.fx-cats button.on { background: var(--destaque); color: #fff; }
+.fx-grade { grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 8px; }
+.fx-card { position: relative; display: block; padding: 0; border-radius: 6px; border: 2px solid transparent; overflow: hidden; }
+.fx-card:hover { background: transparent; border-color: #ffffff30; }
+.fx-card.on { border-color: var(--destaque); background: transparent; }
+.fx-card .fx-mini { aspect-ratio: 16 / 11; border-radius: 4px; background-size: cover; background-position: center; }
+.fx-card .nm { position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 7px 5px; text-align: left; font-size: 12.5px; font-weight: 500; color: #fff; line-height: 1.1; background: linear-gradient(transparent, rgba(0,0,0,.78)); pointer-events: none; text-shadow: 0 1px 2px #000; }
+.fx-card .mais { position: absolute; top: 5px; right: 5px; width: 20px; height: 20px; border-radius: 50%; background: var(--destaque); color: #fff; display: grid; place-items: center; font-size: 15px; font-weight: 600; line-height: 1; box-shadow: 0 1px 4px #0008; pointer-events: none; }
+.fx-card.on .mais { background: #fff; color: var(--destaque); }
+.fx-card.on .mais::before { content: "✓"; font-size: 12px; } .fx-card.on .mais b { display: none; }
+.fx-sec { margin: 6px 0 2px; font-size: 11px; color: var(--fraco); text-transform: uppercase; letter-spacing: .05em; }
+.form-leg { display: grid; gap: 10px; }
+.form-leg h3 { margin: 6px 0 0; font-size: 13px; color: var(--texto); }
+/* botão do formato embaixo do player (16:9 ▾) */
+.fmt { white-space: nowrap; min-height: 26px; padding: 1px 10px; border-radius: 5px; border: 1px solid #3a5a86; background: #16233a; color: #8cc0ff; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.fmt:hover { background: #1c2c46; border-color: var(--destaque); }
+/* painel da direita: só o item selecionado */
+.tit-item h2 { margin: 0; font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tit-item small { display: block; color: var(--fraco); font-size: 12px; margin-top: 2px; }
+.seg { display: flex; gap: 2px; background: #141416; border-radius: 6px; padding: 2px; }
+.seg button { flex: 1; min-width: 0; padding: 4px 2px; min-height: 28px; border: 0; border-radius: 4px; background: transparent; color: var(--fraco); font-size: 12.5px; white-space: nowrap; }
+.seg button:hover { background: #ffffff0d; color: var(--texto); }
+.seg button.on { background: var(--destaque); color: #fff; }
+.seg button i { font-style: normal; font-size: 10.5px; padding: 0 4px; border-radius: 7px; background: #ffffff2a; }
+.resumo { display: grid; gap: 0; border: 1px solid var(--linha); border-radius: 6px; overflow: hidden; }
+.resumo div { display: flex; justify-content: space-between; gap: 10px; padding: 6px 10px; font-size: 13px; border-bottom: 1px solid #2a2a2d; }
+.resumo div:last-child { border-bottom: 0; }
+.resumo span { color: var(--fraco); }
+.cfx { border: 1px solid var(--linha); border-radius: 6px; background: #232325; padding: 8px; display: grid; gap: 8px; }
+.cfx.off { opacity: .55; }
+.cfx-hdr { display: flex; align-items: center; gap: 4px; }
+.cfx-hdr b { flex: 1; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cfx-hdr input[type=checkbox] { width: auto; min-height: 0; accent-color: var(--destaque); margin: 0 4px 0 0; }
+.cfx-hdr button { width: 26px; min-height: 24px; padding: 0; border-color: transparent; background: transparent; color: var(--fraco); }
+.cfx-hdr button:hover:not(:disabled) { color: var(--texto); background: var(--painel2); }
+.cfx .barra { grid-template-columns: 70px minmax(0, 1fr) 46px; font-size: 13px; }
+.grade-filtros { display: grid; grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: 7px; }
+/* linha do tempo: só as faixas que têm algo; faixa "+ nova" aparece ao arrastar */
+.zona { position: relative; height: 28px; margin-bottom: 4px; border-radius: 5px; }
+.zona.baixo { height: 34px; margin: 0; }
+.zona span { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; font-size: 12px; color: #9cc8ff; white-space: nowrap; pointer-events: none; }
+.zona.on { outline: 2px dashed #2d7ff988; outline-offset: -2px; background: #2d7ff912; }
+.zona.on span { display: flex; }
+.zona.on.alvo, .zona.on.solta { outline-color: #2d7ff9; background: #2d7ff92e; }
+.cabecas .zona-cab { height: 28px; margin-bottom: 4px; } .cabecas .zona-cab.baixo { height: 34px; margin: 0; }
+.pista.h-video .dica-v1 { position: absolute; inset: 0; display: flex; align-items: center; padding-left: 12px; color: var(--fraco); font-size: 12.5px; border: 1px dashed #ffffff26; border-radius: 5px; pointer-events: none; }
+.bloco .selo-fx { position: absolute; right: 4px; bottom: 3px; z-index: 1; font-size: 10.5px; line-height: 1; padding: 2px 5px; border-radius: 3px; background: rgba(20, 12, 40, .82); color: #f1d9ff; white-space: nowrap; pointer-events: none; font-weight: 600; }
+.b-video .selo-fx, .b-sobre .selo-fx { top: 3px; bottom: auto; }
+@media (max-width: 1100px) {
+  .sons { flex-direction: column; overflow: visible; display: flex; }
+  .abas-lat { flex: 0 0 auto; flex-direction: row; padding: 0 4px; border-right: 0; border-bottom: 1px solid var(--linha); overflow-x: auto; overflow-y: hidden; }
+  .abas-lat button { flex: 1 0 64px; padding: 8px 4px 6px; }
+  .abas-lat button.on::before { left: 8px; right: 8px; top: auto; bottom: 0; width: auto; height: 3px; border-radius: 2px 2px 0 0; }
+  .painel-esq { overflow: visible; }
+}
+@media (max-width: 640px) { .fx-grade { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (prefers-reduced-motion: reduce) { .aviso { transition: none; } }
 
 /* ===== quadro do vídeo: mesmo CSS do render ===== */
@@ -461,7 +534,7 @@ input[type=range].trilha::-moz-range-thumb { width: 11px; height: 11px; border-r
         <button class="icone" id="bt-qprox" title="Avançar 1 quadro (→)"><svg><use href="#i-qprox"/></svg></button>
         <button class="icone so-largo" id="bt-fim" title="Ir pro fim (End)"><svg><use href="#i-fim"/></svg></button>
       </span>
-      <span class="dir"><span class="tc tc-total" id="tc-total"></span><button class="icone" id="bt-cheia" title="Tela cheia (F)"><svg><use href="#i-cheia"/></svg></button></span>
+      <span class="dir"><button class="fmt" id="bt-formato" title="Formato do vídeo (também em Sequência)">9:16 ▾</button><span class="tc tc-total" id="tc-total"></span><button class="icone" id="bt-cheia" title="Tela cheia (F)"><svg><use href="#i-cheia"/></svg></button></span>
     </div>
   </div>
   <div class="divisoria v" data-div="cd" style="grid-area:dd" title="Arraste pra mudar o tamanho (2 cliques volta ao padrão)"></div>
@@ -509,6 +582,16 @@ const DADOS = window.__DADOS;
 const FPS = (DADOS.projeto.formato && DADOS.projeto.formato.fps) || 30;
 let P = JSON.parse(JSON.stringify(DADOS.projeto));
 P.legendas = P.legendas || []; P.sfx = P.sfx || []; P.estilo = P.estilo || {}; P.sobre = P.sobre || [];
+/* v7.27: o granulado do projeto (antigo) caía em todos os clipes, escondido nas opções. Agora é efeito de clipe:
+   ao abrir, vira {"tipo":"granulado","forca":g} em cada trecho e P.granulado sai (contrato em ESPEC-EFEITOS.md). */
+function migrarProjeto(p) {
+  if (!p || p.granulado == null) return false;
+  const g = +p.granulado || 0; delete p.granulado;
+  if (g > 0) for (const t of p.trechos || []) { if (!(t.fx || []).some((f) => f.tipo === 'granulado')) t.fx = [{ tipo: 'granulado', forca: g }].concat(t.fx || []); }
+  return true;
+}
+migrarProjeto(P);
+const P_INICIAL = JSON.stringify(P); // projeto como abriu (já convertido): não é "edição de antes" pra recuperar
 const M = DADOS.midias;
 let T = 0, tocando = false, relogio0 = 0, T0 = 0, Tant = 0;
 let sel = null;          // {tipo: 'trecho'|'legenda'|'sfx'|'balao'|'sobre'|'efeito', i}  (o principal)
@@ -807,6 +890,7 @@ function aplicarFormato() {
   const W = FW(), H = FH(), k = W + 'x' + H; if (k === formatoVisto) return; formatoVisto = k;
   const r = document.documentElement.style; r.setProperty('--ar', `${W} / ${H}`); r.setProperty('--arn', String(W / H));
   cv.width = Math.round(W / 2); cv.height = Math.round(H / 2);
+  $('bt-formato').textContent = (W > H ? '16:9' : W === H ? '1:1' : '9:16') + ' ▾';
   const cm = document.querySelector('.camada'); cm.style.width = W + 'px'; cm.style.height = H + 'px';
   $('quadro').style.width = W + 'px'; $('quadro').style.height = H + 'px';
   textoAtual = null; requestAnimationFrame(() => { encaixarTela(); escalar(); });
@@ -1030,8 +1114,11 @@ function pintarTrecho(g, x, u, el, tempo) { // um trecho no tempo local u (u < 0
     g.restore();
   }
   g.restore();
+  const sig = glLento ? [tempo, u.toFixed(3), idCanvas(g.canvas), JSON.stringify(t), el.currentTime || 0, el.readyState || 0, JSON.stringify(P.efeitos || [])].join('|') : null;
+  if (t.cor) tomDividido(g, t.cor, null, { sig }); // v7.27: tom dividido dos filtros (sombras/realces)
   if (t.cor && t.cor.nitidez > 0) nitidezCanvas(g, t.cor.nitidez);
   if (t.cor && t.cor.vinheta > 0) vinheta(g, 0, 0, W, H, t.cor.vinheta); // v7.26: vinheta do Lumetri (antes dos efeitos por cima, como o render)
+  if (temFx(t)) aplicarFxLista(g, t.fx, { cena: rectCena(t, el, W, H), t: u, dur: x.dur, q: Math.round(tempo * FPS), sig }); // v7.27: efeitos do clipe (cor -> fx na ordem)
   for (const f of fx) { // camadas por cima: destaque (escurece em volta + anel) e flash
     if (f.tipo !== 'destaque' && f.tipo !== 'flash') continue;
     g.save();
@@ -1148,13 +1235,259 @@ function desenharVideo(L, comSom) {
   cx.fillStyle = '#000'; cx.fillRect(0, 0, W, H);
   mediaDeCopias(cx, j.c, [-4, -3, -2, -1, 0, 1, 2, 3, 4].map((f) => [f * R / 8, 0, 1])); // dblur ~ borrão de R px só na horizontal
 }
+/* ---------- v7.27: efeitos por clipe (fx) e na camada, na prévia ----------
+   Contrato: ESPEC-EFEITOS.md, seção v7.27 (o render é a referência; aqui é a imitação mais perto possível).
+   Cada clipe (trecho ou clipe por cima) tem a lista fx; a camada (P.efeitos com de/ate) pega a tela toda.
+   O que o canvas 2D não faz (lente, onda, RGB, contorno, TV, tom dividido) vai num shader WebGL só,
+   que lê o quadro já desenhado e devolve no mesmo lugar. Sem fx, nada disso roda (a prévia continua leve). */
+const FXC = { // tipo: nome, categorias, força padrão, campos com o padrão do contrato
+  granulado: { nome: 'Granulado', cats: ['Textura'], forca: 0.3, desc: 'ruído de filme' },
+  filme_antigo: { nome: 'Filme antigo', cats: ['Retrô', 'Textura'], forca: 0.7, desc: 'sépia, riscos e poeira' },
+  tv_antiga: { nome: 'TV antiga', cats: ['Retrô'], forca: 0.7, desc: 'linhas, tela curva e cor separada' },
+  vhs: { nome: 'VHS', cats: ['Retrô'], forca: 0.7, campos: { texto: 'PLAY ▶', data: false }, desc: 'fita VHS com PLAY' },
+  olho_peixe: { nome: 'Olho de peixe', cats: ['Lente'], forca: 0.6, desc: 'estufa o centro' },
+  barras_cinema: { nome: 'Barras de cinema', cats: ['Lente'], campos: { proporcao: 2.39 }, desc: 'faixas pretas em cima e embaixo' },
+  rgb: { nome: 'Aberração RGB', cats: ['Distorção'], forca: 0.5, campos: { pulsar: false }, desc: 'vermelho e azul separados' },
+  onda: { nome: 'Onda', cats: ['Distorção'], forca: 0.5, desc: 'ondulação na horizontal' },
+  rastro: { nome: 'Rastro', cats: ['Distorção'], forca: 0.5, desc: 'cópias seguindo o movimento' },
+  brilho_suave: { nome: 'Brilho suave', cats: ['Luz'], forca: 0.5, desc: 'partes claras irradiam' },
+  vazamento_luz: { nome: 'Vazamento de luz', cats: ['Luz'], forca: 0.6, desc: 'mancha laranja atravessando' },
+  cor_isolada: { nome: 'Cor isolada', cats: ['Cor'], forca: 1, campos: { cor: '#d02020', tolerancia: 0.25 }, desc: 'tudo P&B menos uma cor' },
+  negativo: { nome: 'Negativo', cats: ['Cor'], forca: 1, dur: 0.2, desc: 'cores invertidas (curto, na camada)' },
+  vigilancia: { nome: 'Câmera de vigilância', cats: ['Estilizado'], forca: 1, campos: { modo: 'pb', hora: '02:14:07' }, desc: 'P&B, REC e relógio' },
+  pixelizar: { nome: 'Pixelizar', cats: ['Estilizado'], campos: { bloco: 0.04 }, desc: 'mosaico (censura)' },
+  contorno: { nome: 'Raio-X', cats: ['Estilizado'], forca: 1, desc: 'só as bordas, fundo escuro' },
+};
+const CATS_FX = ['Textura', 'Retrô', 'Lente', 'Distorção', 'Luz', 'Cor', 'Estilizado', 'Movimento'];
+const fxForca = (f) => +(f.forca ?? (FXC[f.tipo] || {}).forca ?? 1);
+const fxCampo = (f, k) => (f[k] ?? ((FXC[f.tipo] || {}).campos || {})[k]);
+const temFx = (o) => !!(o && o.fx && o.fx.some((f) => !f.desativado && FXC[f.tipo]));
+const FS_FX = `#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+uniform sampler2D u_t; uniform vec2 u_res; uniform vec4 u_r; uniform int u_tipo;
+uniform float u_f, u_k, u_tt, u_q; uniform vec4 u_a; uniform vec3 u_c, u_c2;
+vec4 px(vec2 p) { return texture2D(u_t, p / u_res); }
+vec4 rq(vec2 q) { return px(u_r.xy + clamp(q, vec2(0.0), vec2(1.0)) * u_r.zw); }
+float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
+float hash(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
+vec2 barril(vec2 q, float s) { vec2 asp = vec2(u_r.z / u_r.w, 1.0), c = (q - 0.5) * asp; float r = length(c) / length(0.5 * asp); return c * (1.0 - s + s * r * r) / asp + 0.5; }
+float vinh(vec2 q, float v) { float d = length((q - 0.5) * u_r.zw) / (0.5 * length(u_r.zw)); float u = clamp((d - 0.4) / 0.6, 0.0, 1.0); return 1.0 - 0.8 * v * u * u * (3.0 - 2.0 * u); }
+float ruido(vec2 p) { return hash(p + vec2(fract(u_q * 0.6180339) * 917.0, fract(u_q * 0.7548776) * 613.0)) - 0.5; }
+void main() {
+  vec2 p = vec2(gl_FragCoord.x, u_res.y - gl_FragCoord.y);
+  vec4 o = px(p);
+  if (p.x < u_r.x || p.y < u_r.y || p.x > u_r.x + u_r.z || p.y > u_r.y + u_r.w) { gl_FragColor = o; return; }
+  vec2 q = (p - u_r.xy) / u_r.zw; float f = u_f, dx = u_k / u_r.z; vec3 c = o.rgb;
+  if (u_tipo == 1) { float s = 10.0 * f * u_a.x * dx; c = vec3(rq(q + vec2(s, 0.0)).r, o.g, rq(q - vec2(s, 0.0)).b); }
+  else if (u_tipo == 2) { c = rq(barril(q, 0.55 * f)).rgb; }
+  else if (u_tipo == 3) { float off = 12.0 * f * u_k * sin(6.2831853 * (q.y / 0.25 - u_tt)); c = rq(q + vec2(off / u_r.z, 0.0)).rgb; }
+  else if (u_tipo == 4) {
+    vec2 e = vec2(max(1.0, 1.5 * u_k)) / u_r.zw;
+    float a = luma(rq(q + vec2(-e.x, -e.y)).rgb), b = luma(rq(q + vec2(0.0, -e.y)).rgb), cc = luma(rq(q + vec2(e.x, -e.y)).rgb);
+    float d = luma(rq(q + vec2(-e.x, 0.0)).rgb), ff = luma(rq(q + vec2(e.x, 0.0)).rgb);
+    float g = luma(rq(q + vec2(-e.x, e.y)).rgb), h = luma(rq(q + vec2(0.0, e.y)).rgb), i = luma(rq(q + vec2(e.x, e.y)).rgb);
+    float gx = (cc + 2.0 * ff + i) - (a + 2.0 * d + g), gy = (g + 2.0 * h + i) - (a + 2.0 * b + cc);
+    float ed = clamp(length(vec2(gx, gy)) * 2.2, 0.0, 1.0);
+    c = mix(o.rgb, vec3(0.02, 0.03, 0.05) + ed * vec3(0.98, 0.97, 0.95), f);
+  }
+  else if (u_tipo == 5) { float d = distance(o.rgb, u_c) / 1.7320508; float k = 1.0 - smoothstep(u_a.x, u_a.x + 0.1, d); c = mix(o.rgb, mix(vec3(luma(o.rgb)), o.rgb, k), f); }
+  else if (u_tipo == 6) {
+    vec2 qb = barril(q, 0.12 * f); float s = 3.0 * f * dx;
+    c = vec3(rq(qb + vec2(s, 0.0)).r, rq(qb).g, rq(qb - vec2(s, 0.0)).b);
+    float per = max(2.0, 3.0 * u_k); if (mod(p.y - u_r.y, per) < per / 3.0) c *= 1.0 - 0.35 * f;
+    c *= vinh(q, 0.5 * f); c += ruido(p) * 0.08 * f; c *= 1.0 + 0.03 * f * u_a.x;
+  }
+  else if (u_tipo == 7) {
+    vec2 qq = q;
+    for (int j = 0; j < 2; j++) { float yb = fract(u_tt * 0.06 + float(j) * 0.47); if (abs(q.y - yb) < 0.02) qq.x += 12.0 * f * dx * (0.7 + 0.3 * hash(vec2(floor(p.y), u_q))); }
+    vec3 a = rq(qq).rgb, b = 0.5 * (rq(qq + vec2(6.0 * f * dx, 0.0)).rgb + rq(qq + vec2(3.0 * f * dx, 0.0)).rgb);
+    c = vec3(luma(a)) + (b - vec3(luma(b))) * 0.85 + ruido(p) * 0.1 * f;
+  }
+  else if (u_tipo == 8) {
+    float l = clamp((luma(o.rgb) - 0.5) * 1.2 + 0.5, 0.0, 1.0);
+    vec3 v = u_a.y > 0.5 ? vec3(0.28 * l, 1.05 * l, 0.36 * l) : vec3(l);
+    v += ruido(p) * 0.2; v *= vinh(q, 0.4); c = mix(o.rgb, v, f);
+  }
+  else if (u_tipo == 9) {
+    vec3 sp = vec3(dot(o.rgb, vec3(0.393, 0.769, 0.189)), dot(o.rgb, vec3(0.349, 0.686, 0.168)), dot(o.rgb, vec3(0.272, 0.534, 0.131)));
+    c = mix(o.rgb, sp, f) * (1.0 + 0.05 * f * u_a.x) + ruido(p) * 0.14;
+  }
+  else if (u_tipo == 10) { c = o.rgb * smoothstep(0.58, 0.72, luma(o.rgb)); }
+  else if (u_tipo == 11) { float l = luma(o.rgb); c = o.rgb + (1.0 - l) * (1.0 - l) * u_c + l * l * u_c2; }
+  gl_FragColor = vec4(clamp(c, 0.0, 1.0), o.a);
+}`;
+const TIPO_GL = { rgb: 1, olho_peixe: 2, onda: 3, contorno: 4, cor_isolada: 5, tv_antiga: 6, vhs: 7, vigilancia: 8, filme_antigo: 9, brilho_suave: 10, tom: 11 };
+function criarGL() { // um canvas WebGL com o shader dos efeitos (null se o navegador não tem WebGL)
+  try {
+    const c = document.createElement('canvas'), gl = c.getContext('webgl', { premultipliedAlpha: false, preserveDrawingBuffer: true, antialias: false, alpha: true });
+    if (!gl) return null;
+    const sh = (tipo, src) => { const s = gl.createShader(tipo); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
+    const pr = gl.createProgram();
+    gl.attachShader(pr, sh(gl.VERTEX_SHADER, 'attribute vec2 a; void main() { gl_Position = vec4(a, 0.0, 1.0); }'));
+    gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, FS_FX)); gl.linkProgram(pr);
+    if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(pr));
+    gl.useProgram(pr);
+    const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    const la = gl.getAttribLocation(pr, 'a'); gl.enableVertexAttribArray(la); gl.vertexAttribPointer(la, 2, gl.FLOAT, false, 0, 0);
+    const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    const L = {}; for (const n of ['u_res', 'u_r', 'u_tipo', 'u_f', 'u_k', 'u_tt', 'u_q', 'u_a', 'u_c', 'u_c2']) L[n] = gl.getUniformLocation(pr, n);
+    return {
+      c, rodar(src, R, tipo, u) {
+        const W = src.width, H = src.height;
+        if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+        gl.viewport(0, 0, W, H);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
+        gl.uniform2f(L.u_res, W, H); gl.uniform4f(L.u_r, R[0], R[1], R[2], R[3]); gl.uniform1i(L.u_tipo, TIPO_GL[tipo]);
+        gl.uniform1f(L.u_f, u.f || 0); gl.uniform1f(L.u_k, u.k || 1); gl.uniform1f(L.u_tt, u.t || 0); gl.uniform1f(L.u_q, u.q || 0);
+        const a = u.a || [0, 0, 0, 0], c1 = u.c || [0, 0, 0], c2 = u.c2 || [0, 0, 0];
+        gl.uniform4f(L.u_a, a[0], a[1], a[2], a[3]); gl.uniform3f(L.u_c, c1[0], c1[1], c1[2]); gl.uniform3f(L.u_c2, c2[0], c2[1], c2[2]);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        return c;
+      },
+    };
+  } catch (e) { console.info('prévia sem WebGL:', e && e.message); return null; }
+}
+let glPrevia; // undefined = ainda não tentou; null = sem WebGL
+function motorGL(o) { if (o && o.gl !== undefined) return o.gl; if (glPrevia === undefined) glPrevia = criarGL(); return glPrevia; }
+function devolverGL(g, c, R) { // escreve o resultado do shader de volta no canvas, só dentro do retângulo
+  g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.filter = 'none';
+  g.beginPath(); g.rect(R[0], R[1], R[2], R[3]); g.clip(); g.clearRect(R[0], R[1], R[2], R[3]); g.drawImage(c, 0, 0); g.restore();
+}
+/* Computador sem placa de vídeo boa (WebGL em software): cada passo do shader passa de 45 ms. Aí a prévia não trava:
+   tocando, os efeitos do shader ficam de fora (o vídeo final sai certo); pausado, o resultado fica guardado por quadro. */
+let glLento = false, glMs = 0, glN = 0; const cacheGL = new Map();
+function lentoTocando() { if (glLento && tocando) { if (!lentoTocando.avisou) { lentoTocando.avisou = true; aviso('Este computador desenha esses efeitos devagar: tocando, a prévia mostra sem eles (pausado aparecem; o vídeo final sai certo)'); } return true; } return false; }
+function passoGL(g, tipo, R, u, o) {
+  const e = motorGL(o); if (!e) return false;
+  const principal = !o || o.gl === undefined;
+  if (principal && lentoTocando()) return false;
+  const chave = principal && glLento && o && o.sig ? [o.sig, o.passo || 0, tipo, JSON.stringify(u), R.map((v) => v.toFixed(1)).join(',')].join('|') : null;
+  if (chave && cacheGL.has(chave)) { devolverGL(g, cacheGL.get(chave), R); return true; }
+  const t0 = performance.now(), saida = e.rodar(g.canvas, R, tipo, u);
+  devolverGL(g, saida, R);
+  if (chave) { const c = document.createElement('canvas'); c.width = saida.width; c.height = saida.height; c.getContext('2d').drawImage(saida, 0, 0); cacheGL.set(chave, c); if (cacheGL.size > 8) cacheGL.delete(cacheGL.keys().next().value); }
+  if (principal && !glLento && ++glN > 1) { const ms = performance.now() - t0; glMs = glMs ? glMs * 0.6 + ms * 0.4 : ms; if (glMs > 45) { glLento = true; console.info('prévia: WebGL lento (' + Math.round(glMs) + ' ms por passo), modo econômico'); } }
+  return true;
+}
+let nCanvas = 0; const idCanvas = (c) => c._id || (c._id = ++nCanvas);
+function hexRgb(h) { const m = /^#?([0-9a-f]{6})$/i.exec(String(h || '')); const n = m ? parseInt(m[1], 16) : 0xd02020; return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; }
+function tomRgb(t) { // 0.3·força·(c - média(c)), c = cor do matiz com saturação e valor 1 (contrato v7.27)
+  if (!t || !(+t.forca > 0)) return [0, 0, 0];
+  const h = ((+t.matiz || 0) % 360 + 360) % 360 / 60, x = 1 - Math.abs(h % 2 - 1);
+  const c = h < 1 ? [1, x, 0] : h < 2 ? [x, 1, 0] : h < 3 ? [0, 1, x] : h < 4 ? [0, x, 1] : h < 5 ? [x, 0, 1] : [1, 0, x];
+  const m = (c[0] + c[1] + c[2]) / 3; return c.map((v) => 0.3 * +t.forca * (v - m));
+}
+function tomDividido(g, cor, R, o) { if (cor && (cor.tom_sombras || cor.tom_realces)) passoGL(g, 'tom', R || [0, 0, g.canvas.width, g.canvas.height], { c: tomRgb(cor.tom_sombras), c2: tomRgb(cor.tom_realces) }, o && { ...o, passo: -1 }); }
 let ruidos = null;
-function granulado() { // ruído por cima do vídeo e embaixo dos textos, muda a cada quadro (noise alls=4+22g)
-  const gr = +P.granulado || 0; if (gr <= 0) return;
-  if (!ruidos) ruidos = [0, 1, 2, 3].map(() => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), d = g.createImageData(128, 128); for (let i = 0; i < d.data.length; i += 4) { const v = Math.random() * 255; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 255; } g.putImageData(d, 0, 0); return c; });
-  const f = Math.floor(T * FPS + 1e-6), W = cv.width, H = cv.height;
-  cx.save(); cx.globalCompositeOperation = 'overlay'; cx.globalAlpha = Math.min(1, 2 * (4 + 22 * Math.min(gr, 1)) / 255 * 1.6);
-  cx.fillStyle = cx.createPattern(ruidos[f % 4], 'repeat'); cx.translate(-((f * 37) % 128), -((f * 61) % 128)); cx.fillRect(0, 0, W + 128, H + 128); cx.restore();
+function granuladoEm(g, R, gr, fq) { // ruído por cima (noise alls=4+22g do render, meia resolução + overlay), muda a cada quadro
+  if (!(gr > 0)) return;
+  if (!ruidos) ruidos = [0, 1, 2, 3].map(() => { const c = document.createElement('canvas'); c.width = c.height = 128; const g2 = c.getContext('2d'), d = g2.createImageData(128, 128); for (let i = 0; i < d.data.length; i += 4) { const v = Math.random() * 255; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 255; } g2.putImageData(d, 0, 0); return c; });
+  g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.filter = 'none'; g.beginPath(); g.rect(R[0], R[1], R[2], R[3]); g.clip();
+  g.globalCompositeOperation = 'overlay'; g.globalAlpha = Math.min(1, 2 * (4 + 22 * Math.min(gr, 1)) / 255 * 1.6);
+  g.fillStyle = g.createPattern(ruidos[fq % 4], 'repeat'); g.translate(-((fq * 37) % 128), -((fq * 61) % 128)); g.fillRect(0, 0, g.canvas.width + 128, g.canvas.height + 128); g.restore();
+}
+const rastros = new WeakMap(); // fx 'rastro' -> quadros guardados (o anterior e o atual)
+const canvasFx = {}; function cvFx(nome, W, H) { let c = canvasFx[nome]; if (!c) c = canvasFx[nome] = document.createElement('canvas'); if (c.width !== W || c.height !== H) { c.width = W; c.height = H; } const g = c.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.filter = 'none'; return { c, g }; }
+const MESES = ['JAN', 'FEV', 'MAR', 'ABR', 'MAI', 'JUN', 'JUL', 'AGO', 'SET', 'OUT', 'NOV', 'DEZ'];
+function textoFx(g, txt, x, y, tam, cor, alinha) { g.save(); g.font = `600 ${tam.toFixed(1)}px "DejaVu Sans Mono", Consolas, monospace`; g.textAlign = alinha || 'left'; g.textBaseline = 'top'; g.fillStyle = cor; g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = tam * 0.15; g.fillText(txt, x, y); g.restore(); }
+function umFx(g, f, R, o) { // aplica um efeito no retângulo R do canvas de g (o: t = segundos no clipe, dur, q = quadro, k = px de 1080)
+  const W = g.canvas.width, H = g.canvas.height, F = fxForca(f), tp = f.tipo, k = o.k, kr = Math.min(R[2], R[3]) / 1080 * (o.kMini || 1);
+  const [x0, y0, w0, h0] = R;
+  if (tp === 'granulado') return granuladoEm(g, R, F, o.q);
+  if (tp === 'rgb') return passoGL(g, tp, R, { f: F, k, a: [fxCampo(f, 'pulsar') ? Math.abs(Math.sin(2 * Math.PI * 2 * o.t)) : 1, 0, 0, 0] }, o);
+  if (tp === 'olho_peixe' || tp === 'contorno') return passoGL(g, tp, R, { f: F, k }, o);
+  if (tp === 'onda') return passoGL(g, tp, R, { f: F, k, t: o.t }, o);
+  if (tp === 'cor_isolada') return passoGL(g, tp, R, { f: F, k, c: hexRgb(fxCampo(f, 'cor')), a: [+fxCampo(f, 'tolerancia'), 0, 0, 0] }, o);
+  if (tp === 'tv_antiga') return passoGL(g, tp, R, { f: F, k, q: o.q, a: [aleat(o.q * 1.37 + 3) * 2 - 1, 0, 0, 0] }, o);
+  if (tp === 'vhs') {
+    passoGL(g, tp, R, { f: F, k, t: o.t, q: o.q }, o);
+    const tam = 46 * kr, mx = x0 + 54 * kr, txt = fxCampo(f, 'texto');
+    if (txt) textoFx(g, String(txt), mx, y0 + 50 * kr, tam, '#fff');
+    if (fxCampo(f, 'data')) { const d = new Date(); textoFx(g, `${MESES[d.getMonth()]} ${pad(d.getDate())} ${d.getFullYear()}`, mx, y0 + h0 - 50 * kr - tam, tam, '#fff'); }
+    return;
+  }
+  if (tp === 'vigilancia') {
+    passoGL(g, tp, R, { f: F, k, q: o.q, a: [0, fxCampo(f, 'modo') === 'noturna' ? 1 : 0, 0, 0] }, o);
+    const tam = 44 * kr, m = 56 * kr;
+    if (Math.floor(o.t) % 2 === 0) { g.save(); g.fillStyle = '#ff2a2a'; g.beginPath(); g.arc(x0 + m + tam * 0.35, y0 + m + tam * 0.5, tam * 0.3, 0, 2 * Math.PI); g.fill(); g.restore(); }
+    textoFx(g, 'REC', x0 + m + tam * 0.85, y0 + m, tam, '#ff2a2a');
+    const hm = /^(\d{1,2}):(\d{2}):(\d{2})$/.exec(String(fxCampo(f, 'hora'))) || [0, 2, 14, 7], s0 = (+hm[1]) * 3600 + (+hm[2]) * 60 + (+hm[3]) + Math.floor(o.t), hh = Math.floor(s0 / 3600) % 24;
+    textoFx(g, `${pad(hh)}:${pad(Math.floor(s0 / 60) % 60)}:${pad(s0 % 60)}`, x0 + w0 - m, y0 + m, tam, '#fff', 'right');
+    g.save(); g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = Math.max(1, 4 * kr); const L = 70 * kr, a = 40 * kr;
+    for (const [cx0, cy0, sx, sy] of [[x0 + a, y0 + a, 1, 1], [x0 + w0 - a, y0 + a, -1, 1], [x0 + a, y0 + h0 - a, 1, -1], [x0 + w0 - a, y0 + h0 - a, -1, -1]]) { g.beginPath(); g.moveTo(cx0, cy0 + sy * L); g.lineTo(cx0, cy0); g.lineTo(cx0 + sx * L, cy0); g.stroke(); }
+    g.restore(); return;
+  }
+  if (tp === 'filme_antigo') {
+    passoGL(g, tp, R, { f: F, k, q: o.q, a: [aleat(o.q * 2.11 + 7) * 2 - 1, 0, 0, 0] }, o);
+    g.save(); g.beginPath(); g.rect(x0, y0, w0, h0); g.clip();
+    const n = 1 + Math.floor(aleat(o.q * 3.7) * 3);
+    for (let i = 0; i < n; i++) { const xx = x0 + aleat(o.q * 5.3 + i * 11.1) * w0; g.fillStyle = `rgba(${aleat(o.q + i) < 0.5 ? '20,15,10' : '240,230,210'},${(0.25 + 0.35 * aleat(o.q * 1.9 + i)) * F})`; g.fillRect(xx, y0, Math.max(1, 2 * kr), h0); }
+    for (let i = 0; i < 14; i++) { if (aleat(o.q * 0.71 + i * 3.3) > 0.55) continue; g.fillStyle = `rgba(15,10,5,${0.55 * F})`; g.beginPath(); g.arc(x0 + aleat(o.q * 1.3 + i * 7.7) * w0, y0 + aleat(o.q * 2.9 + i * 5.1) * h0, Math.max(0.8, (1.5 + 3 * aleat(i + o.q)) * kr), 0, 2 * Math.PI); g.fill(); }
+    g.restore(); return;
+  }
+  if (tp === 'brilho_suave') {
+    const e = motorGL(o); if (!e || (o.gl === undefined && lentoTocando())) return;
+    const chave = o.gl === undefined && glLento && o.sig ? ['brilho', o.sig, o.passo, F, R.join(',')].join('|') : null;
+    let b = chave && cacheGL.get(chave);
+    if (!b) { b = cvFx(chave ? 'brilho' + cacheGL.size : 'brilho', W, H); b.g.clearRect(0, 0, W, H); b.g.filter = `blur(${(20 * k).toFixed(1)}px)`; b.g.drawImage(e.rodar(g.canvas, R, tp, { f: F, k }), 0, 0); b.g.filter = 'none'; if (chave) { const c2 = document.createElement('canvas'); c2.width = W; c2.height = H; c2.getContext('2d').drawImage(b.c, 0, 0); b = { c: c2 }; cacheGL.set(chave, b); } }
+    g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.beginPath(); g.rect(x0, y0, w0, h0); g.clip(); g.globalCompositeOperation = 'screen'; g.globalAlpha = Math.min(1, 0.6 * F); g.drawImage(b.c, 0, 0); g.restore(); return;
+  }
+  if (tp === 'vazamento_luz') {
+    const u = ((o.t % 4) + 4) % 4 / 4, cx0 = x0 + (-0.35 + 1.7 * u) * w0, cy0 = y0 + h0 * (0.35 + 0.1 * Math.sin(u * 6.28)), rr = 0.75 * Math.max(w0, h0);
+    const gr = g.createRadialGradient(cx0, cy0, 0, cx0, cy0, rr); gr.addColorStop(0, 'rgba(255,170,60,1)'); gr.addColorStop(0.35, 'rgba(255,90,30,.75)'); gr.addColorStop(0.7, 'rgba(200,30,20,.25)'); gr.addColorStop(1, 'rgba(200,30,20,0)');
+    g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.beginPath(); g.rect(x0, y0, w0, h0); g.clip(); g.globalCompositeOperation = 'screen'; g.globalAlpha = Math.min(1, 0.7 * F); g.fillStyle = gr; g.fillRect(x0, y0, w0, h0); g.restore(); return;
+  }
+  if (tp === 'negativo') { g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.beginPath(); g.rect(x0, y0, w0, h0); g.clip(); g.globalCompositeOperation = 'difference'; g.globalAlpha = Math.min(1, F); g.fillStyle = '#fff'; g.fillRect(x0, y0, w0, h0); g.restore(); return; }
+  if (tp === 'pixelizar') {
+    const rt = f.ret, A = rt ? [x0 + rt.x * w0, y0 + rt.y * h0, rt.w * w0, rt.h * h0] : R;
+    const bl = Math.max(2, (+fxCampo(f, 'bloco') || 0.04) * Math.min(W, H)), sw = Math.max(1, Math.ceil(A[2] / bl)), sh = Math.max(1, Math.ceil(A[3] / bl));
+    const p = cvFx('pix', sw, sh); p.g.imageSmoothingEnabled = true; p.g.drawImage(g.canvas, A[0], A[1], A[2], A[3], 0, 0, sw, sh);
+    g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.beginPath(); g.rect(A[0], A[1], A[2], A[3]); g.clip(); g.imageSmoothingEnabled = false; g.globalCompositeOperation = 'source-over'; g.drawImage(p.c, 0, 0, sw, sh, A[0], A[1], sw * bl, sh * bl); g.restore(); return;
+  }
+  if (tp === 'barras_cinema') {
+    const pr = +fxCampo(f, 'proporcao') || 2.39, alvoH = w0 / pr; if (alvoH >= h0) return;
+    const d = o.dur || 1e9, ent = Math.min(0.3, d / 2), env = curvaS(Math.min(o.t / ent, (d - o.t) / ent)), bh = (h0 - alvoH) / 2 * env;
+    g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.fillStyle = '#000'; g.fillRect(x0, y0, w0, bh); g.fillRect(x0, y0 + h0 - bh, w0, bh); g.restore(); return;
+  }
+  if (tp === 'rastro') {
+    const dk = Math.min(0.95, 0.6 + 0.3 * F); let st = rastros.get(f);
+    if (!st || st.W !== W || st.H !== H || o.q < st.q || o.q - st.q > 6) { const a = document.createElement('canvas'), b = document.createElement('canvas'); a.width = b.width = W; a.height = b.height = H; st = { W, H, q: o.q, ant: a, at: b, novo: true }; rastros.set(f, st); }
+    if (o.q !== st.q) { const tmp = st.ant; st.ant = st.at; st.at = tmp; st.q = o.q; } // quadro novo: o resultado do último vira o "anterior"
+    const ga = st.at.getContext('2d'); ga.globalCompositeOperation = 'source-over'; ga.globalAlpha = 1; ga.clearRect(0, 0, W, H); ga.drawImage(g.canvas, 0, 0);
+    if (!st.novo) { ga.globalAlpha = dk * 0.85; ga.drawImage(st.ant, 0, 0); ga.globalAlpha = 1; }
+    st.novo = false;
+    g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.beginPath(); g.rect(x0, y0, w0, h0); g.clip(); g.globalCompositeOperation = 'source-over'; g.drawImage(st.at, 0, 0); g.restore(); return;
+  }
+}
+function aplicarFxLista(g, lista, o) { // lista fx de um clipe ou da camada; o.cena = retângulo da imagem quando o clipe está na moldura
+  if (!lista || !lista.length) return;
+  const W = g.canvas.width, H = g.canvas.height, tela = [0, 0, W, H], op = { k: Math.min(W, H) / 1080, ...o };
+  lista.forEach((f, j) => {
+    if (!f || f.desativado || !FXC[f.tipo]) return;
+    op.passo = j;
+    try { umFx(g, f, (f.area !== 'tela' && o.cena) || o.R || tela, op); }
+    catch (err) { if (!aplicarFxLista.avisou) { aplicarFxLista.avisou = true; console.info('efeito na prévia', f.tipo, err); } }
+  });
+}
+function rectCena(t, el, W, H) { // área 'cena': só a imagem do clipe quando ele está na moldura (borrado/conter); null = tela toda
+  if ((t.encaixe !== 'borrado' && t.encaixe !== 'conter') || !el || el._emp || nCam(t.midia) > 1) return null;
+  const iw = el.videoWidth || el.naturalWidth, ih = el.videoHeight || el.naturalHeight; if (!iw || !ih) return null;
+  const s = Math.min(W / iw, H / ih), z = t.zoom || 1, fo = t.foco || { x: 0.5, y: 0.5 }, fx = (t.espelhar ? 1 - fo.x : fo.x) * W, fy = fo.y * H;
+  const w = iw * s, h = ih * s; let x = fx + z * ((W - w) / 2 - fx); const y = fy + z * ((H - h) / 2 - fy), ww = w * z, hh = h * z;
+  if (t.espelhar) x = W - x - ww;
+  const a = Math.max(0, x), b = Math.max(0, y), c = Math.min(W, x + ww), d = Math.min(H, y + hh);
+  return c - a > 2 && d - b > 2 ? [a, b, c - a, d - b] : null;
+}
+function camadasFx(tempo) { // fx novos na camada (P.efeitos com de/ate): pegam a tela toda, embaixo dos textos
+  const lista = (P.efeitos || []).filter((f) => !f.desativado && FXC[f.tipo] && f.de <= tempo && tempo < f.ate); if (!lista.length) return;
+  const q = Math.round(tempo * FPS);
+  const sig = glLento ? [tempo, JSON.stringify(P), [...usados].map((e) => (e.currentTime || 0).toFixed(3) + ':' + (e.readyState || 0)).join(',')].join('|') : null;
+  lista.forEach((f, j) => aplicarFxLista(cx, [f], { t: tempo - f.de, dur: f.ate - f.de, q, sig: sig && sig + '|c' + j }));
 }
 const VL = { y: '--leg-y', largura: '--leg-largura', tam_en: '--tam-en', tam_pt: '--tam-pt', cor_en: '--cor-en', cor_pt: '--cor-pt', contorno_en: '--contorno-en', contorno_pt: '--contorno-pt', espaco: '--leg-espaco', fonte_en: '--fonte-en', fonte_pt: '--fonte-pt' };
 const VB = { y: '--balao-y', largura: '--balao-largura', tam: '--balao-tam', fundo: '--balao-fundo', cor: '--balao-cor', fonte: '--balao-fonte' };
@@ -1208,7 +1541,7 @@ function quadro() {
   usados = new Set();
   cx.setTransform(1, 0, 0, 1, 0, 0); cx.globalAlpha = 1; cx.globalCompositeOperation = 'source-over'; cx.filter = 'none';
   cx.fillStyle = '#000'; cx.fillRect(0, 0, cv.width, cv.height);
-  try { desenharVideo(L, comSom); desenharSobre(comSom); granulado(); }
+  try { desenharVideo(L, comSom); desenharSobre(comSom); camadasFx(Math.round(T * FPS) / FPS); }
   catch (err) { if (!quadro.avisou) { quadro.avisou = true; console.warn('prévia', err); } }
   for (const e of [...Object.values(els), ...Object.values(elsS), ...Object.values(elsT)]) if (e instanceof HTMLVideoElement && !usados.has(e) && !e.paused) e.pause();
   desenharTextos(T);
@@ -1248,6 +1581,7 @@ function desenharSobre() {
       const tmp = aux(1); tmp.g.clearRect(0, 0, W, H);
       const pinta = (g, filtro) => { g.save(); g.beginPath(); g.rect(qx, qy, qw, qh); g.clip(); g.translate(qx + qw / 2, qy + qh / 2); if (div.espelhar) g.scale(-1, 1); if (filtro) g.filter = filtro; g.drawImage(el, -iw * s / 2, -ih * s / 2, iw * s, ih * s); g.restore(); };
       pinta(tmp.g, filtroCor(div)); corPorCima(tmp.g, div, qx, qy, qw, qh, pinta);
+      if (temFx(div)) aplicarFxLista(tmp.g, div.fx, { R: [qx, qy, qw, qh], t: T - div.em, dur: durSobre(div), q: Math.round(T * FPS), sig: glLento ? [T, JSON.stringify(div), el.currentTime || 0, el.readyState || 0, 'd'].join('|') : null });
       const e = envSobre(div, T); cx.globalAlpha = e.a; cx.drawImage(tmp.c, 0, 0); cx.globalAlpha = 1;
     }
   }
@@ -1257,10 +1591,14 @@ function desenharSobre() {
     const iw = el.videoWidth || el.naturalWidth, ih = el.videoHeight || el.naturalHeight;
     const w = (o.largura || FW()) * k, h = w * ih / iw, x = (o.x || 0) * k, y = o.y == null ? (H - h) / 2 : o.y * k;
     const e = envSobre(o, T); if (e.a <= 0 || e.s <= 0) continue;
-    if (!o.espelhar && !o.cor && e.s === 1 && e.a === 1) { cx.drawImage(el, x, y, w, h); continue; }
+    if (!o.espelhar && !o.cor && !temFx(o) && e.s === 1 && e.a === 1) { cx.drawImage(el, x, y, w, h); continue; }
     const tmp = aux(1); tmp.g.clearRect(0, 0, W, H);
     const pinta = (g, filtro) => { g.save(); g.translate(x + w / 2, y + h / 2); g.scale(e.s, e.s); if (o.espelhar) g.scale(-1, 1); if (filtro) g.filter = filtro; g.drawImage(el, -w / 2, -h / 2, w, h); g.restore(); };
     pinta(tmp.g, filtroCor(o)); corPorCima(tmp.g, o, x + w / 2 - w * e.s / 2, y + h / 2 - h * e.s / 2, w * e.s, h * e.s, pinta);
+    if (temFx(o)) { // v7.27: efeitos do clipe por cima, só nele (a transparência do PNG volta depois)
+      aplicarFxLista(tmp.g, o.fx, { R: [x + w / 2 - w * e.s / 2, y + h / 2 - h * e.s / 2, w * e.s, h * e.s], t: T - o.em, dur: durSobre(o), q: Math.round(T * FPS), sig: glLento ? [T, JSON.stringify(o), el.currentTime || 0, el.readyState || 0, e.s, e.a].join('|') : null });
+      tmp.g.save(); tmp.g.globalCompositeOperation = 'destination-in'; pinta(tmp.g, ''); tmp.g.restore();
+    }
     cx.globalAlpha = e.a; cx.drawImage(tmp.c, 0, 0); cx.globalAlpha = 1;
   }
 }
@@ -1274,6 +1612,7 @@ function corPorCima(g, o, x, y, w, h, pinta) { // brilho e temperatura do clipe 
   const te = cor.temperatura;
   if (te) { const a = Math.round(Math.abs(te) * 34), c = Math.round(Math.abs(te) * 8); if (te > 0) { somar(g, a, c, 0); subtrair(g, 0, 0, a); } else { somar(g, 0, c, a); subtrair(g, a, 0, 0); } }
   g.restore();
+  const es = elsS[o.midia]; tomDividido(g, cor, [x, y, w, h], { sig: glLento ? ['cp', T, JSON.stringify(o), es ? (es.currentTime || 0) + ':' + es.readyState : '', x, y, w, h].join('|') : null });
   nitidezCanvas(g, cor.nitidez);
   vinheta(g, x, y, w, h, cor.vinheta);
   if (pinta) { g.save(); g.globalCompositeOperation = 'destination-in'; pinta(g, ''); g.restore(); } // devolve a transparência (PNG)
@@ -1340,18 +1679,18 @@ function desenharTimeline() {
   const OFF = (o) => (o && o.desativado ? ' off' : '');
   const alcas = '<span class="alca e" data-alca="ini"></span><span class="alca d" data-alca="fim"></span>';
   let v = '', b = '';
-  const rows = { legenda: [], sfx: [], sobre: [], efeito: [] };
-  for (const tp of COM_PISTA) for (let k = 0; k < nPistas(tp); k++) rows[tp].push('');
+  const rows = { legenda: {}, sfx: {}, sobre: {}, efeito: {} }; // v7.27: só as faixas que têm algo (rows[tipo][pista] = html)
   let a1 = ''; const asob = {}; // A1 = som dos trechos (ligado ao V1); asob[k] = som dos clipes por cima da pista k
   const SHORT = { zoom: 'Zoom', dissolver: 'Dissolver', escurecer: 'Preto', chicote: 'Chicote', flash: 'Flash', glitch: 'Glitch', desfoque: 'Desfoque' };
   L.tr.forEach((x, i) => {
     const t = x.t, w = Math.max(6, x.dur * pxs - 2), m = M[t.midia] || {}, vol = t.mudo ? 0 : (t.volume ?? 1);
     const somLigado = m.tipo === 'video' && !t.vinculo;
     const extra = (t.vinculo ? '' : t.mudo ? ', mudo' : '') + (t.movimento || t.balanco || t.cor || t.espelhar ? ' · ✦' : '');
+    const nfx = (t.fx || []).length, selo = nfx ? `<span class="selo-fx" title="${esc((t.fx || []).map((f) => (FXC[f.tipo] || { nome: f.tipo }).nome + (f.desativado ? ' (desligado)' : '')).join(', '))}">✦ ${nfx}${w > 110 ? (nfx > 1 ? ' efeitos' : ' efeito') : ''}</span>` : '';
     const cong = x.dur - x.base, wb = Math.max(4, Math.min(w, x.base * pxs - (cong > 0 ? 0 : 2)));
     const cg = cong > 0 ? `<div class="cong" style="left:${x.base * pxs}px"><span>❄ ${curto(cong)}</span></div>` : '';
     const elo = t.vinculo ? '<span class="elo" title="Som separado do vídeo (Ctrl+L agrupa)">som separado</span>' : '';
-    v += `<div class="bloco b-video${S('trecho', i)}" data-tipo="trecho" data-i="${i}" style="left:${x.ini * pxs}px;width:${w}px">${minis(t, x, w)}${cg}<span class="rot">${elo}${esc(t.midia)} ${curto(x.dur)}${extra}</span>${alcas}</div>`;
+    v += `<div class="bloco b-video${S('trecho', i)}" data-tipo="trecho" data-i="${i}" style="left:${x.ini * pxs}px;width:${w}px">${minis(t, x, w)}${cg}<span class="rot">${elo}${esc(t.midia)} ${curto(x.dur)}${extra}</span>${selo}${alcas}</div>`;
     if (somLigado) { // o mesmo trecho na faixa A1: seleciona, move e corta junto (é o mesmo item)
       const ond = m.picos ? onda(m.picos, 40, x.de, x.de + x.base, wb, 17, vol, (ts) => proxyT(t.midia, ts)) : '';
       const det = t.mudo ? 'mudo' : (vol !== 1 ? Math.round(vol * 100) + '%' : '') + (t.reduzir_ruido || t.realcar_voz ? ' · voz' : '');
@@ -1366,24 +1705,25 @@ function desenharTimeline() {
     if ((i > 0 && !x.antes) || tj) v += `<div class="trans${tj ? ' on' : ''}" data-trans="${i}" style="left:${Math.max(tj ? 30 : 11, x.ini * pxs)}px" title="${tj ? 'Transição: ' + TRANS[t.transicao.tipo][0] + ' (tocar pra trocar)' : 'Pôr transição'}"><svg><use href="#i-trans"/></svg>${tj ? `<b>${Math.min(x.dur, i > 0 ? L.tr[i - 1].dur : x.dur) * pxs >= 110 ? SHORT[t.transicao.tipo] || t.transicao.tipo : LETRA_TR[t.transicao.tipo] || '•'}</b>` : ''}</div>`;
   });
   (P.efeitos || []).forEach((f, i) => {
-    const nome = (FX[f.tipo] || { nome: f.tipo }).nome, det = f.tipo === 'punch' || f.tipo === 'crash' || f.tipo === 'destaque' ? ' ' + Math.round(fxv(f, 'zoom') * 100) + '%' : '';
-    rows.efeito[f.pista || 0] += `<div class="bloco b-fx${S('efeito', i)}${OFF(f)}" data-tipo="efeito" data-i="${i}" style="left:${f.de * pxs}px;width:${Math.max(6, (f.ate - f.de) * pxs - 1)}px"><span class="rot">${esc(nome)}${det}</span>${alcas}</div>`;
+    const nome = (FX[f.tipo] || FXC[f.tipo] || { nome: f.tipo }).nome, det = f.tipo === 'punch' || f.tipo === 'crash' || f.tipo === 'destaque' ? ' ' + Math.round(fxv(f, 'zoom') * 100) + '%' : '';
+    rows.efeito[f.pista || 0] = (rows.efeito[f.pista || 0] || '') + `<div class="bloco b-fx${S('efeito', i)}${OFF(f)}" data-tipo="efeito" data-i="${i}" style="left:${f.de * pxs}px;width:${Math.max(6, (f.ate - f.de) * pxs - 1)}px"><span class="rot">${esc(nome)}${det}</span>${alcas}</div>`;
   });
   P.legendas.forEach((g, i) => {
-    rows.legenda[g.pista || 0] += `<div class="bloco b-leg${S('legenda', i)}${OFF(g)}" data-tipo="legenda" data-i="${i}" style="left:${g.de * pxs}px;width:${Math.max(6, (g.ate - g.de) * pxs - 1)}px" title="${esc(g.en)} / ${esc(g.pt)}"><span class="rot">${esc(g.pt || g.en || 'texto vazio')}</span>${alcas}</div>`;
+    rows.legenda[g.pista || 0] = (rows.legenda[g.pista || 0] || '') + `<div class="bloco b-leg${S('legenda', i)}${OFF(g)}" data-tipo="legenda" data-i="${i}" style="left:${g.de * pxs}px;width:${Math.max(6, (g.ate - g.de) * pxs - 1)}px" title="${esc(g.en)} / ${esc(g.pt)}"><span class="rot">${esc(g.pt || g.en || 'texto vazio')}</span>${alcas}</div>`;
   });
   P.sfx.forEach((x, i) => {
     const d = durSfx(x), w = Math.max(10, d * pxs), m = M[x.midia] || {}, vol = x.volume ?? 1;
     const ond = onda(m.picos, 40, x.inicio || 0, (x.inicio || 0) + d, w, 17, vol, m.tipo === 'video' ? (ts) => proxyT(x.midia, ts) : null);
     const elo = x.vinculo ? '<span class="elo" title="Som separado do vídeo (Ctrl+L agrupa)">separado</span>' : '';
     const fx = m.tipo === 'video' && (x.faixa || 0) ? ` · faixa ${x.faixa + 1}` : '';
-    rows.sfx[x.pista || 0] += `<div class="bloco b-sfx${x.fala || x.vinculo ? ' fala' : ''}${S('sfx', i)}${OFF(x)}" data-tipo="sfx" data-i="${i}" style="left:${x.em * pxs}px;width:${w}px">${ond}<span class="rot">${elo}${esc(x.midia)}${fx}${vol !== 1 ? ' ' + Math.round(vol * 100) + '%' : ''}</span>${alcas}</div>`;
+    rows.sfx[x.pista || 0] = (rows.sfx[x.pista || 0] || '') + `<div class="bloco b-sfx${x.fala || x.vinculo ? ' fala' : ''}${S('sfx', i)}${OFF(x)}" data-tipo="sfx" data-i="${i}" style="left:${x.em * pxs}px;width:${w}px">${ond}<span class="rot">${elo}${esc(x.midia)}${fx}${vol !== 1 ? ' ' + Math.round(vol * 100) + '%' : ''}</span>${alcas}</div>`;
   });
   P.sobre.forEach((o, i) => {
     const d = durSobre(o), w = Math.max(10, d * pxs - 1), m = M[o.midia] || {};
     const mini = m.mini ? minis({ midia: o.midia }, { de: o.de || 0 }, w) : '';
     const elo = o.vinculo ? '<span class="elo" title="Som separado do clipe (Ctrl+L agrupa)">som separado</span>' : '';
-    rows.sobre[o.pista || 0] += `<div class="bloco b-sobre${S('sobre', i)}${OFF(o)}" data-tipo="sobre" data-i="${i}" style="left:${o.em * pxs}px;width:${w}px">${mini}<span class="rot">${elo}${esc(o.midia)} ${curto(d)}${o.vinculo ? '' : o.mudo ? ', mudo' : (o.reduzir_ruido || o.realcar_voz ? ' · voz' : '')}</span>${alcas}</div>`;
+    const nfx = (o.fx || []).length, selo = nfx ? `<span class="selo-fx">✦ ${nfx}${w > 110 ? (nfx > 1 ? ' efeitos' : ' efeito') : ''}</span>` : '';
+    rows.sobre[o.pista || 0] = (rows.sobre[o.pista || 0] || '') + `<div class="bloco b-sobre${S('sobre', i)}${OFF(o)}" data-tipo="sobre" data-i="${i}" style="left:${o.em * pxs}px;width:${w}px">${mini}<span class="rot">${elo}${esc(o.midia)} ${curto(d)}${o.vinculo ? '' : o.mudo ? ', mudo' : (o.reduzir_ruido || o.realcar_voz ? ' · voz' : '')}</span>${selo}${alcas}</div>`;
     if (m.tipo === 'video' && !o.vinculo) { // som do clipe por cima numa faixa de áudio embaixo, ligado a ele
       const vol = o.mudo ? 0 : (o.volume ?? 1), k = o.pista || 0;
       const ond = m.picos ? onda(m.picos, 40, o.de || 0, (o.de || 0) + d, w, 17, vol, (ts) => proxyT(o.midia, ts)) : '';
@@ -1393,21 +1733,29 @@ function desenharTimeline() {
   if (P.balao && P.balao.texto) {
     const bb = P.balao; b = `<div class="bloco b-balao${S('balao', 0)}${OFF(bb)}" data-tipo="balao" data-i="0" style="left:${(bb.de || 0) * pxs}px;width:${Math.max(6, ((bb.ate ?? 3.5) - (bb.de || 0)) * pxs - 1)}px"><span class="rot">${esc(bb.texto)}</span>${alcas}</div>`;
   }
-  const alvoP = arr && arr.pistaAlvo != null ? (arr.tipo === 'trecho' ? (arr.virar === 'sobre' ? 'sobre' : '-') : arr.tipo) + ':' + arr.pistaAlvo : '';
-  const linhaP = (tp, k, cls) => `<div class="pista ${cls}${rows[tp][k] ? '' : ' vazia'}${alvoP === tp + ':' + k ? ' alvo' : ''}" data-tp="${tp}" data-pista="${k}">${rows[tp][k]}</div>`;
-  const CLS = { legenda: 'h-leg', sfx: 'h-sfx' };
+  const alvoP = arr && arr.pistaAlvo != null && !arr.zona ? (arr.tipo === 'trecho' ? (arr.virar === 'sobre' ? 'sobre' : '-') : arr.tipo) + ':' + arr.pistaAlvo : '';
+  /* v7.27 (pedido do Zaza): a linha do tempo começa só com V1 + A1; cada faixa só aparece quando tem algo nela.
+     Arrastando, aparece a faixa "+ nova" em cima (vídeo, texto, efeito) e embaixo (áudio). Durante um arraste as
+     faixas que existiam no começo ficam (a tela não pula embaixo do dedo); ao soltar, faixa vazia some (compactar). */
+  const BASE_L = { legenda: 'legendas', sfx: 'sfx', sobre: 'sobre', efeito: 'efeitos' };
+  const usadas = (tp) => { const s = new Set(Object.keys(rows[tp]).map(Number)); if (arr && arr.base) for (const o of arr.base[BASE_L[tp]] || []) s.add(o.pista || 0); return [...s].sort((p1, p2) => p1 - p2); };
+  const linhaP = (tp, k, cls) => `<div class="pista ${cls}${alvoP === tp + ':' + k ? ' alvo' : ''}" data-tp="${tp}" data-pista="${k}">${rows[tp][k] || ''}</div>`;
+  const zona = (lado) => `<div class="zona ${lado}${zonasOn && zonasOn[lado] ? ' on' : ''}${arr && arr.zona === lado ? ' alvo' : ''}" id="zona-${lado}" data-tp="nova-${lado}"><span>${esc(zonasOn && zonasOn[lado] || '')}</span></div>`;
   let corpo = '', cab = '<div style="height:26px"></div>';
-  // nomes como no Premiere: V1 = vídeo principal, V2+ = por cima; A1 = som do V1, depois o som dos V2+, depois os áudios soltos
-  // cabeças como no Premiere: etiqueta da faixa (V1/A1 azuis = vídeo principal) + nome
   const tg = (t, on) => `<b class="tg${on ? ' on' : ''}">${t}</b>`; let nA = 2;
-  for (let k = rows.sobre.length - 1; k >= 0; k--) { corpo += linhaP('sobre', k, 'h-sobre'); cab += `<div class="h-sobre" style="margin-bottom:4px" title="Clipe por cima">${tg('V' + (k + 2))}${rows.sobre[k] ? 'Por cima' : '+'}</div>`; }
-  for (let k = rows.efeito.length - 1; k >= 0; k--) { corpo += linhaP('efeito', k, 'h-fx'); cab += `<div class="h-fx clicavel" data-abrir-fx style="margin-bottom:4px">${tg('fx')}${rows.efeito[k] ? 'Efeitos' + (k ? ' ' + (k + 1) : '') : '+ efeito'}</div>`; }
-  corpo += `<div class="pista h-video${arr && arr.virar === 'trecho' ? ' alvo' : ''}" data-tp="video">${v}</div>`; cab += `<div class="h-video" style="margin-bottom:4px">${tg('V1', 1)}Vídeo</div>`;
-  corpo += `<div class="pista h-som${a1 ? '' : ' vazia'}" data-tp="a1">${a1}</div>`; cab += `<div class="h-som" style="margin-bottom:4px" title="Som do vídeo (V1)">${tg('A1', 1)}Som</div>`;
-  Object.keys(asob).map(Number).sort((p1, p2) => p1 - p2).forEach((k) => { corpo += `<div class="pista h-som" data-tp="asob" data-pista="${k}">${asob[k]}</div>`; cab += `<div class="h-som" style="margin-bottom:4px" title="Som do clipe por cima V${k + 2}">${tg('A' + nA++)}Som V${k + 2}</div>`; });
-  rows.sfx.forEach((r, k) => { corpo += linhaP('sfx', k, CLS.sfx); cab += `<div class="${CLS.sfx}" style="margin-bottom:4px">${tg('A' + nA++)}${r || !k ? 'Áudio' : '+'}</div>`; });
-  rows.legenda.forEach((r, k) => { corpo += linhaP('legenda', k, CLS.legenda); cab += `<div class="${CLS.legenda}" style="margin-bottom:4px">${tg('T' + (k + 1))}${r || !k ? 'Texto' : '+'}</div>`; });
-  corpo += `<div class="pista h-balao" data-tp="balao">${b}</div>`; cab += `<div class="h-balao">${tg('B')}Balão</div>`;
+  const cabL = (cls, html, tit, extra = '') => `<div class="${cls}" style="margin-bottom:4px"${tit ? ` title="${tit}"` : ''}${extra}>${html}</div>`;
+  corpo += zona('cima'); cab += '<div class="zona-cab"></div>';
+  // de cima pra baixo, como o CapCut/Premiere: balão, textos, efeitos (camada), vídeos por cima, V1, A1, som dos V2+, áudios
+  if (b) { corpo += `<div class="pista h-balao" data-tp="balao">${b}</div>`; cab += cabL('h-balao', `${tg('B')}Balão`, 'Balão do topo'); }
+  for (const k of usadas('legenda').reverse()) { corpo += linhaP('legenda', k, 'h-leg'); cab += cabL('h-leg', `${tg('T' + (k + 1))}Texto`, 'Legendas e textos'); }
+  for (const k of usadas('efeito').reverse()) { corpo += linhaP('efeito', k, 'h-fx'); cab += cabL('h-fx clicavel', `${tg('fx')}Efeitos${k ? ' ' + (k + 1) : ''}`, 'Efeitos na camada (pegam a tela toda de/até): toque pra ver os efeitos', ' data-abrir-fx'); }
+  for (const k of usadas('sobre').reverse()) { corpo += linhaP('sobre', k, 'h-sobre'); cab += cabL('h-sobre', `${tg('V' + (k + 2))}Vídeo`, 'Clipe por cima'); }
+  const dicaV1 = L.tr.length ? '' : '<div class="dica-v1">Arraste um vídeo ou imagem da aba Mídia pra cá</div>';
+  corpo += `<div class="pista h-video${arr && arr.virar === 'trecho' ? ' alvo' : ''}" data-tp="video">${dicaV1}${v}</div>`; cab += cabL('h-video', `${tg('V1', 1)}Vídeo`);
+  corpo += `<div class="pista h-som" data-tp="a1">${a1}</div>`; cab += cabL('h-som', `${tg('A1', 1)}Som`, 'Som do vídeo (V1)');
+  Object.keys(asob).map(Number).sort((p1, p2) => p1 - p2).forEach((k) => { corpo += `<div class="pista h-som" data-tp="asob" data-pista="${k}">${asob[k]}</div>`; cab += cabL('h-som', `${tg('A' + nA++)}Som V${k + 2}`, `Som do clipe por cima V${k + 2}`); });
+  for (const k of usadas('sfx')) { corpo += linhaP('sfx', k, 'h-sfx'); cab += cabL('h-sfx', `${tg('A' + nA++)}Áudio`); }
+  corpo += zona('baixo'); cab += '<div class="zona-cab baixo"></div>';
   $('cabecas').innerHTML = cab;
   tr.innerHTML = `<div class="regua" id="regua">${regua}</div>${corpo}
     <div class="guia" id="guia"></div><div class="cabeca" id="cabeca" style="left:${T * pxs}px"></div>`;
@@ -1416,6 +1764,13 @@ function desenharTimeline() {
 
 // ---------- arrastar na timeline ----------
 let arr = null;
+let zonasOn = null; // v7.27: { cima: 'rótulo', baixo: 'rótulo' } enquanto arrasta algo que pode criar faixa nova
+function marcarZonas(z) {
+  zonasOn = z && (z.cima || z.baixo) ? z : null;
+  for (const lado of ['cima', 'baixo']) { const el = $('zona-' + lado); if (!el) continue; const r = zonasOn && zonasOn[lado]; el.classList.toggle('on', !!r); if (!r) el.classList.remove('alvo', 'solta'); el.querySelector('span').textContent = r || ''; }
+}
+function zonasMidia(nome) { const m = M[nome] || {}; return { cima: m.tipo !== 'audio' ? '+ nova faixa de vídeo (por cima)' : '', baixo: m.tipo !== 'imagem' ? (m.tipo === 'video' ? '+ nova faixa de áudio (só o som)' : '+ nova faixa de áudio') : '' }; }
+function zonaSob(y) { return [...document.querySelectorAll('#trilho .zona.on')].find((d) => { const r = d.getBoundingClientRect(); return y >= r.top - 2 && y < r.bottom + 2; }); }
 function pontosIma(excluir) {
   const L = linha(), pts = [0, L.total, T];
   L.tr.forEach((x) => pts.push(x.ini, x.ini + x.dur));
@@ -1453,25 +1808,33 @@ $('trilho').addEventListener('pointermove', (e) => {
   if (arr.modo === 'agulha') { irPara(tempoDoPonteiro(e)); return; }
   if (arr.modo === 'colocar') { if (Math.hypot(e.clientX - arr.x0, e.clientY - arr.y0) > 8) arr.mexeu = true; return; }
   if (!arr.mexeu && Math.abs(e.clientX - arr.x0) < 4) return;
-  if (!arr.mexeu) multi = [];
+  if (!arr.mexeu) {
+    multi = [];
+    if (arr.modo === 'mover' && !arr.som) { // v7.27: faixa "+ nova" pra soltar e criar faixa
+      const rot = { legenda: '+ nova faixa de texto', sobre: '+ nova faixa de vídeo', efeito: '+ nova faixa de efeito', trecho: P.trechos.length > 1 ? '+ nova faixa de vídeo (sai do V1 e fica por cima)' : '' }[arr.tipo];
+      marcarZonas(arr.tipo === 'sfx' ? { baixo: '+ nova faixa de áudio' } : { cima: rot || '' });
+    }
+  }
   arr.mexeu = true;
   if (arr.som) { aplicarArraste((e.clientX - arr.x0) / pxs); return; } // som ligado (A1): anda no tempo, não troca de faixa
   if (arr.modo === 'mover' && (arr.tipo === 'trecho' || arr.tipo === 'sobre')) { // vídeo <-> clipe por cima
     const sob = (sel_) => [...document.querySelectorAll(sel_)].find((d) => { const r = d.getBoundingClientRect(); return e.clientY >= r.top - 2 && e.clientY < r.bottom + 2; });
-    if (arr.tipo === 'trecho') { const l = sob('.pista[data-tp="sobre"]'); arr.virar = l ? 'sobre' : null; arr.pistaAlvo = l ? +l.dataset.pista : null; }
+    const z = zonaSob(e.clientY); arr.zona = z ? z.id.slice(5) : null;
+    if (arr.tipo === 'trecho') { const l = sob('.pista[data-tp="sobre"]'); arr.virar = l || (z && arr.zona === 'cima') ? 'sobre' : null; arr.pistaAlvo = l ? +l.dataset.pista : arr.virar ? novaPista('sobre', arr.base.sobre) : null; }
     else { const l = sob('.pista.h-video'); arr.virar = l ? 'trecho' : null; }
   }
   if (arr.modo === 'mover' && COM_PISTA.includes(arr.tipo) && !arr.virar) { // arrastar pra cima/baixo troca de camada
     const lin = [...document.querySelectorAll(`.pista[data-tp="${arr.tipo}"]`)];
     const alvoL = lin.find((d) => { const r = d.getBoundingClientRect(); return e.clientY >= r.top - 2 && e.clientY < r.bottom + 2; });
+    const z = zonaSob(e.clientY); arr.zona = null;
     if (alvoL) arr.pistaAlvo = +alvoL.dataset.pista;
-    else if (lin.length) { const r0 = lin[0].getBoundingClientRect(), r1 = lin[lin.length - 1].getBoundingClientRect(); if (e.clientY < Math.min(r0.top, r1.top)) arr.pistaAlvo = +(r0.top < r1.top ? lin[0] : lin[lin.length - 1]).dataset.pista; else if (e.clientY > Math.max(r0.bottom, r1.bottom)) arr.pistaAlvo = +(r0.bottom > r1.bottom ? lin[0] : lin[lin.length - 1]).dataset.pista; }
+    else if (z && (z.id === 'zona-baixo') === (arr.tipo === 'sfx')) { arr.zona = z.id.slice(5); arr.pistaAlvo = novaPista(arr.tipo, arr.base[{ legenda: 'legendas', sfx: 'sfx', sobre: 'sobre', efeito: 'efeitos' }[arr.tipo]] || []); }
   }
   aplicarArraste((e.clientX - arr.x0) / pxs);
 });
 function soltar(e) {
   if (!arr) return;
-  const a = arr; arr = null; guiaT = null;
+  const a = arr; arr = null; guiaT = null; if (zonasOn && !armado) marcarZonas(null);
   if (a.modo === 'agulha') return;
   if (a.modo === 'colocar') { if (!a.mexeu && e.type === 'pointerup' && armado) colocarMidia(armado, a.alvo); return; }
   if (a.mexeu) {
@@ -1498,15 +1861,14 @@ function soltar(e) {
 $('trilho').addEventListener('pointerup', soltar);
 $('trilho').addEventListener('pointercancel', soltar);
 function abrirTransicao(i) { // marcador entre clipes: seleciona o trecho que entra e abre a seção da transição
-  sel = { tipo: 'trecho', i }; multi = []; secAbertas.add('trans');
+  sel = { tipo: 'trecho', i }; multi = []; secAbertas.add('trans'); abaProps = 'video';
   const x = linha().tr[i]; if (x) { parar(); irPara(Math.max(0, x.ini - 0.6)); }
   tudo();
   setTimeout(() => { const d = document.querySelector('[data-sec="trans"]'); if (d) d.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, 30);
 }
 $('cabecas').addEventListener('click', (e) => {
   if (!e.target.closest('[data-abrir-fx]')) return;
-  abaSons = 'efeitos'; sons();
-  const p = $('sons'); if (p.getBoundingClientRect().top > innerHeight - 80 || p.getBoundingClientRect().bottom < 0) p.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  abrirAbaE('efeitos');
 });
 function intervalo(s) {
   if (s.tipo === 'trecho') { const x = linha().tr[s.i]; return x && [x.ini, x.ini + x.dur]; }
@@ -1557,7 +1919,7 @@ function aplicarArraste(dt) {
     const L0 = estrutura(B.trechos); let j = 0; L0.forEach((y) => { if (y.ini + y.dur / 2 < em + Math.min(d, 1) / 2) j++; });
     const t = { midia: o.midia };
     if ((M[o.midia] || {}).tipo === 'imagem') t.duracao = r3(d); else { t.de = r3(o.de || 0); t.ate = r3(o.ate); }
-    for (const k of ['volume', 'mudo', 'faixas', 'reduzir_ruido', 'realcar_voz', 'espelhar', 'cor', 'vinculo']) if (o[k] != null) t[k] = clone(o[k]);
+    for (const k of ['volume', 'mudo', 'faixas', 'reduzir_ruido', 'realcar_voz', 'espelhar', 'cor', 'vinculo', 'fx']) if (o[k] != null) t[k] = clone(o[k]);
     P.trechos.splice(j, 0, t);
     remapear(B.trechos, P.trechos, (k) => (k < j ? k : k + 1));
     guiaT = estrutura(P.trechos)[j].ini;
@@ -1610,7 +1972,7 @@ function aplicarArraste(dt) {
       for (const x of levaS) { const n = { ...x, em: r3(x.em + desl) }; if (n.em < tot) { acomodar('sfx', n); P.sfx.push(n); } }
       P.legendas.sort((p1, p2) => p1.de - p2.de); P.sfx.sort((p1, p2) => p1.em - p2.em);
       if ((M[t.midia] || {}).tipo === 'imagem') o.duracao = r3(x0.dur); else { o.de = r3(t.de); o.ate = r3(t.ate); }
-      for (const k of ['volume', 'mudo', 'faixas', 'reduzir_ruido', 'realcar_voz', 'espelhar', 'cor', 'vinculo']) if (t[k] != null) o[k] = clone(t[k]);
+      for (const k of ['volume', 'mudo', 'faixas', 'reduzir_ruido', 'realcar_voz', 'espelhar', 'cor', 'vinculo', 'fx']) if (t[k] != null) o[k] = clone(t[k]);
       if (arr.pistaAlvo) o.pista = arr.pistaAlvo;
       P.sobre.push(o); sel = { tipo: 'sobre', i: P.sobre.length - 1 };
     } else {
@@ -1781,7 +2143,7 @@ async function importarArquivos(lista) {
     if (window.kbEnviarMidia) window.kbEnviarMidia(f, 'midia/' + arq, nome);
   }
   if (!novos.length) return;
-  abaSons = 'midia';
+  abaSons = novos.every((x) => x.tipo === 'audio') ? 'audio' : 'midia';
   tudo();
   aviso(novos.length > 1 ? `${novos.length} mídias no painel Mídia: arraste pra linha do tempo` : `${novos[0].nome} no painel Mídia: arraste pra linha do tempo`);
   if (!window.kbEnviarMidia) setTimeout(() => aviso('Manda esse arquivo no chat junto com o projeto'), 2600);
@@ -1848,7 +2210,7 @@ function addSfx(nome, tempo = T, pista = 0) { // som solto numa faixa de áudio;
   aviso(m.tipo === 'video' ? `Só o som de ${nome} em ${curto(em)}` : `${nome} em ${curto(em)}`);
 }
 
-function addEfeito(tipo, tempo = T) { // efeito na agulha (ou onde soltou), com os campos padrão do contrato
+function addEfeito(tipo, tempo = T, pista) { // efeito na agulha (ou onde soltou), com os campos padrão do contrato
   const D = FX[tipo]; if (!D) return;
   const L = linha(), de = r3(Math.min(q(tempo), Math.max(0, L.total - 0.1))), ate = r3(Math.min(de + D.dur, L.total));
   if (ate - de < 0.05) return aviso('Sem espaço aqui');
@@ -1857,6 +2219,7 @@ function addEfeito(tipo, tempo = T) { // efeito na agulha (ou onde soltou), com 
     const f = { tipo, de, ate, ...clone(D.campos) };
     if (n > 1 && tipo !== 'flash') { f.camera = 0; if ('y' in f) f.y = r3(0.42 / n); } // empilhado: câmera de cima, 42% da altura dela
     if ('x' in f && x && x.t.foco) { f.x = x.t.foco.x; f.y = x.t.foco.y; if (n > 1) f.camera = Math.min(n - 1, Math.floor(f.y * n)); }
+    if (pista) f.pista = pista;
     P.efeitos = P.efeitos || []; acomodar('efeito', f); P.efeitos.push(f); P.efeitos.sort((a, b) => a.de - b.de);
     sel = { tipo: 'efeito', i: P.efeitos.indexOf(f) }; multi = []; tudo();
   });
@@ -2004,20 +2367,27 @@ function marcarArmado() {
   document.querySelectorAll('.item-midia').forEach((d) => d.classList.toggle('armado', d.dataset.midia === armado));
   $('trilho').style.cursor = armado ? 'copy' : '';
 }
-function armar(nome) { armado = armado === nome ? null : nome; marcarArmado(); if (armado) aviso('Agora toque na faixa: V1 (vídeo), V2 (por cima) ou A (só o som)'); }
-function desarmar() { armado = null; marcarArmado(); }
-function alvoNaTimeline(x, y) { // faixa e tempo embaixo do ponteiro (ou null)
-  const el = document.elementFromPoint(x, y), p = el && el.closest('#trilho .pista'); if (!p) return null;
+function armar(nome) { armado = armado === nome ? null : nome; marcarArmado(); marcarZonas(armado ? zonasMidia(armado) : null); if (armado) aviso('Agora toque na faixa: V1 (vídeo), "+ nova" em cima (por cima) ou embaixo (só o som)'); }
+function desarmar() { armado = null; marcarArmado(); marcarZonas(null); }
+function alvoNaTimeline(x, y) { // faixa (ou faixa "+ nova") e tempo embaixo do ponteiro (ou null)
+  const el = document.elementFromPoint(x, y), p = el && el.closest('#trilho .pista, #trilho .zona.on'); if (!p) return null;
   return { tp: p.dataset.tp, pista: +(p.dataset.pista || 0), tempo: Math.max(0, (x - $('trilho').getBoundingClientRect().left) / pxs), el: p };
 }
 function tempoDoAlvo(a) { // ímã: no V1 gruda nos cortes (pra não sobrar pedacinho), nas outras faixas em tudo
   if (a.tp === 'video') { let t = a.tempo, melhor = 14 / pxs; for (const x of linha().tr) for (const c of [x.ini, x.ini + x.dur]) if (Math.abs(c - a.tempo) < melhor) { melhor = Math.abs(c - a.tempo); t = c; } return t; }
   const m = ima(a.tempo, pontosIma({ tipo: '-' })); return m ?? a.tempo;
 }
+const ALVOS_M = ['video', 'sobre', 'a1', 'asob', 'sfx', 'nova-cima', 'nova-baixo', 'legenda', 'efeito', 'balao'];
 function colocarMidia(nome, a) {
   const m = M[nome]; desarmar(); if (!m) return;
-  if (!a || !['video', 'sobre', 'a1', 'asob', 'sfx'].includes(a.tp)) return aviso('Solte numa faixa V (vídeo) ou A (áudio)');
+  if (!a || !ALVOS_M.includes(a.tp)) return aviso('Solte numa faixa V (vídeo) ou A (áudio)');
   const t = tempoDoAlvo(a);
+  if (a.tp === 'nova-cima') { // v7.27: faixa nova em cima = vídeo por cima numa faixa só dele
+    if (m.tipo === 'audio') { addSfx(nome, t, novaPista('sfx')); return setTimeout(() => aviso(`${nome} é áudio: foi pra uma faixa de áudio`), 1700); }
+    return addSobre(nome, t, novaPista('sobre'));
+  }
+  if (a.tp === 'nova-baixo') { if (m.tipo === 'imagem') return aviso('Imagem não tem som: solte em cima do V1'); return addSfx(nome, t, novaPista('sfx')); }
+  if (a.tp === 'legenda' || a.tp === 'efeito' || a.tp === 'balao') a = { ...a, tp: 'sobre', pista: 0 }; // acima do vídeo: fica por cima
   if (a.tp === 'video' || a.tp === 'sobre') {
     if (m.tipo === 'audio') { addSfx(nome, t, 0); return setTimeout(() => aviso(`${nome} é áudio: foi pra faixa de áudio`), 1700); }
     return a.tp === 'video' ? inserirNoVideoEm(nome, t) : addSobre(nome, t, a.pista);
@@ -2028,7 +2398,7 @@ function colocarMidia(nome, a) {
 let alvoVisto = null;
 function mostrarAlvo(a) {
   if (alvoVisto) alvoVisto.classList.remove('solta');
-  alvoVisto = a && ['video', 'sobre', 'a1', 'asob', 'sfx'].includes(a.tp) ? a.el : null;
+  alvoVisto = a && ALVOS_M.includes(a.tp) ? a.el : null;
   if (alvoVisto) alvoVisto.classList.add('solta');
   const g = $('guia'); if (!g) return;
   if (alvoVisto) { g.style.display = 'block'; g.style.left = tempoDoAlvo(a) * pxs + 'px'; } else if (guiaT == null) g.style.display = 'none';
@@ -2038,7 +2408,7 @@ function fantasma(nome, x, y) {
   if (!f) { f = document.createElement('div'); f.id = 'fantasma'; f.className = 'fantasma'; document.body.appendChild(f); const m = M[nome] || {}; f.innerHTML = `<div class="thumb" style="${m.poster ? `background-image:url(${m.poster})` : m.tipo === 'imagem' ? `background-image:url(${m.src})` : m.tipo === 'audio' ? 'background:#143d31' : ''}"></div>${esc(nome)}`; }
   f.style.left = x + 'px'; f.style.top = y + 'px';
 }
-function fimArrasteMidia() { const f = $('fantasma'); if (f) f.remove(); mostrarAlvo(null); arrM = null; }
+function fimArrasteMidia() { const f = $('fantasma'); if (f) f.remove(); mostrarAlvo(null); if (arrM && arrM.arrastando && !armado) marcarZonas(null); arrM = null; }
 $('sons').addEventListener('pointerdown', (e) => {
   const it = e.target.closest('.item-midia'); if (!it || e.button > 0 || e.target.closest('button')) return;
   // celular: arrastar pela miniatura; no resto do item o dedo rola a lista (e um toque escolhe a mídia)
@@ -2051,7 +2421,7 @@ document.addEventListener('pointermove', (e) => {
   const longe = Math.hypot(e.clientX - arrM.x0, e.clientY - arrM.y0) > 6;
   if (arrM.soToque) { if (longe) arrM.mexeu = true; return; }
   if (!arrM.arrastando && !longe) return;
-  if (!arrM.arrastando) { arrM.arrastando = true; requestAnimationFrame(rolarNaBorda); }
+  if (!arrM.arrastando) { arrM.arrastando = true; marcarZonas(zonasMidia(arrM.nome)); requestAnimationFrame(rolarNaBorda); }
   arrM.x = e.clientX; arrM.y = e.clientY;
   fantasma(arrM.nome, e.clientX, e.clientY); mostrarAlvo(alvoNaTimeline(e.clientX, e.clientY));
 });
@@ -2071,8 +2441,8 @@ function rolarNaBorda() { // arrastando mídia perto da borda da linha do tempo:
 }
 document.addEventListener('pointerup', (e) => {
   if (!arrM) return;
-  const a = arrM; fimArrasteMidia();
-  if (a.arrastando) return colocarMidia(a.nome, alvoNaTimeline(e.clientX, e.clientY));
+  const a = arrM, al = a.arrastando ? alvoNaTimeline(e.clientX, e.clientY) : null; fimArrasteMidia();
+  if (a.arrastando) return colocarMidia(a.nome, al);
   if (!a.mexeu) armar(a.nome);
 });
 document.addEventListener('pointercancel', () => { if (arrM) fimArrasteMidia(); });
@@ -2092,7 +2462,7 @@ async function proximoPoster() {
       g.drawImage(v, (136 - v.videoWidth * k) / 2, (80 - v.videoHeight * k) / 2, v.videoWidth * k, v.videoHeight * k);
       m.poster = c.toDataURL('image/jpeg', 0.75);
       const th = document.querySelector(`.item-midia[data-midia="${CSS.escape(nome)}"] .thumb`); if (th) th.style.backgroundImage = `url(${m.poster})`;
-      if (abaSons === 'efeitos' && catFx === 'filtros') sons();
+      if (abaSons === 'efeitos' || abaSons === 'filtros') sons();
     } else m.semPoster = true;
     v.removeAttribute('src'); v.load();
   } catch (err) { m.semPoster = true; }
@@ -2110,37 +2480,96 @@ function itemMidia(n, m) {
   return `<div class="item-midia${armado === n ? ' armado' : ''}" data-midia="${esc(n)}" title="${esc(n)}: arraste pra linha do tempo (no celular: toque e depois toque na faixa)">${th}<div class="info"><b>${esc(n)}</b><small><span class="${cls}">${tipo}</span>${dur ? ' · ' + curto(dur) : ''}</small></div>${m.tipo !== 'imagem' ? `<button class="icone" data-ouvir="${esc(n)}" title="Ouvir"><svg><use href="#i-ouvir"/></svg></button>` : '<span></span>'}</div>`;
 }
 
-// ---------- painel da esquerda: Mídia (todas numa lista, estilo Project/Source do Premiere), Texto, Efeitos ----------
+// ---------- painel da esquerda (v7.27, maquete aprovada pelo Zaza): abas na lateral, cada coisa na sua aba ----------
+const ABAS_E = [
+  ['midia', 'Mídia', '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3z"/></svg>'],
+  ['audio', 'Áudio', '<svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>'],
+  ['texto', 'Texto', '<svg viewBox="0 0 24 24"><path d="M5 7V4h14v3M12 4v16M9 20h6"/></svg>'],
+  ['legendas', 'Legendas', '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 12h4M13 12h4M7 15.5h10"/></svg>'],
+  ['efeitos', 'Efeitos', '<svg viewBox="0 0 24 24"><path d="M11 3l1.8 4.6L17.5 9l-4.7 1.6L11 15.2l-1.8-4.6L4.5 9l4.7-1.4zM18 14.5l.9 2.1 2.1.9-2.1.9L18 20.5l-.9-2.1-2.1-.9 2.1-.9z"/></svg>'],
+  ['transicoes', 'Transições', '<svg viewBox="0 0 24 24"><path d="M4 5l8 7-8 7z"/><path d="M20 5l-8 7 8 7z"/></svg>'],
+  ['filtros', 'Filtros', '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg>'],
+];
+const selFonte = (rot, chave, atual) => `<label>${rot}<button class="sel-fonte" data-fonte="${chave}" style="font-family:'${esc(atual || 'Montserrat')}'">${esc(atual || 'Montserrat')}</button></label>`; // lista com o nome na própria fonte
+function formLegendas() { // estilo geral das legendas e do balão (antes ficava no painel da direita, misturado com o formato)
+  const e = P.estilo.legenda || {}, b = P.estilo.balao || {};
+  return `<div class="form-leg"><div class="linha-botoes"><button data-acao="add-leg">+ Legenda na agulha</button>${P.balao ? '' : '<button data-acao="add-balao">+ Balão no topo</button>'}</div>
+    <label class="alternar"><input type="checkbox" data-c="g:legenda:so_pt" ${e.so_pt ? 'checked' : ''}> Fala em português (só a amarela)</label>
+    <label class="alternar"><input type="checkbox" data-c="g:legenda:animar" ${e.animar === 'palavra' ? 'checked' : ''}> Legendas palavra a palavra</label>
+    ${P.balao ? `<label class="alternar"><input type="checkbox" data-c="g:balao:animar" ${b.animar === 'palavra' ? 'checked' : ''}> Balão palavra a palavra</label>` : ''}
+    <h3>Fontes</h3>
+    <div class="grade2">${selFonte('Inglês', 'g:legenda:fonte_en', e.fonte_en)}${selFonte('Português', 'g:legenda:fonte_pt', e.fonte_pt)}${P.balao ? selFonte('Balão', 'g:balao:fonte', b.fonte) : ''}</div>
+    <h3>Tamanho e lugar</h3>
+    ${barra('Inglês', 'g:legenda:tam_en', e.tam_en ?? 40, 24, 90, 1, (v) => v + 'px')}
+    ${barra('Português', 'g:legenda:tam_pt', e.tam_pt ?? 48, 24, 100, 1, (v) => v + 'px')}
+    ${barra('Altura', 'g:legenda:y', e.y ?? 960, 100, FH() - 60, 5, (v) => v)}
+    ${barra('Largura', 'g:legenda:largura', e.largura ?? 880, 300, FW() - 40, 10, (v) => v)}
+    ${P.balao ? barra('Balão', 'g:balao:tam', b.tam ?? 40, 24, 80, 1, (v) => v + 'px') + barra('Altura balão', 'g:balao:y', b.y ?? 40, 0, 600, 5, (v) => v) : ''}
+    <h3>Cores</h3>
+    <div class="grade2"><label>Inglês<input type="color" data-c="g:legenda:cor_en" value="${e.cor_en || '#ffffff'}"></label>
+    <label>Português<input type="color" data-c="g:legenda:cor_pt" value="${e.cor_pt || '#ffe81a'}"></label></div>
+    <p class="dica">Vale pra todas as legendas. Uma legenda pode ter o estilo dela: toque nela na linha do tempo.</p></div>`;
+}
+const cardFx = (k, rot, tit) => `<div class="fx-card${fxAtivo(k) ? ' on' : ''}" data-fxk="${k}" title="${esc(tit || rot)}">${miniFx(k)}<span class="nm">${esc(rot)}</span><span class="mais"><b>+</b></span></div>`;
+function itensEfeitos() { // [chave, nome, dica] da aba Efeitos, na categoria escolhida
+  const mov = Object.entries(FX).map(([t, d]) => ['fx:' + t, d.nome, DESC_FX[t] + ': entra na agulha, com começo e fim', 'Movimento'])
+    .concat(Object.entries(FX_TRECHO).map(([t, d]) => ['tr:' + t, d[0], d[1] + ' (no trecho)', 'Movimento']));
+  const cl = Object.entries(FXC).map(([t, d]) => ['cfx:' + t, d.nome, d.desc + ': fica no clipe todo', d.cats]);
+  const todos = cl.concat(mov);
+  return catFx === 'Todos' ? todos : todos.filter((x) => [].concat(x[3]).includes(catFx));
+}
 function sons() {
   if (abaSons === 'sons' || abaSons === 'clipes') abaSons = 'midia'; // nomes antigos (app do PC v7.24)
-  let corpo = '';
-  if (abaSons === 'midia') {
-    const lista = Object.entries(M);
-    corpo = `<div class="midia-topo"><span>${lista.length} ${lista.length === 1 ? 'item' : 'itens'}</span><button data-acao="importar" title="Importar do computador (Ctrl+O)">Importar</button></div>`
-      + (lista.length ? `<div class="lista-midia">${lista.map(([n, m]) => itemMidia(n, m)).join('')}</div>
-        <p class="dica">Arraste pra linha do tempo: no V1 entra no vídeo (divide onde soltar), no V2+ fica por cima, numa faixa A entra só o som. No celular: toque na mídia e depois na faixa.</p>`
-        : '<p class="vazio">Nenhuma mídia no projeto. Importar (ou Ctrl+O) pra puxar do computador.</p>');
+  if (!ABAS_E.some(([k]) => k === abaSons)) abaSons = 'midia';
+  if (catFx !== 'Todos' && !CATS_FX.includes(catFx)) catFx = 'Todos';
+  let corpo = '', extra = '';
+  const imp = '<button data-acao="importar" title="Importar do computador (Ctrl+O)">Importar</button>';
+  if (abaSons === 'midia' || abaSons === 'audio') {
+    const au = abaSons === 'audio', lista = Object.entries(M).filter(([, m]) => (m.tipo === 'audio') === au), outros = Object.keys(M).length - lista.length;
+    extra = imp;
+    corpo = (lista.length ? `<div class="lista-midia">${lista.map(([n, m]) => itemMidia(n, m)).join('')}</div>` : `<p class="vazio">${au ? 'Nenhum áudio (música, efeito sonoro).' : 'Nenhum vídeo ou imagem.'} Importar (ou Ctrl+O) pra puxar do computador.</p>`)
+      + `<p class="dica">${au ? 'Arraste pra baixo do A1: entra numa faixa de áudio (soltar embaixo da última cria uma faixa nova).' : 'Arraste pra linha do tempo: no V1 entra no vídeo (divide onde soltar); acima do V1 fica por cima (soltar em cima da faixa mais alta cria uma nova).'} No celular: toque e depois toque na faixa.</p>`
+      + (outros ? `<p class="dica">${outros} ${au ? 'vídeo(s)/imagem(ns) na aba Mídia' : 'áudio(s) na aba Áudio'}.</p>` : '');
+  } else if (abaSons === 'texto') {
+    corpo = `<div class="fx-grade">${[['txt:add', 'Texto na agulha', 'nova legenda'], ['txt:balao', 'Balão no topo', 'balão de texto'], ['txt:palavra', 'Palavra a palavra', 'as palavras aparecem uma a uma'], ['txt:junto', 'Tudo junto', 'sem animação']].map(([k, r, t]) => cardFx(k, r, t)).join('')}</div>
+      <p class="dica">Arraste pra uma legenda ou toque: sem legenda selecionada, a animação vale pra todas. Fonte, tamanho e cor de todas: aba Legendas.</p>`;
+  } else if (abaSons === 'legendas') {
+    corpo = formLegendas();
   } else if (abaSons === 'efeitos') {
-    corpo = navegadorFx(); // v7.26: tipo CapCut (Transições, Efeitos, Filtros, Texto)
+    corpo = `<div class="fx-cats">${['Todos', ...CATS_FX].map((k) => `<button data-cat="${k}" class="${catFx === k ? 'on' : ''}">${k}</button>`).join('')}</div>
+      <div class="fx-grade" style="margin-top:10px">${itensEfeitos().map(([k, r, t]) => cardFx(k, r, t)).join('')}</div>
+      <p class="dica">Toque com o clipe selecionado (ou arraste até o clipe): o efeito fica no clipe todo e anda com ele. Solte num vazio acima do vídeo: vira camada com começo e fim. Movimento: zoom, tremida e flash entram na agulha; aproximar, balanço, congelar e espelhar vão no trecho.</p>`;
+  } else if (abaSons === 'transicoes') {
+    corpo = `<div class="fx-grade">${[['trans:nenhuma', 'Nenhuma', 'corte seco']].concat(Object.keys(TRANS).map((t) => ['trans:' + t, TRANS[t][0].replace(/ \(.*\)/, ''), TRANS[t][0]])).map(([k, r, t]) => cardFx(k, r, t)).join('')}</div>
+      <p class="dica">Arraste pro corte entre dois clipes ou toque: vai no corte do clipe selecionado (ou no mais perto da agulha).</p>`;
   } else {
-    corpo = `<div class="lista"><button data-acao="add-leg">+ Texto na agulha</button>${P.balao ? '' : '<button data-acao="add-balao">+ Balão no topo</button>'}<button data-acao="estilo">Estilo das legendas</button></div>`;
+    corpo = `<div class="fx-grade">${[['filtro:nenhum', 'Nenhum', 'sem filtro']].concat(Object.entries(FILTROS).map(([t, d]) => ['filtro:' + t, d[0], 'filtro ' + d[0]])).map(([k, r, t]) => cardFx(k, r, t)).join('')}</div>
+      <p class="dica">Filtro = cor pronta pro clipe. Toque com o clipe selecionado ou arraste até ele. Ajuste fino na aba Cor do clipe (painel da direita).</p>`;
   }
-  // cabeçalho com abas como o Premiere ("Projeto: nome ≡"); só troca o HTML quando mudou (tudo() roda a cada edição)
-  const aba = (k, rot, enc) => `<button class="aba${abaSons === k ? ' on' : ''}" data-aba="${k}"${enc ? '' : ' style="flex-shrink:0"'}><span>${rot}</span>${abaSons === k ? '<i class="ham" style="font-style:normal">≡</i>' : ''}</button>`;
-  const html = `<div class="painel-hdr">${aba('midia', 'Projeto: ' + esc((P.nome || 'projeto').replace(/_/g, ' ')), true)}${aba('efeitos', 'Efeitos')}${aba('texto', 'Texto')}</div><div class="corpo-aba">${corpo}</div>`;
-  if (html !== sons.ult) { $('sons').innerHTML = html; sons.ult = html; }
-  if (abaSons === 'midia') for (const [n, m] of Object.entries(M)) if (m.tipo === 'video' && !m.poster) pedirPoster(n);
+  const tit = ABAS_E.find(([k]) => k === abaSons)[1];
+  const html = `<nav class="abas-lat" aria-label="Painéis">${ABAS_E.map(([k, r, ic]) => `<button data-aba="${k}" class="${abaSons === k ? 'on' : ''}" title="${r}">${ic}<span>${r}</span></button>`).join('')}</nav><div class="painel-esq"><div class="tit-aba"><span>${tit}</span>${extra}</div><div class="corpo-aba">${corpo}</div></div>`;
+  if (html !== sons.ult) { // só troca o HTML quando mudou (tudo() roda a cada edição); a rolagem da aba fica onde estava
+    $('sons').innerHTML = html; sons.ult = html; // (ler scrollTop aqui forçava o layout da página inteira: a rolagem vem do evento)
+    if (sons.abaUlt !== abaSons) sons.st = 0; else if (sons.st > 0) $('sons').querySelector('.painel-esq').scrollTop = sons.st;
+    sons.abaUlt = abaSons;
+  }
+  if (['midia', 'efeitos', 'filtros'].includes(abaSons)) for (const [n, m] of Object.entries(M)) if (m.tipo === 'video' && !m.poster) pedirPoster(n);
+}
+$('sons').addEventListener('scroll', (e) => { if (e.target.classList && e.target.classList.contains('painel-esq')) sons.st = e.target.scrollTop; }, { capture: true, passive: true });
+function abrirAbaE(k) { abaSons = k; sons(); const p = $('sons'); if (!largo() && (p.getBoundingClientRect().top > innerHeight - 80 || p.getBoundingClientRect().bottom < 0)) p.scrollIntoView({ block: 'start', behavior: 'smooth' }); }
+function menuFonte(bf) {
+  const chave = bf.dataset.fonte, atual = bf.textContent.trim(), r = bf.getBoundingClientRect();
+  abrirMenu(FONTES.map((f) => ({ rot: f, estilo: `font-family:'${f}';font-size:17px`, marcado: f === atual, fn: () => { mudar(() => aplicar(chave, f)); tudo(); } })), r.left, r.bottom + 2);
 }
 $('sons').addEventListener('click', (e) => {
+  const bf = e.target.closest('[data-fonte]'); if (bf) return menuFonte(bf);
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.aba) { abaSons = b.dataset.aba; return sons(); }
   if (b.dataset.cat) { catFx = b.dataset.cat; return sons(); }
   if (b.dataset.ouvir) { const m = M[b.dataset.ouvir] || {}, seg = (m.mapa || [])[0]; garantirAudio(); return tocarSom(b.dataset.ouvir, 1, seg ? seg.a : 0, seg ? Math.min(seg.b, seg.a + 12) : null); }
-  if (b.dataset.fx) return addEfeito(b.dataset.fx);
   if (b.dataset.acao === 'importar') return $('arq-midia').click();
   if (b.dataset.acao === 'add-leg') return addLegenda();
   if (b.dataset.acao === 'add-balao') return mudar(() => { P.balao = { texto: 'Texto do balão', de: 0, ate: Math.min(3.5, linha().total) }; sel = { tipo: 'balao', i: 0 }; textoAtual = null; tudo(); });
-  if (b.dataset.acao === 'estilo') { sel = null; tudo(); }
 });
 
 // ---------- propriedades ----------
@@ -2157,12 +2586,6 @@ const secAbertas = new Set();
 function sec(id, titulo, corpo, resumo = '') {
   return `<details class="sec" data-sec="${id}" ${secAbertas.has(id) ? 'open' : ''}><summary>${titulo}${resumo ? ` <small>${resumo}</small>` : ''}</summary><div>${corpo}</div></details>`;
 }
-function secCor(o) {
-  const c = { ...COR0, ...(o.cor || {}) }, sinal = (v) => (v > 0 ? '+' : '') + (+v).toFixed(2);
-  return sec('cor', 'Cor', barra('Brilho', 'cor:brilho', c.brilho, -0.3, 0.3, 0.01, sinal) + barra('Contraste', 'cor:contraste', c.contraste, 0.5, 1.5, 0.01, dec(2))
-    + barra('Saturação', 'cor:saturacao', c.saturacao, 0, 2, 0.01, (v) => (+v ? (+v).toFixed(2) : 'P&B')) + barra('Temperatura', 'cor:temperatura', c.temperatura, -1, 1, 0.05, (v) => (+v < 0 ? '❄' : +v > 0 ? '☀' : '') + sinal(v))
-    + `<div class="linha-botoes"><button data-acao="abrir-lumetri">Mais cor (Lumetri)</button><button data-acao="cor-zerar" ${o.cor ? '' : 'disabled'}>Zerar cor</button></div>`, o.cor ? (filtroDe(o.cor) && filtroDe(o.cor) !== 'nenhum' ? FILTROS[filtroDe(o.cor)][0] : 'ajustada') : '');
-}
 const selAnim = (o, geral) => `<label>Aparecer<select data-c="animar"><option value="">Igual ao estilo geral (${(geral || {}).animar === 'palavra' ? 'palavra a palavra' : 'tudo junto'})</option><option value="palavra" ${o.animar === 'palavra' ? 'selected' : ''}>Palavra a palavra</option><option value="nenhum" ${o.animar === 'nenhum' ? 'selected' : ''}>Tudo junto (sem animação)</option></select></label>`;
 function secoesTrecho(t, x, m) {
   const n = nCam(t.midia), mv = t.movimento || {}, fo = t.foco || { x: 0.5, y: 0.5 }, opc = (v, atual, rot) => `<option value="${v}" ${v === atual ? 'selected' : ''}>${rot}</option>`;
@@ -2174,7 +2597,6 @@ function secoesTrecho(t, x, m) {
     <p class="dica">Foco do zoom: toque ou arraste no vídeo.${n > 1 ? ' Empilhado: movimento e balanço agem em cada câmera.' : ''}</p>
     ${barra('Foco X', 'foco:x', fo.x, 0, 1, 0.01, pct01)}${barra('Foco Y', 'foco:y', fo.y, 0, 1, 0.01, pct01)}
     ${t.foco ? '<div class="linha-botoes"><button data-acao="foco-centro">Foco no centro</button></div>' : ''}`, rMov);
-  h += secCor(t);
   const tr = t.transicao || {}, primeiro = sel.i === 0, tipos = primeiro ? ['escurecer'] : Object.keys(TRANS);
   if (tr.tipo && !tipos.includes(tr.tipo)) tipos.push(tr.tipo);
   h += sec('trans', 'Transição de entrada', `<label>Tipo<select data-c="tr:tipo">${opc('', tr.tipo || '', 'Nenhuma (corte seco)')}${tipos.map((k) => opc(k, tr.tipo, (TRANS[k] || [k])[0] + (primeiro ? (k === 'escurecer' ? ' (abre do preto)' : ' (não vale no 1º)') : ''))).join('')}</select></label>
@@ -2186,71 +2608,155 @@ function secoesTrecho(t, x, m) {
       + barra('Aproximar', 'cong:aproximar', cg.aproximar || 0, 0, 0.3, 0.01, (v) => (+v ? '+' + Math.round(v * 100) + '%' : 'parado')) + '<p class="dica">Som mudo no congelado. Legendas e efeitos depois dele andam junto.</p>' : ''}`, cg ? curto(cg.dur || 0) : '');
   return h;
 }
+function resumoProjeto() { // nada selecionado: só uma dica e o resumo (sem configuração misturada)
+  const L = linha(), nfx = P.trechos.concat(P.sobre).reduce((s, o) => s + (o.fx || []).length, 0), ntr = P.trechos.filter((t, i) => t.transicao && !t.antes && (i > 0 || t.transicao.tipo === 'escurecer')).length;
+  const lin = (a, b) => `<div><span>${a}</span><b>${b}</b></div>`;
+  return `<div class="tit-item"><h2>${esc((P.nome || 'Projeto').replace(/_/g, ' '))}</h2><small>Nada selecionado</small></div>
+    <p class="dica">Toque num clipe, legenda ou áudio na linha do tempo: aqui aparece só o que é dele. Efeitos, transições, filtros e o estilo das legendas ficam nas abas da esquerda; o formato do vídeo, no botão embaixo do player.</p>
+    <div class="resumo">${lin('Formato', `${formatoAtual() === 'horizontal' ? '16:9' : '9:16'} · ${FW()}×${FH()}`)}${lin('Duração', tc(L.total))}${lin('Clipes no V1', P.trechos.length)}${P.sobre.length ? lin('Clipes por cima', P.sobre.length) : ''}${lin('Legendas', P.legendas.length)}${P.sfx.length ? lin('Áudios', P.sfx.length) : ''}${lin('Efeitos nos clipes', nfx)}${(P.efeitos || []).length ? lin('Efeitos na camada', P.efeitos.length) : ''}${lin('Transições', ntr)}</div>`;
+}
+const ABAS_CLIPE = [['video', 'Vídeo'], ['cor', 'Cor'], ['filtro', 'Filtro'], ['efeitos', 'Efeitos'], ['som', 'Som']];
+function corpoVideoTrecho(t, x, m) {
+  const vz = vazioAntes(t) ? `<div class="linha-botoes" style="align-items:center"><span class="dica" style="flex:1">Vazio antes: ${curto(vazioAntes(t))} (preto, sem som)</span><button data-acao="fechar-vazio">Fechar o vazio</button></div>` : '';
+  return `${vz}${barra('Zoom', 'zoom', Math.round((t.zoom || 1) * 100), 100, 250, 1, pct)}
+    <label>Encaixe<select data-c="encaixe"><option value="">Cobrir a tela</option><option value="borrado" ${t.encaixe === 'borrado' ? 'selected' : ''}>Inteiro, fundo borrado</option><option value="conter" ${t.encaixe === 'conter' ? 'selected' : ''}>Inteiro, faixas pretas</option></select></label>
+    ${m.tipo === 'imagem' ? `<label>Duração (s)<input type="number" step="0.05" data-c="duracao" value="${n3(t.duracao || 1)}"></label>` :
+      `<div class="grade2"><label>Início no original (s)<input type="number" step="0.01" data-c="de" value="${n3(t.de)}"></label><label>Fim no original (s)<input type="number" step="0.01" data-c="ate" value="${n3(t.ate)}"></label></div>`}
+    ${secoesTrecho(t, x, m)}`;
+}
+function corpoVideoSobre(o, m) {
+  const op = (c, v, rot) => `<option value="${v}" ${(o[c] || '') === v ? 'selected' : ''}>${rot}</option>`;
+  return `${`<label class="alternar"><input type="checkbox" data-c="desativado" ${o.desativado ? 'checked' : ''}> Desativado</label>`}
+    ${barra('Tamanho', 'largura', Math.round(o.largura || FW()), 100, FW(), 10, (v) => v)}
+    ${barra('Esquerda', 'x', Math.round(o.x || 0), -Math.round(FW() / 2), FW(), 5, (v) => v)}
+    ${barra('Altura', 'ytopo', Math.round(o.y ?? -1), -1, FH() - 20, 5, (v) => (v < 0 ? 'centro' : v))}
+    <div class="grade2"><label>Entra em (s)<input type="number" step="0.01" data-c="em" value="${n3(o.em)}"></label>
+    ${m.tipo === 'imagem' ? `<label>Duração (s)<input type="number" step="0.05" data-c="duracao" value="${n3(o.duracao || 2)}"></label>` : `<label>Começa no original (s)<input type="number" step="0.01" data-c="de" value="${n3(o.de || 0)}"></label>`}</div>
+    ${sec('anim', 'Entrada, saída e tela dividida', `<div class="grade2"><label>Entrada<select data-c="entrada">${op('entrada', '', 'Nenhuma')}${op('entrada', 'mola', 'Mola (pop)')}${op('entrada', 'surgir', 'Surgir (fade)')}</select></label>
+      <label>Saída<select data-c="saida">${op('saida', '', 'Nenhuma')}${op('saida', 'mola', 'Mola (encolhe)')}${op('saida', 'sumir', 'Sumir (fade)')}</select></label></div>
+      <label class="alternar"><input type="checkbox" data-c="espelhar" ${o.espelhar ? 'checked' : ''}> Espelhar (virar na horizontal)</label>
+      <label>Tela dividida<select data-c="metade">${op('metade', '', 'Não (clipe por cima)')}${op('metade', 'esquerda', 'Clipe na esquerda')}${op('metade', 'direita', 'Clipe na direita')}${op('metade', 'cima', 'Clipe em cima')}${op('metade', 'baixo', 'Clipe embaixo')}</select></label>
+      ${o.metade ? '<p class="dica">Tela dividida: o clipe cobre a metade dele e o vídeo principal vai pra outra (recorte do centro). Tamanho, Esquerda e Altura não valem.</p>' : ''}`,
+      [o.entrada, o.saida, o.metade ? 'dividida' : '', o.espelhar ? 'espelhado' : ''].filter(Boolean).join(', '))}`;
+}
+function corpoSom(o, eV1) {
+  const nome = eV1 ? 'vídeo' : 'clipe';
+  if (o.vinculo) return `<p class="dica">Som separado do ${nome}: ele está na faixa de áudio e anda sozinho (volume e voz ficam nele).</p><div class="linha-botoes"><button data-acao="elo">Agrupar ${nome} e som (Ctrl+L)</button></div>`;
+  return `${barra('Volume', 'volume', Math.round((o.volume ?? 1) * 100), 0, 200, 1, pct)}
+    <label class="alternar"><input type="checkbox" data-c="mudo" ${o.mudo ? 'checked' : ''}> Sem som</label>
+    ${barra('Reduzir ruído', 'reduzir_ruido', Math.round((o.reduzir_ruido || 0) * 100), 0, 100, 5, (v) => (v ? v + '%' : 'não'))}
+    <label class="alternar"><input type="checkbox" data-c="realcar_voz" ${o.realcar_voz ? 'checked' : ''}> Realçar voz</label>
+    ${o.mudo ? '' : `<div class="linha-botoes"><button data-acao="elo" title="Separa o som pra cortar ou adiantar um sem mexer no outro">Desagrupar ${nome} e som (Ctrl+L)</button></div>`}`;
+}
+function camposFxUI(f, pre) { // campos de um efeito v7.27 (no clipe: pre = 'cfx:<n>:'; na camada: pre = 'fx:')
+  const D = FXC[f.tipo], v = (k) => fxCampo(f, k); let h = '';
+  if (D.forca != null) h += barra('Força', pre + 'forca', fxForca(f), 0, 1, 0.05, pct01);
+  if (f.tipo === 'vhs') h += `<label>Texto no canto<input type="text" data-c="${pre}texto" value="${esc(v('texto'))}" placeholder="vazio = sem texto"></label><label class="alternar"><input type="checkbox" data-c="${pre}data" ${v('data') ? 'checked' : ''}> Data embaixo</label>`;
+  if (f.tipo === 'vigilancia') h += `<div class="grade2"><label>Modo<select data-c="${pre}modo"><option value="pb">P&amp;B</option><option value="noturna" ${v('modo') === 'noturna' ? 'selected' : ''}>Visão noturna</option></select></label><label>Relógio começa<input type="text" data-c="${pre}hora" value="${esc(v('hora'))}" placeholder="02:14:07"></label></div>`;
+  if (f.tipo === 'rgb') h += `<label class="alternar"><input type="checkbox" data-c="${pre}pulsar" ${v('pulsar') ? 'checked' : ''}> Pulsar (vai e volta)</label>`;
+  if (f.tipo === 'cor_isolada') h += `<label>Cor que fica<input type="color" data-c="${pre}cor" value="${esc(v('cor'))}"></label>${barra('Tolerância', pre + 'tolerancia', v('tolerancia'), 0.05, 0.6, 0.01, pct01)}`;
+  if (f.tipo === 'pixelizar') {
+    h += barra('Bloco', pre + 'bloco', v('bloco'), 0.01, 0.15, 0.005, pct01) + `<label class="alternar"><input type="checkbox" data-c="${pre}retOn" ${f.ret ? 'checked' : ''}> Só num retângulo (censura)</label>`;
+    if (f.ret) h += barra('X', pre + 'ret:x', f.ret.x, 0, 1, 0.01, pct01) + barra('Y', pre + 'ret:y', f.ret.y, 0, 1, 0.01, pct01) + barra('Largura', pre + 'ret:w', f.ret.w, 0.02, 1, 0.01, pct01) + barra('Altura', pre + 'ret:h', f.ret.h, 0.02, 1, 0.01, pct01);
+  }
+  if (f.tipo === 'barras_cinema') h += `<label>Proporção<select data-c="${pre}proporcao">${[[1.85, '1,85 (filme)'], [2, '2:1'], [2.39, '2,39 (cinema)'], [2.76, '2,76 (ultra largo)']].map(([n, r]) => `<option value="${n}" ${Math.abs(+v('proporcao') - n) < 1e-3 ? 'selected' : ''}>${r}</option>`).join('')}</select></label><p class="dica">Entram nos primeiros 0,3 s e saem nos últimos 0,3 s.</p>`;
+  return h;
+}
+function corpoEfeitos(o) {
+  const lista = o.fx || [], moldura = sel.tipo === 'trecho' && (o.encaixe === 'borrado' || o.encaixe === 'conter');
+  const itens = lista.map((f, j) => {
+    const D = FXC[f.tipo], pre = `cfx:${j}:`;
+    return `<div class="cfx${f.desativado ? ' off' : ''}"><div class="cfx-hdr"><input type="checkbox" data-c="${pre}ligado" ${f.desativado ? '' : 'checked'} title="Ligado / desligado" aria-label="Ligado"><b>${esc(D ? D.nome : f.tipo)}</b><button data-acao="cfx-sobe" data-j="${j}" title="Subir (aplica antes)" ${j ? '' : 'disabled'}>↑</button><button data-acao="cfx-desce" data-j="${j}" title="Descer (aplica depois)" ${j < lista.length - 1 ? '' : 'disabled'}>↓</button><button data-acao="cfx-del" data-j="${j}" title="Tirar o efeito">✕</button></div>
+      ${D ? camposFxUI(f, pre) : '<p class="dica">Efeito de outra versão: fica guardado.</p>'}
+      ${moldura && D ? `<label>Área<select data-c="${pre}area"><option value="cena">Só a cena (sem o fundo)</option><option value="tela" ${f.area === 'tela' ? 'selected' : ''}>Tela toda</option></select></label>` : ''}</div>`;
+  }).join('');
+  const mov = sel.tipo === 'trecho' ? [o.movimento && (o.movimento.tipo === 'afastar' ? 'afastar' : 'aproximar'), o.balanco && 'balanço', o.congelar && 'congelar', o.espelhar && 'espelhado'].filter(Boolean) : [];
+  return (itens || '<p class="vazio">Nenhum efeito neste clipe.</p>')
+    + `<div class="linha-botoes"><button data-acao="cfx-add">+ Adicionar efeito</button>${lista.length ? '<button data-acao="cfx-todos" title="Os efeitos deste clipe vão pra todos os outros clipes da mesma faixa (quem já tem o mesmo efeito fica com o deste)">Aplicar em todos os clipes</button>' : ''}</div>`
+    + (mov.length ? `<p class="dica">Movimento deste trecho: ${mov.join(', ')} (aba Vídeo).</p>` : '')
+    + '<p class="dica">Valem o clipe inteiro e andam com ele (cortar, duplicar, mudar de lugar). A ordem conta: o de cima aplica primeiro.</p>';
+}
+function corpoCor(o) { // Lumetri do clipe (v7.26) + tom dividido (v7.27)
+  const c = { ...COR0, ...(o.cor || {}) }, f100 = (v) => (v * 100).toFixed(1), fsin = (v) => (v > 0 ? '+' : '') + (v * 100).toFixed(0), fil = filtroDe(o.cor);
+  const ts = c.tom_sombras || { matiz: 190, forca: 0 }, tr = c.tom_realces || { matiz: 30, forca: 0 }, gm = 'linear-gradient(90deg,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)';
+  const bm = (rot, k, val) => `<div class="barra lum"><span>${rot}</span><input type="range" class="trilha" style="--g:${gm}" data-c="${k}" min="0" max="360" step="1" value="${val}"><output>${Math.round(val)}°</output></div>`;
+  FMTB['tom:sombras:matiz'] = FMTB['tom:realces:matiz'] = (v) => Math.round(v) + '°'; FMTB['tom:sombras:forca'] = FMTB['tom:realces:forca'] = (v) => Math.round(v * 100) + '';
+  return `<p class="dica" style="margin:0">Filtro: <b style="color:var(--texto)">${fil === 'nenhum' ? 'nenhum' : fil ? FILTROS[fil][0] : 'cor personalizada'}</b> (aba Filtro)</p>
+    ${sec('lb', 'Básico', '<p class="dica" style="margin:0">Cor</p>' + barraLum('Temperatura', 'temperatura', c.temperatura, -1, 1, 0.01, f100) + barraLum('Tonalidade', 'tonalidade', c.tonalidade, -1, 1, 0.01, f100) + barraLum('Saturação', 'saturacao', c.saturacao, 0, 2, 0.01, f100)
+      + '<p class="dica" style="margin:4px 0 0">Luz</p>' + barraLum('Exposição', 'exposicao', c.exposicao, -1, 1, 0.01, (v) => (v > 0 ? '+' : '') + (+v * 1.5).toFixed(2)) + barraLum('Contraste', 'contraste', c.contraste, 0.5, 1.5, 0.01, (v) => ((v - 1) * 200).toFixed(0))
+      + barraLum('Realces', 'realces', c.realces, -1, 1, 0.01, fsin) + barraLum('Sombras', 'sombras', c.sombras, -1, 1, 0.01, fsin) + barraLum('Brancos', 'brancos', c.brancos, -1, 1, 0.01, fsin) + barraLum('Pretos', 'pretos', c.pretos, -1, 1, 0.01, fsin)
+      + barraLum('Brilho', 'brilho', c.brilho, -0.3, 0.3, 0.01, fsin))}
+    ${sec('lc', 'Criativo', barraLum('Vibração', 'vibracao', c.vibracao, -1, 1, 0.01, fsin) + barraLum('Nitidez', 'nitidez', c.nitidez, -1, 1, 0.01, fsin) + barraLum('Desbotado', 'desbotado', c.desbotado, 0, 1, 0.01, (v) => (v * 100).toFixed(0)))}
+    ${sec('lt', 'Tom dividido', bm('Sombras', 'tom:sombras:matiz', ts.matiz) + `<div class="barra lum"><span>Força</span><input type="range" class="trilha" data-c="tom:sombras:forca" min="0" max="1" step="0.01" value="${ts.forca}"><output>${Math.round(ts.forca * 100)}</output></div>`
+      + bm('Realces', 'tom:realces:matiz', tr.matiz) + `<div class="barra lum"><span>Força</span><input type="range" class="trilha" data-c="tom:realces:forca" min="0" max="1" step="0.01" value="${tr.forca}"><output>${Math.round(tr.forca * 100)}</output></div>`, ts.forca || tr.forca ? 'ligado' : '')}
+    ${sec('lv', 'Vinheta', barraLum('Quantidade', 'vinheta', c.vinheta, 0, 1, 0.01, (v) => (v * 100).toFixed(0)))}
+    <div class="linha-botoes"><button data-acao="cor-zerar" ${o.cor ? '' : 'disabled'}>Redefinir</button></div>
+    <p class="dica">Duplo clique numa barra volta ela pro normal.</p>`;
+}
+function setTom(o, nome, k, v) { // tom_sombras / tom_realces: {matiz 0..360, forca 0..1}; força 0 = sai
+  const cor = { ...(o.cor || {}) }, t = { ...(cor[nome] || { matiz: nome === 'tom_sombras' ? 190 : 30, forca: 0 }) };
+  t[k] = r3(+v); if (k === 'matiz' && !(t.forca > 0)) t.forca = 0.3;
+  if (t.forca > 0.001) cor[nome] = t; else delete cor[nome];
+  if (Object.keys(cor).length) o.cor = cor; else delete o.cor;
+}
+function setCampoFx(f, k, v, k2) { // só grava o que sai do padrão do contrato
+  const D = FXC[f.tipo] || { campos: {} }, p0 = (D.campos || {})[k];
+  if (k === 'ligado') { if (v) delete f.desativado; else f.desativado = true; return; }
+  if (k === 'area') { if (v === 'tela') f.area = 'tela'; else delete f.area; return; }
+  if (k === 'retOn') { if (v) f.ret = { x: 0.3, y: 0.3, w: 0.4, h: 0.3 }; else delete f.ret; return; }
+  if (k === 'ret') { if (!f.ret) return; const r = { ...f.ret, [k2]: r3(+v) }; r.w = r3(Math.min(r.w, 1 - r.x)); r.h = r3(Math.min(r.h, 1 - r.y)); f.ret = r; return; }
+  if (k === 'forca') { const n = r3(+v); if (Math.abs(n - (D.forca ?? 1)) < 1e-6) delete f.forca; else f.forca = n; return; }
+  const n = typeof p0 === 'number' ? r3(+v) : typeof p0 === 'boolean' ? !!v : String(v);
+  if (n === p0 || (typeof p0 === 'number' && Math.abs(n - p0) < 1e-6)) delete f[k]; else f[k] = n;
+}
+function propsClipe() {
+  const eV1 = sel.tipo === 'trecho', o = itemDe(sel), m = M[o.midia] || {}, x = eV1 ? linha().tr[sel.i] : null;
+  const abas = ABAS_CLIPE.filter(([k]) => k !== 'som' || m.tipo === 'video');
+  if (!abas.some(([k]) => k === abaProps)) abaProps = 'video';
+  const nfx = (o.fx || []).length;
+  const seg = `<div class="seg" role="tablist">${abas.map(([k, r]) => `<button role="tab" data-abap="${k}" class="${abaProps === k ? 'on' : ''}">${r}${k === 'efeitos' && nfx ? ` <i>${nfx}</i>` : ''}</button>`).join('')}</div>`;
+  const topo = `<div class="tit-item"><h2>Clipe: ${esc(o.midia)}</h2><small>${eV1 ? 'V1' : 'V' + ((o.pista || 0) + 2)} · ${curto(eV1 ? x.dur : durSobre(o))} · só o que é deste clipe</small></div>${seg}`;
+  let c;
+  if (abaProps === 'cor') c = corpoCor(o);
+  else if (abaProps === 'filtro') c = `<div class="grade-filtros">${['nenhum', ...Object.keys(FILTROS)].map((k) => cardFx('filtro:' + k, k === 'nenhum' ? 'Nenhum' : FILTROS[k][0])).join('')}</div><p class="dica">Filtro = cor pronta. Ajuste fino na aba Cor.${filtroDe(o.cor) === '' ? ' Agora: cor personalizada.' : ''}</p>`;
+  else if (abaProps === 'efeitos') c = corpoEfeitos(o);
+  else if (abaProps === 'som') c = corpoSom(o, eV1);
+  else c = eV1 ? corpoVideoTrecho(o, x, m) : corpoVideoSobre(o, m);
+  return topo + c;
+}
 function props() {
   const real = $('props'); if (real.contains(document.activeElement) && document.activeElement.matches('textarea, input[type=number], input[type=text]')) return;
   const el = { set innerHTML(v) { if (v !== props.ult) { real.innerHTML = v; props.ult = v; } } }; // só troca o HTML quando mudou
   abasProps();
-  if (abaProps === 'lumetri') return lumetri(el);
   if (sel && multi.length > 1) {
     const nomes = { trecho: 'trechos de vídeo', legenda: 'textos', sfx: 'áudios', sobre: 'clipes por cima', efeito: 'efeitos' }, lista = LISTA[sel.tipo](), itens = multi.map((i) => lista[i]);
     const v0 = Math.round(((itens[0] || {}).volume ?? 1) * 100), todosOff = itens.every((o) => o.desativado);
-    el.innerHTML = `<h2>${multi.length} ${nomes[sel.tipo]}</h2>
+    el.innerHTML = `<div class="tit-item"><h2>${multi.length} ${nomes[sel.tipo]}</h2><small>o que mudar aqui vale pra todos os selecionados</small></div>
       ${['trecho', 'sfx', 'sobre'].includes(sel.tipo) ? barra('Volume', 'volume', v0, 0, 200, 1, pct) : ''}
       ${sel.tipo === 'trecho' ? `<label class="alternar"><input type="checkbox" data-c="mudo" ${itens.every((o) => o.mudo) ? 'checked' : ''}> Sem som</label>` : `<label class="alternar"><input type="checkbox" data-c="desativado" ${todosOff ? 'checked' : ''}> Desativados</label>`}
-      ${sel.tipo === 'trecho' || sel.tipo === 'sobre' ? `${barra('Reduzir ruído', 'reduzir_ruido', Math.round(((itens[0] || {}).reduzir_ruido || 0) * 100), 0, 100, 5, (v) => (v ? v + '%' : 'não'))}<label class="alternar"><input type="checkbox" data-c="realcar_voz" ${itens.every((o) => o.realcar_voz) ? 'checked' : ''}> Realçar voz</label>` : ''}
+      ${sel.tipo === 'trecho' || sel.tipo === 'sobre' ? `${barra('Reduzir ruído', 'reduzir_ruido', Math.round(((itens[0] || {}).reduzir_ruido || 0) * 100), 0, 100, 5, (v) => (v ? v + '%' : 'não'))}<label class="alternar"><input type="checkbox" data-c="realcar_voz" ${itens.every((o) => o.realcar_voz) ? 'checked' : ''}> Realçar voz</label><p class="dica">Efeitos e filtros da esquerda vão em todos os selecionados.</p>` : ''}
       <div class="linha-botoes">${multi.length < lista.length ? `<button data-todos>Selecionar todos (${lista.length})</button>` : ''}<button data-limpar>Só um</button></div>`;
     return;
   }
-  if (!sel) {
-    const e = P.estilo.legenda || {}, b = P.estilo.balao || {};
-    const selF = (rot, chave, atual) => `<label>${rot}<button class="sel-fonte" data-fonte="${chave}" style="font-family:'${esc(atual || 'Montserrat')}'">${esc(atual || 'Montserrat')}</button></label>`; // lista com o nome na própria fonte
-    el.innerHTML = `<h2>Formato do vídeo</h2>
-      <label><select data-c="formato">${Object.entries(FORMATOS).map(([k, f]) => `<option value="${k}" ${k === formatoAtual() ? 'selected' : ''}>${f[2]}</option>`).join('')}</select></label>
-      ${barra('Granulado', 'granulado', +P.granulado || 0, 0, 1, 0.05, (v) => (+v ? (+v).toFixed(2) : 'não'))}
-      <h2>Estilo das legendas</h2>
-      <label class="alternar"><input type="checkbox" data-c="g:legenda:so_pt" ${e.so_pt ? 'checked' : ''}> Fala em português (só a amarela)</label>
-      <label class="alternar"><input type="checkbox" data-c="g:legenda:animar" ${e.animar === 'palavra' ? 'checked' : ''}> Legendas palavra a palavra</label>
-      ${P.balao ? `<label class="alternar"><input type="checkbox" data-c="g:balao:animar" ${b.animar === 'palavra' ? 'checked' : ''}> Balão palavra a palavra</label>` : ''}
-      <div class="grade2">${selF('Fonte do inglês', 'g:legenda:fonte_en', e.fonte_en)}${selF('Fonte do português', 'g:legenda:fonte_pt', e.fonte_pt)}${P.balao ? selF('Fonte do balão', 'g:balao:fonte', b.fonte) : ''}</div>
-      ${barra('Inglês', 'g:legenda:tam_en', e.tam_en ?? 40, 24, 90, 1, (v) => v + 'px')}
-      ${barra('Português', 'g:legenda:tam_pt', e.tam_pt ?? 48, 24, 100, 1, (v) => v + 'px')}
-      ${barra('Altura', 'g:legenda:y', e.y ?? 960, 100, FH() - 60, 5, (v) => v)}
-      ${barra('Largura', 'g:legenda:largura', e.largura ?? 880, 300, FW() - 40, 10, (v) => v)}
-      ${P.balao ? barra('Balão', 'g:balao:tam', b.tam ?? 40, 24, 80, 1, (v) => v + 'px') + barra('Altura balão', 'g:balao:y', b.y ?? 40, 0, 600, 5, (v) => v) : ''}
-      <div class="grade2"><label>Cor do inglês<input type="color" data-c="g:legenda:cor_en" value="${e.cor_en || '#ffffff'}"></label>
-      <label>Cor do português<input type="color" data-c="g:legenda:cor_pt" value="${e.cor_pt || '#ffe81a'}"></label></div>`;
-    return;
-  }
+  if (!sel) { el.innerHTML = resumoProjeto(); return; }
   const chkOff = (o, rot) => `<label class="alternar"><input type="checkbox" data-c="desativado" ${o.desativado ? 'checked' : ''}> ${rot}</label>`;
+  const tit = (h, s) => `<div class="tit-item"><h2>${h}</h2>${s ? `<small>${s}</small>` : ''}</div>`;
+  if (sel.tipo === 'trecho' || sel.tipo === 'sobre') { el.innerHTML = propsClipe(); return; }
   if (sel.tipo === 'legenda') {
-    const g = P.legendas[sel.i];
-    el.innerHTML = `<h2>Legenda</h2>${chkOff(g, 'Desativada')}
+    const g = P.legendas[sel.i], eg = P.estilo.legenda || {}, ei = g.estilo || {}, val = (k, d) => ei[k] ?? eg[k] ?? d;
+    el.innerHTML = `${tit('Legenda', `T${(g.pista || 0) + 1} · ${curto(g.ate - g.de)} · o estilo de todas fica na aba Legendas`)}${chkOff(g, 'Desativada')}
       <label>Inglês<textarea data-c="en">${esc(g.en)}</textarea></label>
       <label>Português<textarea data-c="pt">${esc(g.pt)}</textarea></label>
       ${selAnim(g, P.estilo.legenda)}
-      ${barra('Altura na tela', 'y', (g.estilo || {}).y ?? ((P.estilo.legenda || {}).y ?? 960), 60, FH() - 60, 5, (v) => v)}
+      ${sec('estleg', 'Estilo desta legenda', `${barra('Altura na tela', 'y', val('y', 960), 60, FH() - 60, 5, (v) => v)}
+        ${barra('Inglês', 'le:tam_en', val('tam_en', 40), 24, 90, 1, (v) => v + 'px')}${barra('Português', 'le:tam_pt', val('tam_pt', 48), 24, 100, 1, (v) => v + 'px')}
+        <div class="grade2"><label>Cor do inglês<input type="color" data-c="le:cor_en" value="${esc(val('cor_en', '#ffffff'))}"></label><label>Cor do português<input type="color" data-c="le:cor_pt" value="${esc(val('cor_pt', '#ffe81a'))}"></label></div>
+        ${g.estilo ? '<div class="linha-botoes"><button data-acao="leg-geral">Voltar pro estilo geral</button></div>' : ''}`, g.estilo ? 'próprio' : 'igual ao geral')}
       <div class="grade2"><label>Começa (s)<input type="number" step="0.01" data-c="de" value="${n3(g.de)}"></label><label>Termina (s)<input type="number" step="0.01" data-c="ate" value="${n3(g.ate)}"></label></div>`;
-  } else if (sel.tipo === 'trecho') {
-    const x = linha().tr[sel.i], t = x.t, m = M[t.midia] || {};
-    const somT = m.tipo !== 'video' ? '' : t.vinculo
-      ? `<p class="dica">Som separado do vídeo: ele está na faixa de áudio e anda sozinho (volume e voz ficam nele).</p><div class="linha-botoes"><button data-acao="elo">Agrupar vídeo e som (Ctrl+L)</button></div>`
-      : `${barra('Volume', 'volume', Math.round((t.volume ?? 1) * 100), 0, 200, 1, pct)}
-      <label class="alternar"><input type="checkbox" data-c="mudo" ${t.mudo ? 'checked' : ''}> Sem som</label>
-      ${barra('Reduzir ruído', 'reduzir_ruido', Math.round((t.reduzir_ruido || 0) * 100), 0, 100, 5, (v) => (v ? v + '%' : 'não'))}
-      <label class="alternar"><input type="checkbox" data-c="realcar_voz" ${t.realcar_voz ? 'checked' : ''}> Realçar voz</label>
-      ${t.mudo ? '' : '<div class="linha-botoes"><button data-acao="elo" title="Separa o som do vídeo pra cortar ou adiantar um sem mexer no outro">Desagrupar vídeo e som (Ctrl+L)</button></div>'}`;
-    const vz = vazioAntes(t) ? `<div class="linha-botoes" style="align-items:center"><span class="dica" style="flex:1">Vazio antes: ${curto(vazioAntes(t))} (preto, sem som)</span><button data-acao="fechar-vazio">Fechar o vazio</button></div>` : '';
-    el.innerHTML = `<h2>Vídeo: ${esc(t.midia)}</h2>${vz}
-      ${somT}
-      ${barra('Zoom', 'zoom', Math.round((t.zoom || 1) * 100), 100, 250, 1, pct)}
-      <label>Encaixe<select data-c="encaixe"><option value="">Cobrir a tela</option><option value="borrado" ${t.encaixe === 'borrado' ? 'selected' : ''}>Inteiro, fundo borrado</option><option value="conter" ${t.encaixe === 'conter' ? 'selected' : ''}>Inteiro, faixas pretas</option></select></label>
-      ${m.tipo === 'imagem' ? `<label>Duração (s)<input type="number" step="0.05" data-c="duracao" value="${n3(t.duracao || 1)}"></label>` :
-        `<div class="grade2"><label>Início no original (s)<input type="number" step="0.01" data-c="de" value="${n3(t.de)}"></label><label>Fim no original (s)<input type="number" step="0.01" data-c="ate" value="${n3(t.ate)}"></label></div>`}
-      ${secoesTrecho(t, x, m)}`;
   } else if (sel.tipo === 'sfx') {
     const s = P.sfx[sel.i], ms = M[s.midia] || {}, op = Object.entries(M).filter(([, m]) => m.tipo === 'audio').map(([n]) => `<option ${n === s.midia ? 'selected' : ''}>${esc(n)}</option>`).join('');
     const deVideo = ms.tipo === 'video';
-    el.innerHTML = `<h2>${s.vinculo ? 'Som separado' : deVideo ? 'Som do vídeo' : 'Efeito sonoro'}${deVideo ? ': ' + esc(s.midia) : ''}</h2>${chkOff(s, 'Desativado')}
+    el.innerHTML = `${tit((s.vinculo ? 'Som separado' : deVideo ? 'Som do vídeo' : 'Áudio') + (deVideo ? ': ' + esc(s.midia) : ''), `A · ${curto(durSfx(s))}`)}${chkOff(s, 'Desativado')}
       ${barra('Volume', 'volume', Math.round((s.volume ?? 1) * 100), 0, 200, 1, pct)}
       ${deVideo ? `<p class="dica">Faixa ${(s.faixa || 0) + 1} do arquivo${s.fala ? ', conta como fala (não abaixa no ducking)' : ''}. Começa em ${curto(s.inicio || 0)} do original.</p>
         ${barra('Reduzir ruído', 'reduzir_ruido', Math.round((s.reduzir_ruido || 0) * 100), 0, 100, 5, (v) => (v ? v + '%' : 'não'))}
@@ -2259,29 +2765,17 @@ function props() {
       ${s.vinculo ? '<div class="linha-botoes"><button data-acao="elo">Agrupar com o vídeo (Ctrl+L)</button></div>' : ''}
       <div class="grade2"><label>Toca em (s)<input type="number" step="0.01" data-c="em" value="${n3(s.em)}"></label>
       <div style="display:flex;align-items:end"><button data-ouvir-sel style="width:100%">Ouvir</button></div></div>`;
-  } else if (sel.tipo === 'sobre') {
-    const o = P.sobre[sel.i], m = M[o.midia] || {};
-    el.innerHTML = `<h2>Por cima: ${esc(o.midia)}</h2>${chkOff(o, 'Desativado')}
-      ${barra('Tamanho', 'largura', Math.round(o.largura || FW()), 100, FW(), 10, (v) => v)}
-      ${barra('Esquerda', 'x', Math.round(o.x || 0), -Math.round(FW() / 2), FW(), 5, (v) => v)}
-      ${barra('Altura', 'ytopo', Math.round(o.y ?? -1), -1, FH() - 20, 5, (v) => (v < 0 ? 'centro' : v))}
-      ${m.tipo !== 'video' ? '' : o.vinculo ? `<p class="dica">Som separado do clipe: ele está na faixa de áudio e anda sozinho.</p><div class="linha-botoes"><button data-acao="elo">Agrupar clipe e som (Ctrl+L)</button></div>`
-        : barra('Volume', 'volume', Math.round((o.volume ?? 1) * 100), 0, 200, 1, pct) + `<label class="alternar"><input type="checkbox" data-c="mudo" ${o.mudo ? 'checked' : ''}> Sem som</label>` + `${barra('Reduzir ruído', 'reduzir_ruido', Math.round((o.reduzir_ruido || 0) * 100), 0, 100, 5, (v) => (v ? v + '%' : 'não'))}
-      <label class="alternar"><input type="checkbox" data-c="realcar_voz" ${o.realcar_voz ? 'checked' : ''}> Realçar voz</label>` + (o.mudo ? '' : '<div class="linha-botoes"><button data-acao="elo">Desagrupar clipe e som (Ctrl+L)</button></div>')}
-      <div class="grade2"><label>Entra em (s)<input type="number" step="0.01" data-c="em" value="${n3(o.em)}"></label>
-      ${m.tipo === 'imagem' ? `<label>Duração (s)<input type="number" step="0.05" data-c="duracao" value="${n3(o.duracao || 2)}"></label>` : `<label>Começa no original (s)<input type="number" step="0.01" data-c="de" value="${n3(o.de || 0)}"></label>`}</div>
-      ${(() => { const op = (c, v, rot) => `<option value="${v}" ${(o[c] || '') === v ? 'selected' : ''}>${rot}</option>`;
-        return sec('anim', 'Entrada, saída e tela dividida', `<div class="grade2"><label>Entrada<select data-c="entrada">${op('entrada', '', 'Nenhuma')}${op('entrada', 'mola', 'Mola (pop)')}${op('entrada', 'surgir', 'Surgir (fade)')}</select></label>
-          <label>Saída<select data-c="saida">${op('saida', '', 'Nenhuma')}${op('saida', 'mola', 'Mola (encolhe)')}${op('saida', 'sumir', 'Sumir (fade)')}</select></label></div>
-          <label class="alternar"><input type="checkbox" data-c="espelhar" ${o.espelhar ? 'checked' : ''}> Espelhar (virar na horizontal)</label>
-          <label>Tela dividida<select data-c="metade">${op('metade', '', 'Não (clipe por cima)')}${op('metade', 'esquerda', 'Clipe na esquerda')}${op('metade', 'direita', 'Clipe na direita')}${op('metade', 'cima', 'Clipe em cima')}${op('metade', 'baixo', 'Clipe embaixo')}</select></label>
-          ${o.metade ? '<p class="dica">Tela dividida: o clipe cobre a metade dele e o vídeo principal vai pra outra (recorte do centro). Tamanho, Esquerda e Altura não valem.</p>' : ''}`,
-          [o.entrada, o.saida, o.metade ? 'dividida' : '', o.espelhar ? 'espelhado' : ''].filter(Boolean).join(', ')); })()}
-      ${secCor(o)}`;
   } else if (sel.tipo === 'efeito') {
-    const f = P.efeitos[sel.i], D = FX[f.tipo] || { nome: f.tipo, campos: {} }, L = linha(), xt = L.tr[trechoEm(f.de, L.tr, false)], n = xt ? nCam(xt.t.midia) : 1;
+    const f = P.efeitos[sel.i];
+    if (FXC[f.tipo]) {
+      el.innerHTML = `${tit('Efeito: ' + esc(FXC[f.tipo].nome), `camada · pega a tela toda de ${curto(f.de)} a ${curto(f.ate)}`)}${chkOff(f, 'Desativado')}${camposFxUI(f, 'fx:')}
+        <div class="grade2"><label>Começa (s)<input type="number" step="0.01" data-c="de" value="${n3(f.de)}"></label><label>Termina (s)<input type="number" step="0.01" data-c="ate" value="${n3(f.ate)}"></label></div>
+        <p class="dica">Pra ficar só num clipe (o clipe todo): arraste o efeito da aba Efeitos até o clipe.</p>`;
+      return;
+    }
+    const D = FX[f.tipo] || { nome: f.tipo, campos: {} }, L = linha(), xt = L.tr[trechoEm(f.de, L.tr, false)], n = xt ? nCam(xt.t.midia) : 1;
     const tem = (k) => k in D.campos, zmax = f.tipo === 'crash' ? 2.5 : f.tipo === 'destaque' ? 1.6 : 2;
-    el.innerHTML = `<h2>Efeito: ${esc(D.nome)}</h2>${chkOff(f, 'Desativado')}
+    el.innerHTML = `${tit('Efeito: ' + esc(D.nome), `movimento · de ${curto(f.de)} a ${curto(f.ate)}`)}${chkOff(f, 'Desativado')}
       ${tem('zoom') ? barra('Zoom', 'fx:zoom', fxv(f, 'zoom'), 1, zmax, 0.01, pct01) : ''}
       ${tem('quadros') ? barra('Quadros', 'fx:quadros', fxv(f, 'quadros'), 1, 10, 1, (v) => v + (+v === 1 ? ' quadro' : ' quadros')) : ''}
       ${tem('forca') ? barra('Força', 'fx:forca', fxv(f, 'forca'), f.tipo === 'flash' ? 0.1 : 0.2, f.tipo === 'flash' ? 1 : 3, 0.05, dec(2)) : ''}
@@ -2293,7 +2787,7 @@ function props() {
       <div class="grade2"><label>Começa (s)<input type="number" step="0.01" data-c="de" value="${n3(f.de)}"></label><label>Termina (s)<input type="number" step="0.01" data-c="ate" value="${n3(f.ate)}"></label></div>`;
   } else if (sel.tipo === 'balao') {
     const b = P.balao;
-    el.innerHTML = `<h2>Balão do topo</h2>${chkOff(b, 'Desativado')}<label>Texto<textarea data-c="texto">${esc(b.texto)}</textarea></label>${selAnim(b, P.estilo.balao)}
+    el.innerHTML = `${tit('Balão do topo', `${curto((b.ate ?? 3.5) - (b.de || 0))} · fonte e tamanho na aba Legendas`)}${chkOff(b, 'Desativado')}<label>Texto<textarea data-c="texto">${esc(b.texto)}</textarea></label>${selAnim(b, P.estilo.balao)}
       <div class="grade2"><label>Começa (s)<input type="number" step="0.01" data-c="de" value="${n3(b.de || 0)}"></label><label>Termina (s)<input type="number" step="0.01" data-c="ate" value="${n3(b.ate ?? 3.5)}"></label></div>`;
   }
 }
@@ -2312,7 +2806,6 @@ function mudarCongelar(o, k, v) { // congelar muda a duração do trecho: o que 
 function alvo() { return sel && (sel.tipo === 'efeito' ? (P.efeitos || [])[sel.i] : sel.tipo === 'legenda' ? P.legendas[sel.i] : sel.tipo === 'sfx' ? P.sfx[sel.i] : sel.tipo === 'sobre' ? P.sobre[sel.i] : sel.tipo === 'balao' ? P.balao : sel.tipo === 'trecho' ? P.trechos[sel.i] : null); }
 function aplicar(c, v) {
   if (c === 'formato') { trocarFormato(v); textoAtual = null; return; }
-  if (c === 'granulado') { if (+v > 0) P.granulado = +v; else delete P.granulado; return; }
   if (c === 'g:legenda:animar' || c === 'g:balao:animar') {
     const g = c.split(':')[1]; P.estilo[g] = P.estilo[g] || {};
     if (v) P.estilo[g].animar = 'palavra'; else { delete P.estilo[g].animar; if (!Object.keys(P.estilo[g]).length) delete P.estilo[g]; }
@@ -2327,6 +2820,10 @@ function aplicar(c, v) {
     textoAtual = null; return;
   }
   const o = alvo(); if (!o) return;
+  // ---- v7.27: efeitos do clipe (cfx:<n>:<campo>), tom dividido, estilo da legenda ----
+  if (c.startsWith('cfx:')) { const [, j, k, k2] = c.split(':'); const f = (o.fx || [])[+j]; if (f) setCampoFx(f, k, v, k2); textoAtual = null; return; }
+  if (c.startsWith('tom:')) { const [, nome, k] = c.split(':'); setTom(o, 'tom_' + nome, k, +v); return; }
+  if (c.startsWith('le:')) { o.estilo = { ...(o.estilo || {}), [c.slice(3)]: v }; textoAtual = null; return; }
   // ---- v7.23: efeitos, cor, movimento, transição, congelar ----
   if (c.startsWith('cor:')) { setCor(o, c.slice(4), +v); return; } // v7.26: só grava o que saiu do normal
   if (c === 'mov:tipo') { if (!v) delete o.movimento; else o.movimento = { tipo: v, forca: (o.movimento || {}).forca ?? 0.08 }; return; }
@@ -2337,6 +2834,7 @@ function aplicar(c, v) {
   if (c === 'tr:tipo') { if (!v) delete o.transicao; else o.transicao = { tipo: v, dur: durTransPadrao(v) }; return; }
   if (c === 'tr:dur') { if (o.transicao) o.transicao.dur = +v; return; }
   if (c.startsWith('cong:')) return mudarCongelar(o, c.slice(5), v);
+  if (c.startsWith('fx:') && FXC[o.tipo]) { const [k, k2] = c.slice(3).split(':'); setCampoFx(o, k, v, k2); textoAtual = null; return; }
   if (c.startsWith('fx:')) {
     const k = c.slice(3);
     if (k === 'anel') o.anel = !!v; else if (k === 'camera') { if (v === '') delete o.camera; else o.camera = +v; } else o[k] = +v;
@@ -2363,7 +2861,7 @@ function aplicar(c, v) {
   if (sel.tipo === 'efeito') { if (o.ate <= o.de) o.ate = r3(o.de + 0.05); P.efeitos.sort((a, b) => a.de - b.de); sel.i = P.efeitos.indexOf(o); }
   textoAtual = null;
 }
-$('props').addEventListener('input', (e) => {
+function aoMexer(e) {
   const c = e.target.dataset.c; if (!c) return;
   const tp = e.target.type;
   if (e.target.tagName === 'TEXTAREA' || tp === 'range' || tp === 'color') {
@@ -2372,19 +2870,25 @@ $('props').addEventListener('input', (e) => {
     if (tp === 'range') { const o = e.target.parentElement.querySelector('output'); if (o && FMTB[c] && !['volume', 'zoom', 'reduzir_ruido', 'ytopo'].includes(c) && !c.includes('tam')) o.textContent = FMTB[c](+e.target.value); else if (o) o.textContent = c.includes('tam') ? e.target.value + 'px' : (c === 'volume' || c === 'zoom') ? e.target.value + '%' : c === 'reduzir_ruido' ? (+e.target.value ? e.target.value + '%' : 'não') : (c === 'ytopo' && +e.target.value < 0) ? 'centro' : e.target.value; }
     desenharTimeline();
   }
-});
-$('props').addEventListener('change', (e) => {
+}
+function aoMudar(e) {
   if (e.target.matches('[data-lum-preset]')) { if (e.target.value) aplicarFiltro(selecionados().filter((s) => s.tipo === 'trecho' || s.tipo === 'sobre'), e.target.value); e.target.blur(); return; }
   const c = e.target.dataset.c; if (!c) return;
   const tp = e.target.type;
-  if (e.target.tagName === 'TEXTAREA' || tp === 'range' || tp === 'color') { fecharPendente(); return; }
+  if (e.target.tagName === 'TEXTAREA' || tp === 'range' || tp === 'color') { fecharPendente(); if (tp !== 'textarea' && e.currentTarget === $('props')) props(); return; }
   mudar(() => aplicar(c, tp === 'checkbox' ? e.target.checked : tp === 'number' ? +e.target.value : e.target.value));
   e.target.blur(); tudo();
-});
-$('props').addEventListener('focusout', () => { if (pendente != null) fecharPendente(); });
+}
+for (const painel of [$('props'), $('sons')]) { // v7.27: o estilo das legendas foi pra aba Legendas da esquerda (mesmos campos)
+  painel.addEventListener('input', aoMexer);
+  painel.addEventListener('change', aoMudar);
+  painel.addEventListener('focusout', () => { if (pendente != null) fecharPendente(); });
+}
 $('props').addEventListener('dblclick', (e) => { // Lumetri: duplo clique na barra volta pro normal
-  const r = e.target.closest('input[type=range][data-c^="cor:"]'); if (!r) return;
-  const k = r.dataset.c.slice(4); fecharPendente(); mudar(() => aplicar(r.dataset.c, COR0[k])); tudo();
+  const r = e.target.closest('input[type=range][data-c^="cor:"], input[type=range][data-c^="tom:"]'); if (!r) return;
+  fecharPendente();
+  if (r.dataset.c.startsWith('tom:')) { const nome = 'tom_' + r.dataset.c.split(':')[1], o = alvo(); if (o && o.cor && o.cor[nome]) mudar(() => { delete o.cor[nome]; if (!Object.keys(o.cor).length) delete o.cor; }); tudo(); return; }
+  const k = r.dataset.c.slice(4); mudar(() => aplicar(r.dataset.c, COR0[k])); tudo();
 });
 $('props').addEventListener('toggle', (e) => { const d = e.target; if (!d.dataset || !d.dataset.sec) return; if (d.open) secAbertas.add(d.dataset.sec); else secAbertas.delete(d.dataset.sec); telaMarca(); }, true);
 
@@ -2392,7 +2896,7 @@ $('props').addEventListener('toggle', (e) => { const d = e.target; if (!d.datase
 function alvoXY() { // o que um toque no player marca agora (ou null)
   if (!sel || multi.length > 1) return null;
   if (sel.tipo === 'efeito') { const f = (P.efeitos || [])[sel.i]; return f && FX[f.tipo] && 'x' in FX[f.tipo].campos ? { o: f, ef: true } : null; }
-  if (sel.tipo === 'trecho' && secAbertas.has('mov')) { const t = P.trechos[sel.i]; return t ? { o: t, ef: false } : null; }
+  if (sel.tipo === 'trecho' && secAbertas.has('mov') && abaProps === 'video') { const t = P.trechos[sel.i]; return t ? { o: t, ef: false } : null; }
   return null;
 }
 function telaMarca() { $('tela').classList.toggle('marcar', !!alvoXY()); }
@@ -2423,17 +2927,30 @@ function soltarXY() { if (!marcando) return; marcando = false; fecharPendente();
 $('tela').addEventListener('pointerup', soltarXY);
 $('tela').addEventListener('pointercancel', soltarXY);
 $('props').addEventListener('click', (e) => {
+  const ab = e.target.closest('[data-abap]'); if (ab) { abaProps = ab.dataset.abap; telaMarca(); return props(); }
+  const fc = e.target.closest('.fx-card[data-fxk]'); if (fc && sel) return aplicarFx(fc.dataset.fxk, { tipo: sel.tipo, i: sel.i });
+  const a7 = e.target.closest('[data-acao^="cfx-"], [data-acao="leg-geral"]');
+  if (a7) {
+    const o = alvo(), j = +a7.dataset.j, acao = a7.dataset.acao;
+    if (acao === 'cfx-add') return abrirAbaE('efeitos');
+    if (acao === 'cfx-todos') return fxEmTodos();
+    if (acao === 'leg-geral') { if (o && o.estilo) mudar(() => { delete o.estilo; textoAtual = null; tudo(); }); return; }
+    if (!o || !o.fx || !o.fx[j]) return;
+    mudar(() => {
+      if (acao === 'cfx-del') { const f = o.fx.splice(j, 1)[0]; aviso(`${(FXC[f.tipo] || { nome: f.tipo }).nome} saiu do clipe`); }
+      else { const k2 = acao === 'cfx-sobe' ? j - 1 : j + 1; if (k2 >= 0 && k2 < o.fx.length) [o.fx[j], o.fx[k2]] = [o.fx[k2], o.fx[j]]; }
+      if (!o.fx.length) delete o.fx; textoAtual = null; tudo();
+    });
+    return;
+  }
   if (e.target.closest('[data-todos]')) return selecionarTodos(sel.tipo);
   if (e.target.closest('[data-limpar]')) { multi = []; return tudo(); }
   const ac = e.target.closest('[data-acao]');
   if (ac && ac.dataset.acao === 'elo') return alternarVinculo();
   if (ac && ac.dataset.acao === 'fechar-vazio') { const t = P.trechos[sel.i]; if (t && t.antes) mudar(() => { const velho = clone(P.trechos); delete t.antes; remapear(velho, P.trechos, (k) => k); textoAtual = null; tudo(); }); return; }
   if (ac && ac.dataset.acao === 'cor-zerar') { const os = selecionados().filter((s) => s.tipo === 'trecho' || s.tipo === 'sobre').map(itemDe).filter((o) => o && o.cor); if (os.length) mudar(() => { os.forEach((o) => delete o.cor); tudo(); }); return; }
-  if (ac && ac.dataset.acao === 'abrir-lumetri') { abaProps = 'lumetri'; return props(); }
   if (ac && ac.dataset.acao === 'lum-agulha') { const L = linha(), k = trechoEm(T, L.tr, false); if (L.tr[k]) { sel = { tipo: 'trecho', i: k }; multi = []; tudo(); } return; }
-  const bf = e.target.closest('[data-fonte]');
-  if (bf) { const chave = bf.dataset.fonte, atual = bf.textContent.trim(), r = bf.getBoundingClientRect();
-    abrirMenu(FONTES.map((f) => ({ rot: f, estilo: `font-family:'${f}';font-size:17px`, marcado: f === atual, fn: () => { mudar(() => aplicar(chave, f)); tudo(); } })), r.left, r.bottom + 2); return; }
+  const bf = e.target.closest('[data-fonte]'); if (bf) return menuFonte(bf);
   if (ac && ac.dataset.acao === 'foco-centro') { const o = alvo(); if (o && o.foco) mudar(() => { delete o.foco; tudo(); }); return; } if (e.target.closest('[data-ouvir-sel]')) { garantirAudio(); const s = P.sfx[sel.i]; tocarSom(s.midia, s.volume ?? 1, s.inicio || 0, (s.inicio || 0) + durSfx(s), s.faixa); } });
 
 // ---------- v7.26: copiar / colar, aparar (Q/W), transição padrão, pontos de edição ----------
@@ -2570,11 +3087,21 @@ const FILTROS = {
   vibrante: ['Vibrante', { vibracao: 0.6, saturacao: 1.15, contraste: 1.08 }],
   noir: ['Noir', { saturacao: 0, contraste: 1.4, pretos: -0.3, exposicao: -0.1, vinheta: 0.6 }],
   desbotado: ['Desbotado', { desbotado: 0.7, saturacao: 0.75, contraste: 0.9 }],
+  // v7.27: filtros do content creator (os valores são da página; o render só lê a cor). Noir já existia: ficou um só.
+  teal_orange: ['Cinema teal & orange', { contraste: 1.1, saturacao: 1.05, tom_sombras: { matiz: 190, forca: 0.6 }, tom_realces: { matiz: 30, forca: 0.5 } }],
+  thriller_verde: ['Thriller verde', { contraste: 1.15, saturacao: 0.8, tonalidade: -0.25, exposicao: -0.05, tom_sombras: { matiz: 150, forca: 0.5 }, vinheta: 0.35 }],
+  bleach_bypass: ['Bleach bypass', { saturacao: 0.45, contraste: 1.35, brancos: 0.15, desbotado: 0.1 }],
+  frio_investigacao: ['Frio investigação', { temperatura: -0.45, saturacao: 0.75, contraste: 1.12, tom_sombras: { matiz: 210, forca: 0.5 }, vinheta: 0.3 }],
+  quente_dourado: ['Quente dourado', { temperatura: 0.45, saturacao: 1.1, exposicao: 0.05, tom_realces: { matiz: 40, forca: 0.6 } }],
+  filme_desbotado: ['Filme desbotado', { desbotado: 0.6, saturacao: 0.7, contraste: 0.9, tom_sombras: { matiz: 200, forca: 0.3 }, tom_realces: { matiz: 35, forca: 0.3 } }],
+  sepia: ['Sépia', { saturacao: 0.15, temperatura: 0.35, desbotado: 0.2, tom_sombras: { matiz: 25, forca: 0.5 }, tom_realces: { matiz: 35, forca: 0.7 } }],
+  vivido_pop: ['Vívido pop', { vibracao: 0.8, saturacao: 1.3, contraste: 1.15, exposicao: 0.05 }],
 };
-function filtroDe(cor) { if (!cor) return 'nenhum'; const s = JSON.stringify(Object.entries(cor).sort()); return Object.keys(FILTROS).find((k) => JSON.stringify(Object.entries(FILTROS[k][1]).sort()) === s) || ''; }
+const chaveCor = (c) => JSON.stringify(Object.entries(c).sort().map(([k, v]) => [k, v && typeof v === 'object' ? [+v.matiz || 0, +v.forca || 0] : v]));
+function filtroDe(cor) { if (!cor) return 'nenhum'; const s = chaveCor(cor); return Object.keys(FILTROS).find((k) => chaveCor(FILTROS[k][1]) === s) || ''; }
 const FX_TRECHO = { aproximar: ['Aproximar', 'zoom lento pra dentro'], afastar: ['Afastar', 'zoom lento pra fora'], balanco: ['Balanço', 'câmera na mão'], congelar: ['Congelar', 'segura o último quadro'], espelhar: ['Espelhar', 'vira na horizontal'] };
 const DESC_FX = { punch: 'zoom seco no corte', crash: 'zoom violento de reação', tremida: 'sacudida de impacto', destaque: 'círculo + escurece em volta', flash: 'flash branco' };
-let catFx = 'transicoes';
+let catFx = 'Todos'; // categoria (chip) da aba Efeitos
 function alvosCor(d) { // clipes que recebem cor/efeito de trecho: o solto, os selecionados ou o trecho na agulha
   if (d && d.tipo) return [d];
   const s = selecionados().filter((x) => x.tipo === 'trecho' || x.tipo === 'sobre'); if (s.length) return s;
@@ -2619,7 +3146,12 @@ function aplicarFx(k, d) { // k = 'cat:valor'; d = onde soltou (ou null = seleci
     if (i < 0) return aviso('Precisa de dois trechos encostados pra ter transição');
     return porTransicao(i, v === 'nenhuma' ? '' : v);
   }
-  if (cat === 'fx') return addEfeito(v, d && d.tempo != null ? d.tempo : T);
+  if (cat === 'cfx') { // v7.27: efeito de clipe; solto num vazio acima do vídeo vira camada com começo e fim
+    if (d && d.tipo) return addFxClipe(v, [d]);
+    if (d && d.tempo != null) return addFxCamada(v, d.tempo, d.pista);
+    return addFxClipe(v, alvosCor());
+  }
+  if (cat === 'fx') return addEfeito(v, d && d.tempo != null ? d.tempo : T, d && d.pista);
   if (cat === 'tr') return efeitoTrecho(v, alvosCor(d));
   if (cat === 'filtro') return aplicarFiltro(alvosCor(d), v);
   if (cat === 'txt') {
@@ -2654,13 +3186,10 @@ function miniFx(k) {
     const txt = v === 'glitch' ? '<b style="text-shadow:-2px 0 #f00,2px 0 #0ff">RGB</b>' : v === 'chicote' ? '<b>⟹</b>' : v === 'zoom' ? '<b>Z</b>' : v === 'desfoque' ? '<b style="filter:blur(1.5px)">Aa</b>' : '';
     return `<div class="fx-mini" style="background:${TILE_TR[v]}">${txt}</div>`;
   }
+  if (cat === 'cfx') { const c = classeThumb(k); return `<div class="fx-mini ${c}" style="${c ? '' : 'background:linear-gradient(135deg,#3b2a6e,#1d1d3a)'}"></div>`; }
   if (cat === 'fx') return `<div class="fx-mini" style="background:linear-gradient(135deg,#3b2a6e,#1d1d3a)">${ICO[v] || ''}</div>`;
   if (cat === 'tr') return `<div class="fx-mini" style="background:linear-gradient(135deg,#1f4a63,#16263a)">${ICO[v] || ''}</div>`;
-  if (cat === 'filtro') {
-    const p = posterBase(), cor = v === 'nenhum' ? null : { ...COR0, ...FILTROS[v][1] }, f = cor ? filtroCanvas(cor, true) : '';
-    const fundo = p ? `background-image:url(${p})` : 'background:linear-gradient(180deg,#7fb2e6 0%,#f2c48d 52%,#5b8f4a 53%,#2f5a2a 100%)';
-    return `<div class="fx-mini"><div class="ab" style="${fundo};background-size:cover;background-position:center;${f ? `filter:${f}` : ''}"></div>${cor && cor.vinheta ? `<i class="vin" style="opacity:${(cor.vinheta * 0.8).toFixed(2)}"></i>` : ''}</div>`;
-  }
+  if (cat === 'filtro') { const c = classeThumb(k); return `<div class="fx-mini ${c}" style="${c ? '' : 'background:#2a2a2e'}"></div>`; }
   if (v === 'palavra') return '<div class="fx-mini t-palavra" style="background:#24242a"><b>Uma <em>pala</em></b></div>';
   if (v === 'junto') return '<div class="fx-mini t-palavra" style="background:#24242a"><b>Tudo</b></div>';
   if (v === 'add') return '<div class="fx-mini" style="background:#3a2a14;color:#ffd59a"><b>T+</b></div>';
@@ -2669,39 +3198,103 @@ function miniFx(k) {
 function fxAtivo(k) { // o selecionado já tem isso?
   const [cat, v] = k.split(':'), o = sel && multi.length < 2 ? itemDe(sel) : null; if (!o) return false;
   if (cat === 'trans') return sel.tipo === 'trecho' && ((o.transicao || {}).tipo || 'nenhuma') === v;
+  if (cat === 'cfx') return (sel.tipo === 'trecho' || sel.tipo === 'sobre') && (o.fx || []).some((f) => f.tipo === v);
   if (cat === 'filtro') return (sel.tipo === 'trecho' || sel.tipo === 'sobre') && filtroDe(o.cor) === v;
   if (cat === 'tr') return v === 'aproximar' || v === 'afastar' ? (o.movimento || {}).tipo === v : v === 'balanco' ? !!o.balanco : v === 'congelar' ? !!o.congelar : !!o.espelhar;
   if (cat === 'txt' && (sel.tipo === 'legenda' || sel.tipo === 'balao')) return v === 'palavra' ? o.animar === 'palavra' : v === 'junto' ? o.animar === 'nenhum' : false;
   return false;
 }
-function navegadorFx() {
-  const cats = { transicoes: 'Transições', efeitos: 'Efeitos', filtros: 'Filtros', texto: 'Texto' };
-  let itens = [];
-  if (catFx === 'transicoes') itens = [['trans:nenhuma', 'Nenhuma', 'corte seco']].concat(Object.keys(TRANS).map((t) => ['trans:' + t, TRANS[t][0].replace(/ \(.*\)/, ''), TRANS[t][0]]));
-  else if (catFx === 'efeitos') itens = Object.entries(FX).map(([t, d]) => ['fx:' + t, d.nome, DESC_FX[t] + ' (na agulha)']).concat(Object.entries(FX_TRECHO).map(([t, d]) => ['tr:' + t, d[0], d[1] + ' (no trecho)']));
-  else if (catFx === 'filtros') itens = [['filtro:nenhum', 'Nenhum', 'sem filtro']].concat(Object.entries(FILTROS).map(([t, d]) => ['filtro:' + t, d[0], 'filtro ' + d[0]]));
-  else itens = [['txt:palavra', 'Palavra a palavra', 'as palavras aparecem uma a uma'], ['txt:junto', 'Tudo junto', 'sem animação'], ['txt:add', 'Texto na agulha', 'nova legenda'], ['txt:balao', 'Balão no topo', 'balão de texto']];
-  const dica = { transicoes: 'Arraste pro corte entre dois trechos ou toque pra pôr no corte do trecho selecionado (ou no mais perto da agulha).', efeitos: 'Zoom, crash, tremida, destaque e flash entram na agulha (ou onde soltar). Os de trecho vão no trecho solto/selecionado.', filtros: 'Arraste pro clipe ou toque pra aplicar no selecionado. Ajuste fino na aba Lumetri.', texto: 'Arraste pra uma legenda ou toque: sem legenda selecionada vale pra todas.' }[catFx];
-  return `<div class="fx-cats">${Object.entries(cats).map(([k, r]) => `<button data-cat="${k}" class="${catFx === k ? 'on' : ''}">${r}</button>`).join('')}</div>
-    <div class="fx-grade">${itens.map(([k, rot, tit]) => `<div class="fx-card${fxAtivo(k) ? ' on' : ''}" data-fxk="${k}" title="${esc(tit)}">${miniFx(k)}<span>${esc(rot)}</span></div>`).join('')}</div>
-    <p class="dica">${dica}</p>`;
+/* miniaturas dos cards (v7.27): o próprio efeito/filtro aplicado num quadro do vídeo (ou num desenho, sem vídeo) */
+const thumbsFx = {}, imgsPoster = {}; let glMini;
+function imgPoster(src) { let im = imgsPoster[src]; if (!im) { im = imgsPoster[src] = new Image(); im.onload = () => { sons.ult = null; sons(); if (sel) props.ult = null, props(); }; im.src = src; } return im; }
+function cenaMini(g, W, H) { // céu, sol, morro e uma pessoa: dá pra ver cor, lente e distorção
+  const s = g.createLinearGradient(0, 0, 0, H); s.addColorStop(0, '#5f9fe0'); s.addColorStop(0.55, '#f2c48d'); s.addColorStop(0.56, '#4f7f3c'); s.addColorStop(1, '#25451f');
+  g.fillStyle = s; g.fillRect(0, 0, W, H); g.fillStyle = '#fff3c4'; g.beginPath(); g.arc(W * 0.74, H * 0.3, H * 0.12, 0, 7); g.fill();
+  g.fillStyle = '#c0392b'; g.fillRect(W * 0.3, H * 0.42, W * 0.14, H * 0.4); g.fillStyle = '#f1c9a5'; g.beginPath(); g.arc(W * 0.37, H * 0.34, H * 0.1, 0, 7); g.fill();
+  g.strokeStyle = '#ffffff55'; g.lineWidth = 1; for (let x = 0; x < W; x += W / 8) { g.beginPath(); g.moveTo(x, H * 0.56); g.lineTo(x + W * 0.2, H); g.stroke(); }
 }
+function thumbFx(k) {
+  const p = posterBase(), chave = k + '|' + (p ? p.length : 0); if (thumbsFx[chave]) return thumbsFx[chave];
+  let im = null; if (p) { im = imgPoster(p); if (!im.complete || !im.naturalWidth) return ''; }
+  const W = 168, H = 116, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
+  if (glMini === undefined) glMini = criarGL();
+  const base = (gg, filtro) => { gg.save(); if (filtro) gg.filter = filtro; if (im) { const s = Math.max(W / im.naturalWidth, H / im.naturalHeight); gg.drawImage(im, (W - im.naturalWidth * s) / 2, (H - im.naturalHeight * s) / 2, im.naturalWidth * s, im.naturalHeight * s); } else cenaMini(gg, W, H); gg.restore(); };
+  const [cat, v] = k.split(':');
+  try {
+    if (cat === 'filtro') { const cor = FILTROS[v] ? { ...COR0, ...FILTROS[v][1] } : null; base(g, cor ? filtroCanvas(cor, true) : ''); if (cor) { tomDividido(g, cor, null, { gl: glMini }); vinheta(g, 0, 0, W, H, cor.vinheta); } }
+    else if (v === 'rastro') { base(g); g.globalAlpha = 0.4; g.drawImage(c, -10, 0); g.globalAlpha = 0.25; g.drawImage(c, -20, 0); g.globalAlpha = 1; }
+    else {
+      base(g);
+      const extra = { granulado: { forca: 1 }, pixelizar: { bloco: 0.08 }, vhs: { data: true }, onda: { forca: 1 }, rgb: { forca: 1 }, olho_peixe: { forca: 1 }, barras_cinema: { proporcao: 2.76 } }[v] || {};
+      aplicarFxLista(g, [{ tipo: v, ...extra }], { t: v === 'vazamento_luz' ? 1.7 : 1.5, dur: 3, q: 7, k: Math.min(W, H) / 150, kMini: 3, gl: glMini });
+    }
+  } catch (err) { console.info('miniatura', k, err); }
+  return (thumbsFx[chave] = c.toDataURL('image/jpeg', 0.82));
+}
+const classesThumb = {}; let estiloThumbs = null, nThumb = 0;
+function classeThumb(k) { // a miniatura (data URL) vai uma vez numa regra de CSS; o card só aponta a classe (HTML leve a cada redesenho)
+  const u = thumbFx(k); if (!u) return '';
+  let c = classesThumb[k];
+  if (!c || c.u !== u) {
+    c = classesThumb[k] = { cls: c ? c.cls : 'th' + (++nThumb), u };
+    if (!estiloThumbs) { estiloThumbs = document.createElement('style'); document.head.appendChild(estiloThumbs); }
+    clearTimeout(classeThumb.t); classeThumb.t = setTimeout(() => { estiloThumbs.textContent = Object.values(classesThumb).map((x) => `.${x.cls}{background-image:url(${x.u})}`).join('\n'); }, 0);
+  }
+  return c.cls;
+}
+function alvosClipe(alvos) { return alvos.filter((s) => s.tipo === 'trecho' || s.tipo === 'sobre').map((s) => ({ s, o: itemDe(s) })).filter((x) => x.o); }
+function addFxClipe(tipo, alvos) { // efeito no clipe inteiro (lista fx do trecho ou do clipe por cima)
+  const D = FXC[tipo], its = alvosClipe(alvos); if (!D) return;
+  if (!its.length) return aviso('Selecione um clipe de vídeo (V1 ou por cima)');
+  let n = 0;
+  mudar(() => {
+    for (const { o } of its) { if ((o.fx || []).some((f) => f.tipo === tipo)) continue; o.fx = (o.fx || []).concat([{ tipo }]); n++; }
+    if (its.length === 1) { sel = its[0].s; multi = []; }
+    abaProps = 'efeitos'; textoAtual = null; tudo();
+  });
+  aviso(n ? `${D.nome}${its.length > 1 ? ` em ${n} clipes` : ' no clipe'}` : `Esse clipe já tem ${D.nome}`);
+}
+function addFxCamada(tipo, tempo, pista) { // efeito na camada: pega a tela toda de/até
+  const D = FXC[tipo]; if (!D) return;
+  const L = linha(), de = r3(Math.min(q(Math.max(0, tempo)), Math.max(0, L.total - 0.1))), ate = r3(Math.min(de + (D.dur || 2), L.total));
+  if (ate - de < 0.05) return aviso('Sem espaço aqui');
+  mudar(() => {
+    const f = { tipo, de, ate }; if (pista) f.pista = pista;
+    P.efeitos = P.efeitos || []; acomodar('efeito', f); P.efeitos.push(f); P.efeitos.sort((a, b) => a.de - b.de);
+    sel = { tipo: 'efeito', i: P.efeitos.indexOf(f) }; multi = []; tudo();
+  });
+  aviso(`${D.nome} na camada, de ${curto(de)} a ${curto(ate)} (tela toda)`);
+}
+function fxEmTodos() { // "Aplicar em todos os clipes": os efeitos deste clipe vão pros outros da mesma faixa (V1 ou por cima)
+  const o = sel && itemDe(sel); if (!o || !(o.fx || []).length) return aviso('Esse clipe não tem efeito');
+  const v1 = sel.tipo === 'trecho', lista = v1 ? P.trechos : P.sobre.filter((x) => (M[x.midia] || {}).tipo !== 'audio');
+  if (lista.length < 2) return aviso('Só tem esse clipe');
+  mudar(() => { for (const x of lista) { if (x === o) continue; x.fx = (x.fx || []).filter((f) => !o.fx.some((g) => g.tipo === f.tipo)).concat(clone(o.fx)); } textoAtual = null; tudo(); });
+  aviso(`${o.fx.length > 1 ? o.fx.length + ' efeitos' : FXC[o.fx[0].tipo] ? FXC[o.fx[0].tipo].nome : 'Efeito'} em todos os ${lista.length} clipes ${v1 ? 'do V1' : 'por cima'}`);
+}
+function novaPista(tipo, lista) { lista = lista || LISTA[tipo](); return lista.length ? Math.max(...lista.map((o) => o.pista || 0)) + 1 : 0; }
 // arrastar um card de efeito pra linha do tempo (mouse); toque = aplica no selecionado
 let arrFx = null, alvoFxVisto = null;
 function alvoFx(x, y, k) {
   const el = document.elementFromPoint(x, y); if (!el || !el.closest('#trilho')) return null;
   const cat = k.split(':')[0], tempo = Math.max(0, (x - $('trilho').getBoundingClientRect().left) / pxs), bl = el.closest('.bloco'), mk = el.closest('.trans');
-  const tipoB = bl && bl.dataset.tipo, iB = bl ? +bl.dataset.i : -1;
+  const tipoB = bl && bl.dataset.tipo, iB = bl ? +bl.dataset.i : -1, zona = el.closest('.zona.on'), pi = el.closest('.pista'), tp = pi && pi.dataset.tp;
   if (cat === 'trans') {
     if (mk) return { el: mk, d: { corte: +mk.dataset.trans } };
     if (tipoB !== 'trecho') return null;
     const x0 = linha().tr[iB], j = tempo > x0.ini + x0.dur / 2 && iB + 1 < P.trechos.length ? iB + 1 : iB;
     return { el: document.querySelector(`.trans[data-trans="${j}"]`) || bl, d: { corte: j } };
   }
-  if (cat === 'fx') return { el: el.closest('.pista'), d: { tempo } };
+  if (cat === 'cfx' || cat === 'fx') { // v7.27: no clipe = efeito do clipe; num vazio acima do vídeo = camada (faixa nova na faixa "+ nova")
+    if (cat === 'cfx' && (tipoB === 'trecho' || tipoB === 'sobre')) return { el: bl, d: { tipo: tipoB, i: iB } };
+    if (zona && zona.dataset.tp === 'nova-cima') return { el: zona, d: { tempo, pista: novaPista('efeito') } };
+    if (tp === 'efeito') return { el: pi, d: { tempo, pista: +pi.dataset.pista } };
+    if (pi && ['sobre', 'legenda', 'balao'].includes(tp) || (cat === 'fx' && pi)) return { el: pi, d: { tempo } };
+    return null;
+  }
   if (cat === 'tr') return tipoB === 'trecho' || (k === 'tr:espelhar' && tipoB === 'sobre') ? { el: bl, d: { tipo: tipoB, i: iB } } : null;
   if (cat === 'filtro') return tipoB === 'trecho' || tipoB === 'sobre' ? { el: bl, d: { tipo: tipoB, i: iB } } : null;
-  if (cat === 'txt') return tipoB === 'legenda' ? { el: bl, d: { tipo: 'legenda', i: iB, tempo } } : { el: el.closest('.pista'), d: { tempo } };
+  if (cat === 'txt') return tipoB === 'legenda' ? { el: bl, d: { tipo: 'legenda', i: iB, tempo } } : pi ? { el: pi, d: { tempo } } : null;
   return null;
 }
 function marcarAlvoFx(a) {
@@ -2718,6 +3311,7 @@ document.addEventListener('pointermove', (e) => {
   const longe = Math.hypot(e.clientX - arrFx.x0, e.clientY - arrFx.y0) > 6;
   if (arrFx.toque) { if (longe) arrFx.mexeu = true; return; }
   if (!arrFx.arrastando && !longe) return;
+  if (!arrFx.arrastando) { const c0 = arrFx.k.split(':')[0]; if (c0 === 'cfx' || c0 === 'fx') marcarZonas({ cima: '+ nova faixa de efeito (camada com começo e fim)' }); }
   arrFx.arrastando = true;
   let f = $('fantasma'); if (!f) { f = document.createElement('div'); f.id = 'fantasma'; f.className = 'fantasma'; const c = document.querySelector(`.fx-card[data-fxk="${CSS.escape(arrFx.k)}"]`); f.innerHTML = c ? c.querySelector('span').outerHTML : ''; document.body.appendChild(f); }
   f.style.left = e.clientX + 'px'; f.style.top = e.clientY + 'px';
@@ -2726,50 +3320,37 @@ document.addEventListener('pointermove', (e) => {
 document.addEventListener('pointerup', (e) => {
   if (!arrFx) return;
   const a = arrFx; arrFx = null; const f = $('fantasma'); if (f) f.remove(); marcarAlvoFx(null);
-  if (a.arrastando) { const al = alvoFx(e.clientX, e.clientY, a.k); if (al) aplicarFx(a.k, al.d); else aviso('Solte em cima de um clipe ou corte da linha do tempo'); return; }
+  if (a.arrastando) { const al = alvoFx(e.clientX, e.clientY, a.k); marcarZonas(null); if (al) aplicarFx(a.k, al.d); else aviso('Solte em cima de um clipe ou corte da linha do tempo'); return; }
   if (!a.mexeu && e.target.closest('.fx-card')) aplicarFx(a.k, null);
 });
-document.addEventListener('pointercancel', () => { if (arrFx) { arrFx = null; const f = $('fantasma'); if (f) f.remove(); marcarAlvoFx(null); } });
+document.addEventListener('pointercancel', () => { if (arrFx) { arrFx = null; const f = $('fantasma'); if (f) f.remove(); marcarAlvoFx(null); marcarZonas(null); } });
 
 // ---------- v7.26: Lumetri (painel de cor) ----------
-let abaProps = 'controles';
+let abaProps = 'video'; // v7.27: aba do clipe no painel da direita (video, cor, filtro, efeitos, som)
 function abasProps() {
-  const a = (k, rot) => `<button class="aba${abaProps === k ? ' on' : ''}" data-abap="${k}"><span>${rot}</span>${abaProps === k ? '<i class="ham" style="font-style:normal">≡</i>' : ''}</button>`;
-  const html = a('controles', 'Controles de efeito') + a('lumetri', 'Lumetri');
+  const rot = !sel ? 'Projeto' : multi.length > 1 ? 'Seleção' : ({ trecho: 'Clipe', sobre: 'Clipe', legenda: 'Legenda', sfx: 'Áudio', efeito: 'Efeito', balao: 'Balão' })[sel.tipo] || '';
+  const html = `<span class="aba-ativa"><span>Propriedades: ${rot}</span></span>`;
   if (html !== abasProps.ult) { $('abas-props').innerHTML = html; abasProps.ult = html; }
 }
-$('abas-props').addEventListener('click', (e) => { const b = e.target.closest('[data-abap]'); if (b && abaProps !== b.dataset.abap) { abaProps = b.dataset.abap; props(); } });
+function abrirCor() { // Exibir > Lumetri / menu do clipe: aba Cor do clipe (sem clipe selecionado: o da agulha)
+  if (!sel || (sel.tipo !== 'trecho' && sel.tipo !== 'sobre') || multi.length > 1) { const L = linha(), k = trechoEm(T, L.tr, false); if (!L.tr[k]) return aviso('Ponha um clipe no V1 primeiro'); sel = { tipo: 'trecho', i: k }; multi = []; }
+  abaProps = 'cor'; tudo();
+}
 ['lb', 'lc', 'lv'].forEach((s) => secAbertas.add(s)); // seções do Lumetri começam abertas
 const GRAD = { temperatura: 'linear-gradient(90deg,#3c8cff,#8a8a8a 50%,#ffa535)', tonalidade: 'linear-gradient(90deg,#3fd14a,#8a8a8a 50%,#e24ae0)', saturacao: 'linear-gradient(90deg,#8a8a8a,#e8453c)', vibracao: 'linear-gradient(90deg,#8a8a8a,#e8453c)', exposicao: 'linear-gradient(90deg,#111,#fff)', brilho: 'linear-gradient(90deg,#111,#fff)', brancos: 'linear-gradient(90deg,#666,#fff)', pretos: 'linear-gradient(90deg,#000,#777)', realces: 'linear-gradient(90deg,#666,#eee)', sombras: 'linear-gradient(90deg,#000,#888)' };
 function barraLum(rot, k, valor, min, max, passo, fmt) {
   FMTB['cor:' + k] = fmt;
   return `<div class="barra lum"><span>${rot}</span><input type="range" class="trilha" style="--g:${GRAD[k] || '#56565c'}" data-c="cor:${k}" min="${min}" max="${max}" step="${passo}" value="${valor}" title="Duplo clique volta pro zero"><output>${fmt(valor)}</output></div>`;
 }
-function lumetri(el) {
-  const its = selecionados().filter((s) => s.tipo === 'trecho' || s.tipo === 'sobre');
-  if (!its.length) { el.innerHTML = `<p class="vazio">(nenhum clipe selecionado)</p><p class="dica">Selecione um trecho do vídeo (V1) ou um clipe por cima (V2+) pra mexer na cor.</p><div class="linha-botoes"><button data-acao="lum-agulha">Selecionar o clipe na agulha</button></div>`; return; }
-  const o = itemDe(its[0]), c = { ...COR0, ...(o.cor || {}) }, f100 = (v) => (v * 100).toFixed(1), fsin = (v) => (v > 0 ? '+' : '') + (v * 100).toFixed(0);
-  const nome = its.length > 1 ? `${its.length} clipes` : `${esc(o.midia)} · ${its[0].tipo === 'trecho' ? 'V1' : 'V' + ((o.pista || 0) + 2)}`, atual = filtroDe(o.cor);
-  el.innerHTML = `<div class="lum-alvo">Clipe: <b>${nome}</b></div>
-    <label>Filtro pronto<select data-lum-preset><option value="nenhum" ${atual === 'nenhum' ? 'selected' : ''}>Nenhum</option>${Object.entries(FILTROS).map(([k, d]) => `<option value="${k}" ${atual === k ? 'selected' : ''}>${d[0]}</option>`).join('')}${atual === '' ? '<option value="" selected>Personalizado</option>' : ''}</select></label>
-    ${sec('lb', 'Básico', '<p class="dica" style="margin:0">Cor</p>' + barraLum('Temperatura', 'temperatura', c.temperatura, -1, 1, 0.01, f100) + barraLum('Tonalidade', 'tonalidade', c.tonalidade, -1, 1, 0.01, f100) + barraLum('Saturação', 'saturacao', c.saturacao, 0, 2, 0.01, f100)
-      + '<p class="dica" style="margin:4px 0 0">Luz</p>' + barraLum('Exposição', 'exposicao', c.exposicao, -1, 1, 0.01, (v) => (v > 0 ? '+' : '') + (+v * 1.5).toFixed(2)) + barraLum('Contraste', 'contraste', c.contraste, 0.5, 1.5, 0.01, (v) => ((v - 1) * 200).toFixed(0))
-      + barraLum('Realces', 'realces', c.realces, -1, 1, 0.01, fsin) + barraLum('Sombras', 'sombras', c.sombras, -1, 1, 0.01, fsin) + barraLum('Brancos', 'brancos', c.brancos, -1, 1, 0.01, fsin) + barraLum('Pretos', 'pretos', c.pretos, -1, 1, 0.01, fsin)
-      + barraLum('Brilho', 'brilho', c.brilho, -0.3, 0.3, 0.01, fsin))}
-    ${sec('lc', 'Criativo', barraLum('Vibração', 'vibracao', c.vibracao, -1, 1, 0.01, fsin) + barraLum('Nitidez', 'nitidez', c.nitidez, -1, 1, 0.01, fsin) + barraLum('Desbotado', 'desbotado', c.desbotado, 0, 1, 0.01, (v) => (v * 100).toFixed(0)))}
-    ${sec('lv', 'Vinheta', barraLum('Quantidade', 'vinheta', c.vinheta, 0, 1, 0.01, (v) => (v * 100).toFixed(0)))}
-    <div class="linha-botoes"><button data-acao="cor-zerar" ${its.some((s) => (itemDe(s) || {}).cor) ? '' : 'disabled'}>Redefinir</button></div>
-    <p class="dica">Duplo clique numa barra volta ela pro normal.${its.length > 1 ? ' Mexe em todos os selecionados.' : ''}</p>`;
-}
 function setCor(o, k, v) { const cor = { ...(o.cor || {}) }; if (Math.abs(v - COR0[k]) < 1e-9) delete cor[k]; else cor[k] = v; if (Object.keys(cor).length) o.cor = cor; else delete o.cor; }
 
 // ---------- v7.26: painéis redimensionáveis (Exibir > Painéis no tamanho padrão volta) ----------
-const CHAVE_LAYOUT = 'kbeditor:layout';
+const CHAVE_LAYOUT = 'kbeditor:layout727'; // v7.27: painel da esquerda ganhou as abas na lateral (tamanho guardado antes ficava estreito)
 let layoutTam = (() => { try { return JSON.parse(localStorage.getItem(CHAVE_LAYOUT) || '{}') || {}; } catch (e) { return {}; } })();
 const largo = () => innerWidth > 1100;
 function limiteLayout(k, v) {
-  const W = innerWidth - 8 - 10, H = innerHeight - 8, ce = layoutTam.ce || 270, cd = layoutTam.cd || 320;
-  const lim = { ce: [180, Math.min(620, W - 360 - cd)], cd: [240, Math.min(660, W - 360 - ce)], lt: [150, H - 38 - 9 - 220] }[k];
+  const W = innerWidth - 8 - 10, H = innerHeight - 8, ce = layoutTam.ce || 390, cd = layoutTam.cd || 330;
+  const lim = { ce: [250, Math.min(680, W - 360 - cd)], cd: [240, Math.min(660, W - 360 - ce)], lt: [150, H - 38 - 9 - 220] }[k];
   return Math.round(Math.min(Math.max(v, lim[0]), Math.max(lim[0], lim[1])));
 }
 function aplicarLayout() { const s = $('app').style; for (const k of ['ce', 'cd', 'lt']) { if (layoutTam[k]) s.setProperty('--' + k, limiteLayout(k, layoutTam[k]) + 'px'); else s.removeProperty('--' + k); } }
@@ -2891,8 +3472,10 @@ const CMD = {
   zMais: { nome: 'Aproximar a linha do tempo', teclas: ['='], g: 'Exibir', fn: () => zoom(pxs * 1.3) },
   zMenos: { nome: 'Afastar a linha do tempo', teclas: ['-'], g: 'Exibir', fn: () => zoom(pxs / 1.3) },
   ajustar: { nome: 'Ajustar a linha do tempo à tela', teclas: ['\\'], g: 'Exibir', fn: ajustarTimeline },
-  painelEfeitos: { nome: 'Navegador de efeitos', g: 'Exibir', fn: () => { abaSons = 'efeitos'; sons(); } },
-  painelLumetri: { nome: 'Lumetri (cor)', g: 'Exibir', fn: () => { abaProps = 'lumetri'; props(); } },
+  painelEfeitos: { nome: 'Efeitos', g: 'Exibir', fn: () => abrirAbaE('efeitos') },
+  painelTrans: { nome: 'Transições', g: 'Exibir', fn: () => abrirAbaE('transicoes') },
+  painelFiltros: { nome: 'Filtros', g: 'Exibir', fn: () => abrirAbaE('filtros') },
+  painelLumetri: { nome: 'Cor do clipe (Lumetri)', g: 'Exibir', fn: abrirCor },
   layoutPadrao: { nome: 'Painéis no tamanho padrão', g: 'Exibir', fn: layoutPadrao, mostrar: largo },
   atalhos: { nome: 'Atalhos do teclado', teclas: ['Ctrl+Alt+K', 'F1'], g: 'Ajuda', fn: () => janelaAtalhos(), global: true },
   sobre: { nome: 'Sobre o Zaza Edit', g: 'Ajuda', fn: () => janelaSobre() },
@@ -2908,13 +3491,17 @@ function subTransicao(i) {
 }
 function subFiltro(alvos) { alvos = alvos || alvosCor(); const atual = alvos.length === 1 ? filtroDe((itemDe(alvos[0]) || {}).cor) : null; return [{ rot: 'Nenhum', marcado: atual === 'nenhum', fn: () => aplicarFiltro(alvos, 'nenhum') }].concat(Object.entries(FILTROS).map(([k, d]) => ({ rot: d[0], marcado: atual === k, fn: () => aplicarFiltro(alvos, k) }))); }
 function subEfeitoTrecho(alvos) { alvos = alvos || alvosCor(); const o = alvos.length === 1 ? itemDe(alvos[0]) || {} : {}; return Object.entries(FX_TRECHO).map(([k, d]) => ({ rot: d[0], marcado: k === 'aproximar' || k === 'afastar' ? (o.movimento || {}).tipo === k : k === 'balanco' ? !!o.balanco : k === 'congelar' ? !!o.congelar : !!o.espelhar, fn: () => efeitoTrecho(k, alvos) })); }
+function subFxClipe(alvos) { alvos = alvos || alvosCor(); const o = alvos.length === 1 ? itemDe(alvos[0]) || {} : {}; return Object.entries(FXC).map(([k, d]) => ({ rot: d.nome, marcado: (o.fx || []).some((f) => f.tipo === k), fn: () => addFxClipe(k, alvos) })); }
+function subFormato() { const a = formatoAtual(); return Object.entries(FORMATOS).map(([k, f]) => ({ rot: f[2], marcado: a === k, fn: () => mudarFormato(k) })); }
+function mudarFormato(k) { if (k === formatoAtual()) return; mudar(() => { trocarFormato(k); textoAtual = null; tudo(); }); aviso(`Formato: ${FORMATOS[k][2]}`); }
+$('bt-formato').onclick = (e) => { const b = $('bt-formato'), r = b.getBoundingClientRect(); if (document.querySelector('.menu-pop')) return fecharMenus(); abrirMenu([{ titulo: 'Formato do vídeo' }, ...subFormato()], r.left, r.top - 4); };
 const NOMES_MENU = { arquivo: 'Arquivo', editar: 'Editar', clipe: 'Clipe', sequencia: 'Sequência', exibir: 'Exibir', ajuda: 'Ajuda' };
 const MENUS = {
   arquivo: () => [C('importar'), C('salvar'), C('sincronizar'), '-', C('voltar')],
   editar: () => [C('desfazer'), C('refazer'), '-', C('recortar'), C('copiar'), C('colar'), C('duplicar'), '-', C('apagar'), C('apagarRipple'), '-', C('selTudo'), C('desmarcar')],
-  clipe: () => [C('cortar'), C('aparaIni'), C('aparaFim'), '-', C('vinculo'), C('desativar'), C('mudo'), '-', C('transPadrao'), { rot: 'Transição de entrada', sub: () => subTransicao() }, { rot: 'Filtro de cor', sub: () => subFiltro() }, { rot: 'Efeito no trecho', sub: () => subEfeitoTrecho() }, C('painelLumetri', { rot: 'Abrir no Lumetri' })],
-  sequencia: () => [C('ferSel'), C('ferNav'), C('ima'), C('varios'), '-', C('addTexto'), { rot: 'Efeito na agulha', sub: () => Object.entries(FX).map(([k, d]) => ({ rot: d.nome, fn: () => addEfeito(k) })) }, '-', C('fecharVazios'), C('irAnt'), C('irProx')],
-  exibir: () => [C('tocar'), C('inicio'), C('fim'), '-', C('zMais'), C('zMenos'), C('ajustar'), '-', C('cheia'), '-', C('painelEfeitos'), C('painelLumetri'), C('layoutPadrao')],
+  clipe: () => [C('cortar'), C('aparaIni'), C('aparaFim'), '-', C('vinculo'), C('desativar'), C('mudo'), '-', C('transPadrao'), { rot: 'Transição de entrada', sub: () => subTransicao() }, { rot: 'Efeito no clipe', sub: () => subFxClipe() }, { rot: 'Filtro', sub: () => subFiltro() }, { rot: 'Movimento do trecho', sub: () => subEfeitoTrecho() }, C('painelLumetri')],
+  sequencia: () => [{ rot: 'Formato do vídeo', sub: subFormato }, '-', C('ferSel'), C('ferNav'), C('ima'), C('varios'), '-', C('addTexto'), { rot: 'Efeito na agulha (camada)', sub: () => Object.entries(FX).map(([k, d]) => ({ rot: d.nome, fn: () => addEfeito(k) })).concat(['-'], Object.entries(FXC).map(([k, d]) => ({ rot: d.nome, fn: () => addFxCamada(k, T) }))) }, '-', C('fecharVazios'), C('irAnt'), C('irProx')],
+  exibir: () => [C('tocar'), C('inicio'), C('fim'), '-', C('zMais'), C('zMenos'), C('ajustar'), '-', C('cheia'), '-', C('painelEfeitos'), C('painelTrans'), C('painelFiltros'), C('painelLumetri'), C('layoutPadrao')],
   ajuda: () => [C('atalhos'), C('sobre')],
 };
 function abrirMenuBarra(nome, b) { fecharMenus(); menuDe = nome; b.classList.add('on'); const r = b.getBoundingClientRect(); abrirMenu(MENUS[nome](), r.left, r.bottom + 2); }
@@ -2938,9 +3525,10 @@ function itensCtx(e) {
       C('apagar'), C('apagarRipple', { mostrar: sel.tipo === 'trecho' }), { rot: `Fechar o vazio antes (${curto(vz)})`, fn: () => fecharVazio(sel.i), mostrar: vz > 0 }, '-',
       C('vinculo', { mostrar: video || !!o.vinculo }), C('desativar', { mostrar: sel.tipo !== 'trecho' }), C('mudo', { mostrar: video && temSom(o) && !o.vinculo, rot: o.mudo ? 'Com som' : 'Sem som' }), '-',
       { rot: 'Transição de entrada', sub: () => subTransicao(sel.i), mostrar: sel.tipo === 'trecho' && s1 },
-      { rot: 'Filtro de cor', sub: () => subFiltro(selecionados().filter((s) => s.tipo === 'trecho' || s.tipo === 'sobre')), mostrar: video },
-      { rot: 'Efeito no trecho', sub: () => subEfeitoTrecho(selecionados()), mostrar: video },
-      { rot: 'Abrir no Lumetri', fn: () => { abaProps = 'lumetri'; props(); }, mostrar: video },
+      { rot: 'Filtro', sub: () => subFiltro(selecionados().filter((s) => s.tipo === 'trecho' || s.tipo === 'sobre')), mostrar: video },
+      { rot: 'Movimento do trecho', sub: () => subEfeitoTrecho(selecionados()), mostrar: video },
+      { rot: 'Efeito no clipe', sub: () => subFxClipe(selecionados()), mostrar: video },
+      { rot: 'Cor do clipe (Lumetri)', fn: abrirCor, mostrar: video },
     ];
   }
   if (t.closest('#trilho')) {
@@ -2948,7 +3536,7 @@ function itensCtx(e) {
     return [
       { rot: `Colar aqui (${curto(tempo)})`, tecla: 'Ctrl+V', fn: () => { parar(); irPara(tempo); colar(tempo); }, off: !prancheta },
       { rot: 'Fechar este vazio', fn: () => fecharVazio(k), mostrar: k >= 0 }, C('fecharVazios', { mostrar: k < 0 && P.trechos.some((x) => vazioAntes(x) > 0) }),
-      '-', { rot: 'Texto aqui', fn: () => { parar(); irPara(tempo); addLegenda(); } }, { rot: 'Efeito aqui', sub: () => Object.entries(FX).map(([f, d]) => ({ rot: d.nome, fn: () => addEfeito(f, tempo) })) },
+      '-', { rot: 'Texto aqui', fn: () => { parar(); irPara(tempo); addLegenda(); } }, { rot: 'Efeito aqui (camada)', sub: () => Object.entries(FX).map(([f, d]) => ({ rot: d.nome, fn: () => addEfeito(f, tempo) })).concat(['-'], Object.entries(FXC).map(([f, d]) => ({ rot: d.nome, fn: () => addFxCamada(f, tempo) }))) },
       '-', C('selTudo'), C('ajustar'), C('ima'),
     ];
   }
@@ -3079,7 +3667,7 @@ function botaoElo() { // ícone do Ctrl+L: elo partido quando o selecionado est�
   b.innerHTML = `<svg><use href="#${solto ? 'i-elo-solto' : 'i-elo'}"/></svg>`; b.classList.toggle('on', solto);
   b.title = solto ? 'Agrupar vídeo e som de novo (Ctrl+L)' : 'Desagrupar vídeo e som (Ctrl+L)';
 }
-function tudo() { if (P.efeitos && !P.efeitos.length) delete P.efeitos; aplicarFormato(); textoAtual = null; desenharTimeline(); props(); sons(); botoesHist(); botaoElo(); telaMarca(); guardar(); }
+function tudo() { if (P.efeitos && !P.efeitos.length) delete P.efeitos; if (P.granulado != null) migrarProjeto(P); aplicarFormato(); textoAtual = null; desenharTimeline(); props(); sons(); botoesHist(); botaoElo(); telaMarca(); guardar(); }
 
 // ---------- edição guardada sozinha (10/11: o Zaza salvou a página e a edição se perdeu) ----------
 // Guarda no navegador a cada mudança; ao reabrir a mesma página, volta onde parou.
@@ -3093,7 +3681,7 @@ function sujo() { return JSON.stringify(P) !== ultimoBaixado; }
 (function recuperar() {
   let salvo = null;
   try { salvo = localStorage.getItem(CHAVE); } catch (e) { }
-  if (salvo && salvo !== ORIGINAL && !window.__SEM_RECUPERAR) { // online: o GitHub é a versão certa
+  if (salvo && salvo !== ORIGINAL && salvo !== P_INICIAL && !window.__SEM_RECUPERAR) { // online: o GitHub é a versão certa
     try { pilhaD.push(JSON.stringify(P)); P = JSON.parse(salvo); setTimeout(() => aviso('Voltei na tua edição de antes (Ctrl+Z volta pro original)'), 300); } catch (e) { }
   }
 })();
@@ -3566,6 +4154,6 @@ function ligarNuvem() {
 })();
 </script>
 
-<!-- editor v7.26 -->
+<!-- editor v7.27 -->
 </body>
 </html>

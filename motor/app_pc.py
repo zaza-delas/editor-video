@@ -5,7 +5,9 @@ v2 (tela inicial): ao abrir, mostra o menu (inicio.html) com projetos recentes e
 (nome + formato + arquivos). O editor continua sendo o editor_modelo.html, sem nenhuma alteração:
 abre em /?projeto=<nome>.
 """
+import ctypes
 import http.server
+import importlib
 import sys
 import json
 import mimetypes
@@ -19,6 +21,7 @@ import threading
 import time
 import unicodedata
 import urllib.parse
+import uuid
 import webbrowser
 
 if os.name == "nt":  # rodando pelo pythonw (sem console): git/ffmpeg/powershell não podem abrir janela preta
@@ -33,6 +36,7 @@ if os.name == "nt":  # rodando pelo pythonw (sem console): git/ffmpeg/powershell
 
     subprocess.Popen = _PopenSemJanela  # subprocess.run usa o Popen por baixo
 
+EH_WINDOWS = os.name == "nt"
 AQUI = os.path.dirname(os.path.abspath(__file__))
 RAIZ = os.path.dirname(AQUI)
 PASTA_PROJETOS = os.path.normpath(os.path.join(RAIZ, "..", "editor-video-projetos", "projetos"))
@@ -427,6 +431,223 @@ def faixa_de_audio(cam, faixa):
                 pass
 
 
+# ------------------------------------------------------------------ importar XML (v7.27)
+# O trabalho todo está em motor/importar_xml.py (o mesmo que os agentes rodam no servidor). Aqui só: escolher o
+# arquivo/pasta com o diálogo do Windows, receber o arquivo arrastado (upload) e mostrar no editor a mídia que faltou.
+
+def _ix():
+    if AQUI not in sys.path:
+        sys.path.insert(0, AQUI)
+    import importar_xml
+    return importar_xml
+
+
+def _leve_se_video(cam):
+    if tipo_da(os.path.splitext(cam)[1]) == "video":
+        leve_pronta(cam)  # cópia leve já começa (igual ao guardar_midia)
+
+
+PS_ESCOLHER = r"""
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Windows.Forms
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+$dono = New-Object System.Windows.Forms.Form
+$dono.TopMost = $true; $dono.ShowInTaskbar = $false; $dono.Opacity = 0; $dono.StartPosition = 'CenterScreen'
+$dono.Show(); $dono.Activate()
+if ('__TIPO__' -eq 'pasta') {
+  $d = New-Object System.Windows.Forms.FolderBrowserDialog
+  $d.Description = 'Pasta onde estão as mídias do XML (procura nas subpastas também)'
+  $d.ShowNewFolderButton = $false
+  $r = $d.ShowDialog($dono); $saida = $d.SelectedPath
+} else {
+  $d = New-Object System.Windows.Forms.OpenFileDialog
+  $d.Title = 'Importar XML (Premiere / Final Cut 7 / Zaza Edit)'
+  $d.Filter = 'XML ou zip (*.xml;*.zip)|*.xml;*.zip|Todos os arquivos (*.*)|*.*'
+  $r = $d.ShowDialog($dono); $saida = $d.FileName
+}
+$dono.Close()
+if ($r -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $saida }
+"""
+
+
+def escolher_nativo(tipo):
+    """Diálogo do Windows: tipo 'xml' (arquivo .xml/.zip) ou 'pasta'. Devolve o caminho, "" se cancelou,
+    None se não tem diálogo aqui (a página usa o <input type=file>). Janela própria: diálogo do pywebview
+    (fica preso na janela do Zaza Edit); plano B (Edge --app): diálogo do Windows pelo PowerShell."""
+    if JANELA_PROPRIA[0]:
+        try:
+            import webview
+            if webview.windows:
+                w = webview.windows[0]
+                fd = getattr(webview, "FileDialog", None)
+                if tipo == "pasta":
+                    r = w.create_file_dialog(fd.FOLDER if fd else webview.FOLDER_DIALOG)
+                else:
+                    r = w.create_file_dialog(fd.OPEN if fd else webview.OPEN_DIALOG, allow_multiple=False,
+                                             file_types=("XML ou zip (*.xml;*.zip)", "Todos os arquivos (*.*)"))
+                if not r:
+                    return ""
+                return str(r[0] if isinstance(r, (list, tuple)) else r)
+        except Exception as e:
+            registrar(f"diálogo do pywebview: {e!r}")
+    if EH_WINDOWS:
+        try:
+            r = subprocess.run(["powershell", "-NoProfile", "-STA", "-ExecutionPolicy", "Bypass", "-Command",
+                                PS_ESCOLHER.replace("__TIPO__", "pasta" if tipo == "pasta" else "xml")],
+                               capture_output=True, timeout=1800, creationflags=SEM_JANELA)
+            if r.returncode == 0:
+                return r.stdout.decode("utf-8", "replace").strip().lstrip("\ufeff")
+            registrar(f"diálogo do PowerShell: código {r.returncode} {r.stderr.decode('utf-8', 'replace')[-400:]}")
+        except Exception as e:
+            registrar(f"diálogo do PowerShell: {e!r}")
+    return None
+
+
+def importar_xml_app(arquivo, nome_original=None):
+    """(código HTTP, resposta) da importação de um .xml/.zip pra pasta de projetos."""
+    ix = _ix()
+    try:
+        r = ix.importar(arquivo, destino=PASTA_PROJETOS, ao_copiar=_leve_se_video, nome_original=nome_original)
+        r["pasta"] = os.path.basename(r["pasta"])
+        return 200, r
+    except ix.ErroImportar as e:
+        return 400, {"ok": False, "erro": str(e)}
+    except Exception as e:
+        registrar(f"importar XML {arquivo}: {e!r}")
+        return 500, {"ok": False, "erro": f"Não consegui importar esse XML ({type(e).__name__}: {e}). Manda o arquivo pro King Bot olhar."}
+
+
+def receber_arquivo(leitor, tamanho, sufixo):
+    """Grava o corpo do POST num temporário (em pedaços) e devolve o caminho; None se veio cortado."""
+    fd, tmp = tempfile.mkstemp(prefix="zaza_import_", suffix=sufixo)
+    restante = tamanho
+    with os.fdopen(fd, "wb") as f:
+        while restante > 0:
+            b = leitor.read(min(1 << 20, restante))
+            if not b:
+                break
+            f.write(b)
+            restante -= len(b)
+    if restante > 0:
+        os.remove(tmp)
+        return None
+    return tmp
+
+
+def extra_importacao(nome):
+    """Script pro editor quando o projeto veio de um XML com mídia faltando ou avisos ainda não vistos."""
+    try:
+        info = _ix().ler_info(pasta_do(nome))
+    except Exception:
+        info = None
+    if not info or not (info.get("faltando") or (info.get("avisos") and not info.get("visto"))):
+        return ""
+    return EXTRA_IMPORTACAO.replace("__NOME__", js_seguro(nome)).replace("__INFO__", js_seguro(info))
+
+
+EXTRA_IMPORTACAO = """
+<style>
+#zx-imp { position: fixed; z-index: 9000; right: 14px; bottom: 14px; width: min(440px, calc(100vw - 28px)); max-height: 70vh; overflow: auto;
+  background: #1d1d21; color: #e8e8ed; border: 1px solid #3a3a46; border-left: 3px solid #e8a33d; border-radius: 8px; padding: 12px 14px;
+  font: 13px/1.45 system-ui, "Segoe UI", sans-serif; box-shadow: 0 10px 30px rgba(0,0,0,.55); }
+#zx-imp.ok { border-left-color: #2d7ff9; }
+#zx-imp b { display: block; font-size: 14px; margin-bottom: 4px; padding-right: 22px; }
+#zx-imp ul { margin: 6px 0 8px; padding-left: 18px; }
+#zx-imp li { margin: 1px 0; word-break: break-word; }
+#zx-imp .fraco { color: #8c8c98; }
+#zx-imp .bts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+#zx-imp button { font: inherit; color: inherit; background: #26262c; border: 1px solid #3a3a46; border-radius: 6px; padding: 6px 11px; cursor: pointer; }
+#zx-imp button.pri { background: #2d7ff9; border-color: #2d7ff9; color: #fff; font-weight: 600; }
+#zx-imp button:disabled { opacity: .5; cursor: default; }
+#zx-imp .fechar { position: absolute; top: 6px; right: 6px; padding: 0 8px; background: transparent; border-color: transparent; font-size: 18px; line-height: 24px; }
+#zx-imp .msg { margin-top: 6px; color: #9fd08a; }
+#zx-imp .msg.erro { color: #ff6b6b; }
+</style>
+<script>
+/* v7.27 Importar XML: mídia que não veio com o XML + avisos do que não deu pra trazer (app_pc injeta). */
+(function () {
+  const NOME = __NOME__; let INFO = __INFO__;
+  const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const d = document.createElement('div'); d.id = 'zx-imp'; document.body.appendChild(d);
+  let verAvisos = !(INFO.faltando || []).length;
+  function desenhar(msg, erro) {
+    const f = INFO.faltando || [], av = INFO.avisos || [];
+    d.classList.toggle('ok', !f.length);
+    let h = '<button class="fechar" title="Fechar" data-a="fechar">&times;</button>';
+    if (f.length) {
+      h += `<b>Faltam ${f.length} mídia${f.length > 1 ? 's' : ''} do XML</b><div class="fraco">O projeto abriu sem ${f.length > 1 ? 'elas' : 'ela'}. Aponte a pasta onde ${f.length > 1 ? 'estão' : 'está'} (procura nas subpastas também) que o Zaza Edit copia e liga.</div>`;
+      h += '<ul>' + f.slice(0, 8).map((x) => `<li title="${esc(x.caminho)}">${esc(x.procurar)}</li>`).join('') + (f.length > 8 ? `<li class="fraco">+${f.length - 8}</li>` : '') + '</ul>';
+    } else {
+      h += `<b>Importado de ${esc(INFO.origem || 'XML')}</b>`;
+    }
+    if (av.length && verAvisos) h += '<div class="fraco">O que não deu pra trazer:</div><ul>' + av.map((x) => `<li>${esc(x)}</li>`).join('') + '</ul>';
+    h += '<div class="bts">';
+    if (f.length) h += '<button class="pri" data-a="pasta">Procurar na pasta...</button>';
+    if (av.length && !verAvisos) h += `<button data-a="avisos">Avisos (${av.length})</button>`;
+    if (!f.length) h += '<button data-a="visto">Entendi</button>';
+    h += '</div>';
+    if (msg) h += `<div class="msg${erro ? ' erro' : ''}">${esc(msg)}</div>`;
+    d.innerHTML = h;
+  }
+  async function salvarAntes() {  // religar recarrega a página: não perde edição
+    try {
+      if (typeof sujo === 'function' && sujo()) {
+        await fetch('/api/salvar/' + encodeURIComponent(NOME), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(P) });
+        ultimoBaixado = JSON.stringify(P);
+      }
+    } catch (e) { }
+  }
+  function fim(r) {
+    if (!r.ok) return desenhar(r.erro || 'Não consegui.', true);
+    const ach = (r.achados || []).length;
+    INFO.faltando = r.faltando || [];
+    if (!ach) return desenhar('Não achei nenhuma delas nessa pasta.', true);
+    desenhar(`Achei ${ach}. Abrindo de novo...`);
+    setTimeout(() => location.reload(), 600);
+  }
+  function pelaPagina() {  // sem diálogo do Windows (ou ele falhou): a pasta vem pelo navegador e só os arquivos certos sobem
+    const inp = document.createElement('input'); inp.type = 'file'; inp.webkitdirectory = true; inp.multiple = true;
+    inp.onchange = async () => {
+      const quer = new Set((INFO.faltando || []).map((x) => x.procurar.toLowerCase()));
+      const arqs = [...inp.files].filter((f) => quer.has(f.name.toLowerCase()));
+      if (!arqs.length) return desenhar('Não achei nenhuma delas nessa pasta.', true);
+      await salvarAntes();
+      let r = { ok: true, achados: [], faltando: INFO.faltando };
+      for (let i = 0; i < arqs.length; i++) {
+        desenhar(`Copiando ${i + 1}/${arqs.length}: ${arqs[i].name}...`);
+        try { r = await (await fetch('/api/religar-arquivo/' + encodeURIComponent(NOME) + '/' + encodeURIComponent(arqs[i].name), { method: 'POST', body: arqs[i] })).json(); }
+        catch (e) { r = { ok: false, erro: 'Erro no envio de ' + arqs[i].name }; }
+        if (!r.ok) return desenhar(r.erro, true);
+      }
+      r.achados = arqs.map((f) => f.name); fim(r);
+    };
+    inp.click();
+  }
+  d.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-a]'); if (!b) return;
+    const a = b.dataset.a;
+    if (a === 'fechar') return d.remove();
+    if (a === 'avisos') { verAvisos = true; return desenhar(); }
+    if (a === 'visto') { fetch('/api/importacao-visto/' + encodeURIComponent(NOME), { method: 'POST' }).catch(() => {}); return d.remove(); }
+    if (a === 'pasta') {
+      b.disabled = true;
+      let r = {};
+      try { r = await (await fetch('/api/escolher?tipo=pasta')).json(); } catch (err) { r = {}; }
+      if (r.ok && r.caminho) {
+        await salvarAntes();
+        desenhar('Procurando e copiando (vídeo grande demora)...');
+        try { fim(await (await fetch('/api/religar/' + encodeURIComponent(NOME), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pasta: r.caminho }) })).json()); }
+        catch (err) { desenhar('Não consegui copiar.', true); }
+      } else if (r.ok) { desenhar(); }  // cancelou
+      else pelaPagina();
+    }
+  });
+  desenhar();
+})();
+</script>
+"""
+
+
 # ------------------------------------------------------------------ git
 
 def sincronizar_git():
@@ -517,11 +738,17 @@ def aplicar_atualizacao():
 
 
 def reiniciar(porta):
-    """Sobe de novo o próprio app (código novo) na mesma porta, sem abrir outra janela."""
-    os.environ["EDITOR_SEM_JANELA"] = "1"
+    """Sobe de novo o próprio app (código novo) na mesma porta.
+    Edge --app: a janela é do Edge e continua aberta (a página só recarrega), então o novo sobe sem janela.
+    Janela própria (v7.27): a janela é deste processo e morre junto; o novo abre a janela dele na tela inicial."""
     os.environ["EDITOR_PORTA"] = str(porta)
+    if JANELA_PROPRIA[0]:
+        os.environ.pop("EDITOR_SEM_JANELA", None)
+        os.environ["EDITOR_ABRIR"] = "inicio"
+    else:
+        os.environ["EDITOR_SEM_JANELA"] = "1"
     time.sleep(0.8)  # deixa a resposta chegar na página
-    if os.name == "nt":  # Windows não tem exec de verdade: abre o novo e fecha este (a porta fica livre)
+    if EH_WINDOWS:  # Windows não tem exec de verdade: abre o novo e fecha este (a porta fica livre)
         subprocess.Popen([sys.executable, os.path.abspath(__file__)], cwd=RAIZ)
         os._exit(0)
     os.execv(sys.executable, [sys.executable, os.path.abspath(__file__)])
@@ -539,6 +766,25 @@ EXTRA_EDITOR = """
 (function () {
   const NOME = %(nome)s, ARQUIVOS = %(midias)s;
   setInterval(() => fetch('/api/vivo').catch(() => {}), 20000);  // app fecha sozinho quando a janela fecha
+  // v7.27 janela própria: fechar a janela não roda o beforeunload, então o app precisa saber se tem edição não salva
+  window.__zazaProjeto = NOME;  // o "Sim, salvar" do fechar usa
+  const fetchOriginal = window.fetch;  // Salvar (botão/Ctrl+S) gravou no disco: deixa de contar como edição pendente
+  window.fetch = function (u, o) {
+    const pr = fetchOriginal.apply(this, arguments);
+    try {
+      if (typeof u === 'string' && u.indexOf('/api/salvar/') === 0 && o && typeof o.body === 'string') {
+        const corpo = o.body;
+        pr.then((r) => { if (r.ok) ultimoBaixado = corpo; }).catch(() => {});
+      }
+    } catch (e) { }
+    return pr;
+  };
+  let sujoAvisado = null;
+  setInterval(() => {
+    let s = false;
+    try { s = !!(NOME && typeof sujo === 'function' && sujo()); } catch (e) { }
+    if (s !== sujoAvisado) { sujoAvisado = s; fetch('/api/sujo?v=' + (s ? 1 : 0)).catch(() => { sujoAvisado = null; }); }
+  }, 1000);
   const pr = document.querySelector('.pr-badge');  // Zaza Edit: o ícone dele no lugar do "Pr"
   if (pr) { const im = document.createElement('img'); im.src = '/logo.png'; im.alt = 'Zaza Edit'; im.style.cssText = 'width:22px;height:22px;border-radius:5px'; pr.replaceWith(im); }
   // botão direito: nada do menu do navegador (fora de campo de texto); o menu do Zaza Edit entra na fase 2
@@ -648,6 +894,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             pass
 
     def _menu(self):
+        SUJO[0] = False  # página nova: a tela inicial não tem edição pendente
         arq = os.path.join(AQUI, "inicio.html")
         if not os.path.isfile(arq):
             return self._json(500, {"ok": False, "erro": "Faltou o motor/inicio.html"})
@@ -655,6 +902,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self._html(f.read())
 
     def _editor(self, proj_nome):
+        SUJO[0] = False  # página nova (a própria página avisa quando ficar com edição não salva)
         modelo = os.path.join(AQUI, "editor_modelo.html")
         css_path = os.path.join(AQUI, "estilo.css")
         with open(modelo, "r", encoding="utf-8") as f:
@@ -683,6 +931,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         html = html.replace("/*__CSS_QUADRO__*/", css).replace("/*ESTILO*/", css).replace("{{CSS}}", css)
         html = html.replace("/*__DADOS__*/null", js_seguro(dados))
         extra = EXTRA_EDITOR % {"nome": js_seguro(proj_nome), "midias": js_seguro(listar_midias(proj_nome))}
+        extra += extra_importacao(proj_nome)  # v7.27: mídia que faltou ao importar o XML
         antes, sep, depois = html.rpartition("</body>")
         html = (antes + extra + sep + depois) if sep else (html + extra)
         self._html(html)
@@ -700,6 +949,17 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
         if path == "/inicio":
             return self._menu()
+
+        if path == "/api/escolher":  # v7.27: diálogo do Windows (xml/zip ou pasta)
+            cam = escolher_nativo(qs.get("tipo", ["xml"])[0])
+            if cam is None:
+                return self._json(200, {"ok": False, "sem_dialogo": True})
+            return self._json(200, {"ok": True, "caminho": cam})
+
+        if path.startswith("/api/importacao/"):  # v7.27: avisos e mídia faltando de um projeto importado
+            nome = urllib.parse.unquote(path[len("/api/importacao/"):]).strip("/")
+            info = _ix().ler_info(pasta_do(nome)) if nome_valido(nome) else None
+            return self._json(200 if info else 404, {"ok": bool(info), "info": info})
 
         if path.startswith("/api/capa/"):  # miniatura do projeto na tela inicial
             nome = urllib.parse.unquote(path[len("/api/capa/"):]).strip("/")
@@ -723,6 +983,10 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
         if path == "/api/vivo":
             ULTIMO_VIVO[0] = time.time()
+            return self._json(200, {"ok": True})
+
+        if path == "/api/sujo":  # v7.27: a página avisa se tem edição não salva (a janela própria pergunta antes de fechar)
+            SUJO[0] = qs.get("v", ["0"])[0] == "1"
             return self._json(200, {"ok": True})
 
         if path == "/api/versao":
@@ -792,6 +1056,46 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                     return self._json(code, obj)
             return self._json(400, {"ok": False, "erro": "Pedido inválido"})
 
+        if path.startswith("/api/importar-arquivo/"):  # v7.27: XML/zip arrastado ou escolhido pela página (corpo = o arquivo)
+            nome_arq = os.path.basename(urllib.parse.unquote(path[len("/api/importar-arquivo/"):]).replace("\\", "/"))
+            ext = os.path.splitext(nome_arq)[1].lower()
+            if ext not in (".xml", ".zip"):
+                return self._json(400, {"ok": False, "erro": "Escolha um arquivo .xml (ou o .zip que o Zaza Edit gera)."})
+            tmp = receber_arquivo(self.rfile, length, ext)
+            if not tmp:
+                return self._json(400, {"ok": False, "erro": "O envio foi cortado no meio."})
+            try:
+                code, obj = importar_xml_app(tmp, nome_original=nome_arq)
+            finally:
+                try:
+                    os.remove(tmp)
+                except OSError:
+                    pass
+            return self._json(code, obj)
+
+        if path.startswith("/api/religar-arquivo/"):  # v7.27: mídia faltando que veio pela página (corpo = o arquivo)
+            partes = path[len("/api/religar-arquivo/"):].split("/")
+            if len(partes) == 2:
+                nome, arq = (urllib.parse.unquote(x) for x in partes)
+                if nome_valido(nome) and nome_valido(arq):
+                    tmp = receber_arquivo(self.rfile, length, os.path.splitext(arq)[1])
+                    if not tmp:
+                        return self._json(400, {"ok": False, "erro": "O envio foi cortado no meio."})
+                    pasta_tmp = tempfile.mkdtemp(prefix="zaza_religar_")
+                    try:
+                        cam = os.path.join(pasta_tmp, arq)
+                        os.replace(tmp, cam)
+                        ix = _ix()
+                        return self._json(200, ix.religar(pasta_do(nome), arquivos=[cam], ao_copiar=_leve_se_video))
+                    except Exception as e:
+                        return self._json(400, {"ok": False, "erro": str(e)})
+                    finally:
+                        import shutil
+                        shutil.rmtree(pasta_tmp, ignore_errors=True)
+                        if os.path.exists(tmp):
+                            os.remove(tmp)
+            return self._json(400, {"ok": False, "erro": "Pedido inválido"})
+
         raw = self.rfile.read(length) if length > 0 else b"{}"
 
         if path == "/api/novo":
@@ -832,6 +1136,45 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             code, obj = apagar_projeto(nome) if nome_valido(nome) else (400, {"ok": False, "erro": "Nome inválido"})
             return self._json(code, obj)
 
+        if path == "/api/importar":  # v7.27: {"caminho": ".../sequencia.xml" ou ".zip"} (veio do diálogo do Windows)
+            try:
+                cam = json.loads(raw.decode("utf-8")).get("caminho") or ""
+            except Exception:
+                cam = ""
+            if not cam or not os.path.isfile(cam):
+                return self._json(400, {"ok": False, "erro": "Arquivo não encontrado."})
+            code, obj = importar_xml_app(cam)
+            return self._json(code, obj)
+
+        if path.startswith("/api/religar/"):  # v7.27: {"pasta": "..."}: procura a mídia que faltou e copia pro projeto
+            nome = urllib.parse.unquote(path[len("/api/religar/"):]).strip("/")
+            try:
+                pasta = json.loads(raw.decode("utf-8")).get("pasta") or ""
+            except Exception:
+                pasta = ""
+            if not nome_valido(nome) or not pasta:
+                return self._json(400, {"ok": False, "erro": "Pedido inválido"})
+            ix = _ix()
+            try:
+                return self._json(200, ix.religar(pasta_do(nome), pasta, ao_copiar=_leve_se_video))
+            except ix.ErroImportar as e:
+                return self._json(400, {"ok": False, "erro": str(e)})
+            except Exception as e:
+                registrar(f"religar {nome}: {e!r}")
+                return self._json(500, {"ok": False, "erro": f"Não consegui copiar: {e}"})
+
+        if path.startswith("/api/importacao-visto/"):  # v7.27: "Entendi" nos avisos (não mostra mais ao abrir)
+            nome = urllib.parse.unquote(path[len("/api/importacao-visto/"):]).strip("/")
+            cam = os.path.join(pasta_do(nome), "importar.json") if nome_valido(nome) else ""
+            if cam and os.path.isfile(cam):
+                with _trava:
+                    with open(cam, encoding="utf-8") as f:
+                        info = json.load(f)
+                    info["visto"] = True
+                    with open(cam, "w", encoding="utf-8") as f:
+                        json.dump(info, f, ensure_ascii=False, indent=2)
+            return self._json(200, {"ok": True})
+
         if path == "/api/sincronizar":
             return self._json(200, sincronizar_git())
 
@@ -854,6 +1197,7 @@ class Servidor(socketserver.ThreadingTCPServer):
 
 
 def abrir_janela(url):
+    """Plano B (como até a v7.26): Edge/Chrome em modo app. A janela é do Edge, então o Windows agrupa e fixa como Edge."""
     for exe in [
         r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
         r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
@@ -867,11 +1211,17 @@ def abrir_janela(url):
 
 # ------------------------------------------------------------------ programa normal no Windows (v7.25)
 # Pedido do Zaza: abrir como programa, sem terminal. O atalho "Zaza Edit" (área de trabalho e menu Iniciar)
-# roda o pythonw.exe (Python sem console). Sem console não tem como fechar o servidor junto da janela,
+# roda o pythonw.exe (Python sem console). No plano B (Edge --app) não tem como fechar o servidor junto da janela,
 # então as páginas avisam que estão vivas (/api/vivo) e o app se fecha sozinho quando ninguém avisa mais.
 
 ULTIMO_VIVO = [time.time()]
 SEM_AVISO_FECHA = 180  # s; aba minimizada só roda timer 1x por minuto no Chrome/Edge
+SUJO = [False]           # a página do editor avisa (/api/sujo) se tem edição não salva
+JANELA_PROPRIA = [False]  # True quando a janela é a do pywebview (deste processo)
+
+PASTA_APP = os.path.join(os.environ.get("LOCALAPPDATA") or tempfile.gettempdir(), "ZazaEdit")
+ARQ_LOG = os.path.join(PASTA_APP, "app.log")
+_trava_log = threading.Lock()
 
 
 def log(*a):
@@ -882,6 +1232,19 @@ def log(*a):
             pass
 
 
+def registrar(msg):
+    """Diário do app em %LOCALAPPDATA%\\ZazaEdit\\app.log (pythonw não tem console; é por aqui que dá pra ver o que houve)."""
+    log(msg)
+    try:
+        with _trava_log:
+            os.makedirs(PASTA_APP, exist_ok=True)
+            modo = "w" if os.path.isfile(ARQ_LOG) and os.path.getsize(ARQ_LOG) > 256 * 1024 else "a"
+            with open(ARQ_LOG, modo, encoding="utf-8") as f:
+                f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + str(msg).rstrip() + "\n")
+    except Exception:
+        pass
+
+
 def vigia_fechar():
     while True:
         time.sleep(15)
@@ -889,27 +1252,437 @@ def vigia_fechar():
             os._exit(0)
 
 
-def criar_atalhos():
-    """Cria/atualiza o atalho 'Zaza Edit' (pythonw, sem terminal, com o ícone) na área de trabalho e no menu Iniciar."""
-    if os.name != "nt":
-        return
+# ------------------------------------------------------------------ janela própria (v7.27)
+# Pedido do Zaza: fixado na barra de tarefas aparecia o ícone e o nome do Edge ("Edge Browser"), porque a janela
+# era do processo do Edge. Agora a janela é deste processo (pywebview + WebView2, que já vem no Windows 11) e o
+# processo, a janela e os atalhos levam o mesmo AppUserModelID: o Windows agrupa e fixa como "Zaza Edit", com o
+# ícone dele, e clicar no fixado roda o pythonw app_pc.py. Na primeira vez o app instala o pywebview sozinho
+# (pip do mesmo Python, sem terminal). Se não der (sem internet, erro, sem WebView2), cai no Edge --app como antes.
+
+APP_ID = "ZazaDelas.ZazaEdit"
+ICO = os.path.join(RAIZ, "zaza_edit_B.ico")
+PASTA_WEBVIEW = os.path.join(PASTA_APP, "WebView2")       # cache/localStorage da janela própria
+PYWEBVIEW_PACOTE = "pywebview==6.2.1"  # versão lida com este código (usa winforms/edgechromium dela)
+MARCA_FALHOU = os.path.join(PASTA_APP, "janela-propria-falhou.txt")
+REPETIR_INSTALACAO = 6 * 3600  # s; sem internet não tenta o pip a cada abertura
+ESPERA_CARREGAR = 45  # s; janela própria que não carrega a página nesse tempo (WebView2 quebrado) cai no Edge
+
+# System.AppUserModel.* (propkey.h): fmtid {9F4C2855-...}, pid 2 RelaunchCommand, 3 RelaunchIconResource,
+# 4 RelaunchDisplayNameResource, 5 ID
+FMTID_APPUSERMODEL = "{9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3}"
+IID_IPROPERTYSTORE = "{886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99}"
+PID_COMANDO, PID_ICONE, PID_NOME, PID_ID = 2, 3, 4, 5
+
+
+class _GUID(ctypes.Structure):
+    _fields_ = [("d1", ctypes.c_uint32), ("d2", ctypes.c_uint16), ("d3", ctypes.c_uint16), ("d4", ctypes.c_ubyte * 8)]
+
+
+class _PROPERTYKEY(ctypes.Structure):
+    _fields_ = [("fmtid", _GUID), ("pid", ctypes.c_uint32)]
+
+
+class _PROPVARIANT(ctypes.Structure):  # só o caso texto (VT_LPWSTR); 24 bytes no Windows 64 bits
+    _fields_ = [("vt", ctypes.c_uint16), ("r1", ctypes.c_uint16), ("r2", ctypes.c_uint16), ("r3", ctypes.c_uint16),
+                ("p", ctypes.c_void_p), ("p2", ctypes.c_void_p)]
+
+
+def _guid(txt):
+    return _GUID.from_buffer_copy(uuid.UUID(txt).bytes_le)
+
+
+def _props_appid(alvo, pares):
+    """Grava textos System.AppUserModel.* no IPropertyStore de um atalho .lnk (alvo = caminho) ou de uma janela
+    (alvo = hwnd). pares = [(pid, texto)]. Levanta OSError se o Windows recusar."""
+    from ctypes import wintypes
+    ctypes.windll.ole32.CoInitializeEx(None, 2)  # STA; se a thread já tem COM, só segue
+    shell32 = ctypes.windll.shell32
+    iid, pps = _guid(IID_IPROPERTYSTORE), ctypes.c_void_p()
+    if isinstance(alvo, str):
+        f = shell32.SHGetPropertyStoreFromParsingName
+        f.argtypes = [wintypes.LPCWSTR, ctypes.c_void_p, ctypes.c_int, ctypes.POINTER(_GUID), ctypes.POINTER(ctypes.c_void_p)]
+        f.restype = ctypes.c_long
+        hr = f(alvo, None, 2, ctypes.byref(iid), ctypes.byref(pps))  # 2 = GPS_READWRITE
+    else:
+        f = shell32.SHGetPropertyStoreForWindow
+        f.argtypes = [wintypes.HWND, ctypes.POINTER(_GUID), ctypes.POINTER(ctypes.c_void_p)]
+        f.restype = ctypes.c_long
+        hr = f(alvo, ctypes.byref(iid), ctypes.byref(pps))
+    if hr < 0 or not pps.value:
+        raise OSError(f"sem property store (0x{hr & 0xFFFFFFFF:08X})")
+    tabela = ctypes.cast(pps, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p)))[0]  # vtable do IPropertyStore
+    Release = ctypes.WINFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p)(tabela[2])
+    SetValue = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p, ctypes.POINTER(_PROPERTYKEY),
+                                  ctypes.POINTER(_PROPVARIANT))(tabela[6])
+    Commit = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p)(tabela[7])
+    try:
+        for pid, texto in pares:
+            buf = ctypes.create_unicode_buffer(texto)
+            pv = _PROPVARIANT()
+            pv.vt, pv.p = 31, ctypes.addressof(buf)  # 31 = VT_LPWSTR (o Windows copia o texto)
+            chave = _PROPERTYKEY(_guid(FMTID_APPUSERMODEL), pid)
+            hr = SetValue(pps, ctypes.byref(chave), ctypes.byref(pv))
+            if hr < 0:
+                raise OSError(f"SetValue pid {pid} (0x{hr & 0xFFFFFFFF:08X})")
+        hr = Commit(pps)
+        if hr < 0 and isinstance(alvo, str):  # no atalho o Commit é o que grava o arquivo
+            raise OSError(f"Commit (0x{hr & 0xFFFFFFFF:08X})")
+    finally:
+        Release(pps)
+
+
+def definir_appid_processo():
+    """Antes de qualquer janela: as janelas deste processo agrupam como Zaza Edit, não como Python."""
+    try:
+        from ctypes import wintypes
+        f = ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID
+        f.argtypes, f.restype = [wintypes.LPCWSTR], ctypes.c_long
+        hr = f(APP_ID)
+        if hr < 0:
+            registrar(f"SetCurrentProcessExplicitAppUserModelID falhou (0x{hr & 0xFFFFFFFF:08X})")
+    except Exception as e:
+        registrar(f"AppUserModelID do processo: {e!r}")
+
+
+def exe_sem_console():
     exe = sys.executable
     pw = os.path.join(os.path.dirname(exe), "pythonw.exe")
-    if os.path.isfile(pw):
-        exe = pw
-    ico = os.path.join(RAIZ, "zaza_edit_B.ico")
+    return pw if os.path.isfile(pw) else exe
+
+
+def comando_relancar():
+    return f'"{exe_sem_console()}" "{os.path.abspath(__file__)}"'
+
+
+def _caixa(hwnd, texto, botoes):
+    """MessageBox do Windows com o título Zaza Edit. Devolve o botão (6 Sim, 7 Não, 2 Cancelar, 1 OK)."""
+    from ctypes import wintypes
+    f = ctypes.windll.user32.MessageBoxW
+    f.argtypes = [wintypes.HWND, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.UINT]
+    f.restype = ctypes.c_int
+    return f(hwnd or None, texto, "Zaza Edit", botoes)
+
+
+def com_aviso_preparando(trabalho):
+    """Roda trabalho() numa thread e, enquanto isso, mostra uma janelinha "Preparando..." (tkinter, se tiver)."""
+    res = {}
+
+    def alvo():
+        try:
+            res["v"] = trabalho()
+        except Exception as e:
+            registrar(f"preparando: {e!r}")
+
+    t = threading.Thread(target=alvo, daemon=True)
+    t.start()
+    try:
+        import tkinter as tk
+    except Exception:  # Python sem tkinter: a janelinha sai pelo PowerShell (WinForms), que todo Windows tem
+        proc = _aviso_powershell() if EH_WINDOWS else None
+        t.join()
+        if proc is not None:
+            try:
+                proc.kill()
+            except Exception:
+                pass
+        return res.get("v")
+    try:
+        raiz = tk.Tk()
+        raiz.title("Zaza Edit")
+        try:
+            raiz.iconbitmap(ICO)
+        except Exception:
+            pass
+        raiz.resizable(False, False)
+        raiz.configure(bg="#121215")
+        tk.Label(raiz, text="Preparando a janela do Zaza Edit...\nSó na primeira vez (pode levar 1 ou 2 minutos).",
+                 bg="#121215", fg="#e8e8ea", font=("Segoe UI", 11), padx=32, pady=24, justify="center").pack()
+        raiz.update_idletasks()
+        w, h = raiz.winfo_reqwidth(), raiz.winfo_reqheight()
+        raiz.geometry(f"+{(raiz.winfo_screenwidth() - w) // 2}+{(raiz.winfo_screenheight() - h) // 2}")
+        raiz.protocol("WM_DELETE_WINDOW", lambda: None)  # fechar a janelinha não interrompe a instalação
+
+        def olhar():
+            if t.is_alive():
+                raiz.after(300, olhar)
+            else:
+                raiz.destroy()
+
+        olhar()
+        raiz.mainloop()
+    except Exception as e:  # sem tkinter / sem tela: só espera
+        log(f"sem aviso de preparando: {e!r}")
+    t.join()
+    return res.get("v")
+
+
+def _aviso_powershell():
+    ico = f"$f.Icon=New-Object Drawing.Icon('{ICO}');" if os.path.isfile(ICO) else ""
+    ps = ("Add-Type -AssemblyName System.Windows.Forms;Add-Type -AssemblyName System.Drawing;"
+          "$f=New-Object Windows.Forms.Form;$f.Text='Zaza Edit';$f.Width=470;$f.Height=150;"
+          "$f.StartPosition='CenterScreen';$f.FormBorderStyle='FixedDialog';$f.MaximizeBox=$false;$f.MinimizeBox=$false;"
+          "$f.ControlBox=$false;$f.TopMost=$true;$f.BackColor=[Drawing.Color]::FromArgb(18,18,21);" + ico +
+          "$l=New-Object Windows.Forms.Label;$l.Dock='Fill';$l.TextAlign='MiddleCenter';"
+          "$l.ForeColor=[Drawing.Color]::FromArgb(232,232,234);$l.Font=New-Object Drawing.Font('Segoe UI',11);"
+          "$l.Text='Preparando a janela do Zaza Edit...'+[Environment]::NewLine+'Só na primeira vez (pode levar 1 ou 2 minutos).';"
+          "$f.Controls.Add($l);[Windows.Forms.Application]::Run($f)")
+    try:
+        return subprocess.Popen(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps],
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=SEM_JANELA)
+    except Exception as e:
+        log(f"sem aviso de preparando: {e!r}")
+        return None
+
+
+def _importar_pywebview():
+    try:
+        import webview
+        return webview
+    except Exception as e:
+        log(f"pywebview não carregou: {e!r}")
+        return None
+
+
+def _instalar_pywebview():
+    """pip install do pywebview no mesmo Python do app (python.exe com CREATE_NO_WINDOW: sem terminal na tela)."""
+    pasta = os.path.dirname(sys.executable)
+    py = next((c for c in (os.path.join(pasta, n) for n in ("python.exe", "python3", "python")) if os.path.isfile(c)),
+              sys.executable)
+    cmd = [py, "-m", "pip", "install", "--disable-pip-version-check", "--no-input", "--no-warn-script-location",
+           PYWEBVIEW_PACOTE]
+    amb = dict(os.environ, PYTHONIOENCODING="utf-8", PIP_NO_INPUT="1")
+
+    def roda(c):
+        r = subprocess.run(c, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=900,
+                           env=amb, creationflags=SEM_JANELA)
+        return r.returncode, (r.stdout or "") + (r.stderr or "")
+
+    try:
+        code, out = roda(cmd)
+        if code != 0 and "No module named pip" in out:
+            roda([py, "-m", "ensurepip", "--upgrade"])
+            code, out = roda(cmd)
+        if code != 0 and any(x in out for x in ("Permission", "Access is denied", "Acesso negado", "WinError 5")):
+            code, out = roda(cmd + ["--user"])
+        registrar(f"pip install {PYWEBVIEW_PACOTE}: código {code}\n{out[-2000:]}")
+        return code == 0
+    except Exception as e:
+        registrar(f"pip install {PYWEBVIEW_PACOTE} falhou: {e!r}")
+        return False
+
+
+def carregar_pywebview():
+    """O módulo webview, instalando na primeira vez. None = usar o Edge --app."""
+    wv = _importar_pywebview()
+    if wv is not None or not EH_WINDOWS:
+        return wv
+    try:
+        if time.time() - os.path.getmtime(MARCA_FALHOU) < REPETIR_INSTALACAO:
+            return None  # falhou há pouco (sem internet?): não segura a abertura de novo
+    except OSError:
+        pass
+    registrar("pywebview não instalado: instalando (só na primeira vez)")
+    if com_aviso_preparando(_instalar_pywebview):
+        importlib.invalidate_caches()
+        for k in [k for k in sys.modules if k == "webview" or k.startswith("webview.")]:
+            del sys.modules[k]
+        try:
+            import site
+            us = site.getusersitepackages()
+            if os.path.isdir(us) and us not in sys.path:
+                site.addsitedir(us)
+        except Exception:
+            pass
+        wv = _importar_pywebview()
+    try:
+        os.makedirs(PASTA_APP, exist_ok=True)
+        if wv is None:
+            with open(MARCA_FALHOU, "w", encoding="utf-8") as f:
+                f.write(time.strftime("%Y-%m-%d %H:%M:%S") + " pip ou import do pywebview falhou (ver app.log)\n")
+        elif os.path.isfile(MARCA_FALHOU):
+            os.remove(MARCA_FALHOU)
+    except OSError:
+        pass
+    return wv
+
+
+def _sem_zoom(win):
+    """Ctrl + roda do mouse e Ctrl +/-/0 não dão zoom na página (o pywebview 6 deixa o zoom do WebView2 ligado)."""
+    try:
+        from System import Func, Type
+        form = win.native
+
+        def faz():
+            try:
+                form.webview.CoreWebView2.Settings.IsZoomControlEnabled = False
+            except Exception as e:
+                registrar(f"zoom: {e!r}")
+
+        form.Invoke(Func[Type](faz))
+    except Exception as e:
+        registrar(f"zoom: {e!r}")
+
+
+JS_SALVAR_AO_FECHAR = """(function () {
+  try {
+    if (typeof P === 'undefined' || !window.__zazaProjeto) return -2;
+    var x = new XMLHttpRequest();
+    x.open('POST', '/api/salvar/' + encodeURIComponent(window.__zazaProjeto), false);
+    x.setRequestHeader('Content-Type', 'application/json');
+    x.send(JSON.stringify(P));
+    if (x.status === 200) { try { ultimoBaixado = JSON.stringify(P); } catch (e) { } }
+    return x.status;
+  } catch (e) { return -1; }
+})()"""
+
+
+def abrir_janela_propria(url):
+    """Abre a janela do Zaza Edit (pywebview/WebView2) e só volta quando ela fecha.
+    True = a janela abriu e já fechou (é hora de desligar). False = não deu: usar o Edge --app."""
+    if not EH_WINDOWS or os.environ.get("EDITOR_JANELA", "").lower() == "edge":
+        return False
+    webview = carregar_pywebview()
+    if webview is None:
+        return False
+    try:
+        from webview.platforms import winforms as wf  # carrega o .NET (pythonnet) e procura o WebView2
+        if not getattr(wf, "is_chromium", False):  # sem WebView2 o pywebview cairia no Internet Explorer: não
+            registrar("WebView2 não encontrado: abrindo pelo Edge --app")
+            return False
+    except Exception as e:
+        registrar(f"pywebview/.NET não carregou: {e!r}")
+        return False
+    try:
+        webview.settings["ALLOW_DOWNLOADS"] = True  # Baixar projeto: abre o "Salvar como" (sem isso o pywebview cancela)
+        webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True
+    except Exception as e:
+        registrar(f"settings do pywebview: {e!r}")
+
+    st = {"carregou": False, "falhou": False, "zoom": False, "salvando": False}
+    win = webview.create_window(
+        "Zaza Edit", url, width=1440, height=900, min_size=(1000, 620), maximized=True,
+        background_color="#121215",  # fundo da tela inicial: sem clarão branco ao abrir
+        text_select=True,    # o pywebview tira a seleção de texto da página toda se ficar False
+        draggable=True,      # e bloqueia arrastar <img>/<a> (miniaturas da mídia pra timeline)
+        zoomable=False)
+
+    def hwnd():
+        try:
+            return int(win.native.Handle.ToInt64())
+        except Exception:
+            return 0
+
+    def antes_de_mostrar():  # thread da janela, antes de ela aparecer: o botão já nasce como Zaza Edit
+        try:
+            pares = [(PID_ID, APP_ID), (PID_COMANDO, comando_relancar()), (PID_NOME, "Zaza Edit")]
+            if os.path.isfile(ICO):
+                pares.insert(1, (PID_ICONE, ICO + ",0"))
+            _props_appid(hwnd(), pares)
+        except Exception as e:
+            registrar(f"AppUserModelID da janela: {e!r}")
+
+    def carregou():  # a cada página carregada (tela inicial, editor)
+        st["carregou"] = True
+        if not st["zoom"]:
+            st["zoom"] = True
+            _sem_zoom(win)
+        try:
+            t = win.evaluate_js("document.title")
+            win.set_title(t if isinstance(t, str) and t.strip() and not t.startswith("__") else "Zaza Edit")
+        except Exception:
+            pass
+
+    def salvar_e_fechar():
+        try:
+            r = win.evaluate_js(JS_SALVAR_AO_FECHAR)
+        except Exception as e:
+            r = repr(e)
+        if r == 200:
+            SUJO[0] = False
+            win.destroy()
+        else:
+            registrar(f"salvar ao fechar: {r!r}")
+            st["salvando"] = False
+            _caixa(0, "Não consegui salvar o projeto. A janela continua aberta: tenta o Salvar (Ctrl+S).", 0x30 | 0x40000)
+
+    def fechando():  # thread da janela; False cancela o fechamento
+        if not SUJO[0] or st["falhou"]:
+            return True
+        if st["salvando"]:
+            return False
+        r = _caixa(hwnd(), "Salvar as mudanças do projeto antes de fechar?", 0x3 | 0x30)  # Sim/Não/Cancelar
+        if r == 6:  # Sim: salva pela página (não dá pra esperar a página aqui) e fecha depois
+            st["salvando"] = True
+            threading.Thread(target=salvar_e_fechar, daemon=True).start()
+            return False
+        return r == 7  # Não fecha sem salvar; Cancelar/X continua aberto
+
+    def vigia_carregar():  # WebView2 que não sobe deixa a janela em branco: fecha e vai pelo Edge
+        if not win.events.loaded.wait(ESPERA_CARREGAR):
+            st["falhou"] = True
+            registrar(f"a janela própria não carregou em {ESPERA_CARREGAR} s: abrindo pelo Edge --app")
+            try:
+                win.destroy()
+            except Exception:
+                pass
+
+    win.events.before_show += antes_de_mostrar
+    win.events.loaded += carregou
+    win.events.closing += fechando
+    threading.Thread(target=vigia_carregar, daemon=True).start()
+    JANELA_PROPRIA[0] = True
+    try:
+        from importlib.metadata import version
+        ver = version("pywebview")
+    except Exception:
+        ver = "?"
+    registrar(f"abrindo a janela própria (pywebview {ver}) em {url}")
+    try:
+        webview.start(gui="edgechromium", private_mode=False, storage_path=PASTA_WEBVIEW,
+                      icon=ICO if os.path.isfile(ICO) else None)
+    except Exception as e:
+        registrar(f"a janela própria deu erro: {e!r}")
+        if not st["carregou"]:
+            st["falhou"] = True
+    if st["falhou"]:
+        JANELA_PROPRIA[0] = False
+        return False
+    return True
+
+
+def criar_atalhos():
+    """Cria/atualiza o atalho 'Zaza Edit' (pythonw, sem terminal, com o ícone) na área de trabalho e no menu Iniciar,
+    com o AppUserModelID do app (v7.27): é por ele que o Windows fixa na barra como Zaza Edit e sabe como reabrir."""
+    if not EH_WINDOWS:
+        return
+    exe = exe_sem_console()
     script = os.path.abspath(__file__)
-    ps = ("$s=New-Object -ComObject WScript.Shell;"
+    ps = ("[Console]::OutputEncoding=[Text.Encoding]::UTF8;"
+          "$s=New-Object -ComObject WScript.Shell;"
           "foreach($d in @([Environment]::GetFolderPath('Desktop'),(Join-Path $env:APPDATA 'Microsoft\\Windows\\Start Menu\\Programs'))){"
           "$l=$s.CreateShortcut((Join-Path $d 'Zaza Edit.lnk'));"
           f"$l.TargetPath='{exe}';$l.Arguments='\"{script}\"';$l.WorkingDirectory='{RAIZ}';"
-          + (f"$l.IconLocation='{ico}';" if os.path.isfile(ico) else "")
-          + "$l.Description='Zaza Edit: editor de vídeo';$l.Save()}")
+          + (f"$l.IconLocation='{ICO}';" if os.path.isfile(ICO) else "")
+          + "$l.Description='Zaza Edit: editor de vídeo';$l.Save();Write-Output $l.FullName}")
     try:
-        subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps],
-                       capture_output=True, timeout=30, creationflags=SEM_JANELA)
-    except Exception:
-        pass
+        r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps],
+                           capture_output=True, timeout=30, creationflags=SEM_JANELA)
+    except Exception as e:
+        registrar(f"atalhos: {e!r}")
+        return
+    linhas = r.stdout.decode("utf-8", "replace").replace("\ufeff", "").splitlines()
+    caminhos = [x.strip() for x in linhas if x.strip().lower().endswith(".lnk")]
+    ok = 0
+    for cam in caminhos:
+        try:
+            if os.path.isfile(cam):
+                _props_appid(cam, [(PID_ID, APP_ID)])
+                ok += 1
+        except Exception as e:
+            registrar(f"AppUserModelID no atalho {cam}: {e!r}")
+    if ok < 2:
+        registrar(f"atalhos com AppUserModelID: {ok} de {len(caminhos)} (powershell {r.returncode}: "
+                  f"{r.stderr.decode('utf-8', 'replace')[-500:]})")
 
 
 def puxar_projetos():
@@ -922,6 +1695,8 @@ def puxar_projetos():
 
 
 def main():
+    if EH_WINDOWS:
+        definir_appid_processo()
     porta = int(os.environ.get("EDITOR_PORTA") or 0)  # reinício depois de atualizar: mesma porta
     for _ in range(20):
         try:
@@ -931,20 +1706,25 @@ def main():
             time.sleep(0.25)
     else:
         httpd = Servidor(("127.0.0.1", 0), Handler)
-    with httpd:
-        port = httpd.server_address[1]
-        url = f"http://127.0.0.1:{port}/"
-        log(f"Editor PC rodando em {url}")
-        if os.environ.get("EDITOR_SEM_JANELA") != "1":
-            threading.Timer(0.5, abrir_janela, args=[url]).start()
-        threading.Thread(target=criar_atalhos, daemon=True).start()
-        threading.Thread(target=puxar_projetos, daemon=True).start()
-        if not os.environ.get("EDITOR_NAO_FECHA"):
-            threading.Thread(target=vigia_fechar, daemon=True).start()
-        try:
-            httpd.serve_forever()
-        except KeyboardInterrupt:
-            pass
+    port = httpd.server_address[1]
+    url = f"http://127.0.0.1:{port}/"
+    abrir = os.environ.pop("EDITOR_ABRIR", "").lstrip("/")  # reinício da janela própria: volta na tela inicial
+    log(f"Editor PC rodando em {url}")
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    threading.Thread(target=criar_atalhos, daemon=True).start()
+    threading.Thread(target=puxar_projetos, daemon=True).start()
+    if os.environ.get("EDITOR_SEM_JANELA") != "1":
+        if abrir_janela_propria(url + abrir):
+            os._exit(0)  # a janela fechou: o app desliga na hora (sem esperar os 3 min do plano B)
+        abrir_janela(url + abrir)
+    ULTIMO_VIVO[0] = time.time()  # a instalação do pywebview pode ter levado minutos
+    if not os.environ.get("EDITOR_NAO_FECHA"):
+        threading.Thread(target=vigia_fechar, daemon=True).start()
+    try:
+        while True:
+            time.sleep(3600)
+    except KeyboardInterrupt:
+        pass
 
 
 if __name__ == "__main__":

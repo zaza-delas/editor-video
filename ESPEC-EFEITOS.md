@@ -86,3 +86,63 @@ Na página, o trecho aparece como 2 faixas ligadas (vídeo em V1, som em A1), co
 `cor` (trecho e clipe por cima) ganha, além de brilho/contraste/saturacao/temperatura: `exposicao, tonalidade, realces, sombras, brancos, pretos, vibracao, nitidez` (-1 a 1, 0 = normal), `desbotado` e `vinheta` (0 a 1). Só grava o que sai do normal. Fórmulas (página e render iguais), x = canal 0..1:
 1) x1 = clip(x·2^(1,5·exposicao)); 2) x2 = x1 + 0,15·pretos·(1-x1)^4 + 0,14·sombras·6,75·x1·(1-x1)^2 + 0,14·realces·6,75·x1^2·(1-x1) + 0,15·brancos·x1^4; 3) x3 = 0,2·d + x2·(1-0,28·d) (d = desbotado); 4) tonalidade t: R += 0,05t, G -= 0,10t, B += 0,05t.
 Depois eq (contraste, saturação × (1+0,6·vibracao), brilho), temperatura, nitidez (n>0 unsharp 5x5 amount 1,0n; n<0 desfoque sigma 3|n|) e por último vinheta: pixel × (1 - 0,8v·smoothstep(0,4; 1; distância do centro / meia diagonal)). No clipe por cima o render aproxima a vinheta com o filtro vignette.
+
+## v7.27 (pedido do Zaza 07/12/2026): Efeitos por clipe, Filtros e layout tipo CapCut
+Pedido dele: "efeito, filtro e transição são 3 coisas diferentes e deveriam ter 3 opções diferentes"; "granulado só aparece sem nenhum clipe selecionado e cai em todos os clipes, não faz sentido". Efeito = tipo aba Efeitos do CapCut (granulado, TV, olho de peixe...); Filtro = look de cor; Transição = no corte.
+
+### `fx` no trecho e no clipe por cima (`sobre`)
+Lista `fx`: efeitos que valem o clipe inteiro (andam com ele quando reordena, corta ou duplica: no corte os dois pedaços ficam com a lista). Item: `{"tipo": ..., "forca": 0..1, <campos do tipo>, "area": "cena"|"tela", "desativado": true}`. Só grava o que sai do padrão.
+- `area` (padrão `"cena"`): com `encaixe` `borrado`/`conter` (clipe em moldura), `cena` pega só a imagem do clipe, não o fundo borrado/faixas; `tela` pega o quadro inteiro naquele tempo. Sem moldura, tanto faz.
+- Ordem de aplicação: cor/filtro do clipe -> fx na ordem da lista -> (depois do clipe) textos por cima de tudo. Textos e balão nunca recebem fx.
+- Os mesmos tipos também valem na lista `efeitos` do projeto (camada com `de`/`ate` no tempo final, pega a tela toda naquele intervalo), como os punch/crash/... de v7.23.
+- Projeto antigo com `granulado` no projeto: render continua tratando como granulado em tudo. A página, ao abrir, converte em `{"tipo":"granulado","forca":g}` em cada trecho e apaga `P.granulado`.
+
+Tipos (forca padrão entre parênteses; "px" = px de 1080, escala com o lado menor). O render é a referência; a prévia da página imita (WebGL onde canvas 2D não dá) e pode ser aproximada nos detalhes aleatórios:
+| tipo | campos | o que faz |
+|---|---|---|
+| `granulado` | forca (0.3) | o ruído de v7.23.1 (meia resolução + overlay), agora por clipe. |
+| `tv_antiga` | forca (0.7) | linhas de varredura (1 linha escura a cada 3 px, opacidade 0.35f), tela curva (barril leve, sem borda preta), canais R/B separados 3f px na horizontal, vinheta 0.5f, ruído leve, brilho piscando ±3%f. |
+| `vhs` | forca (0.7), `texto` ("PLAY ▶", "" desliga), `data` (false) | cor vazando 6f px pro lado, saturação 0.85, 2 faixas horizontais (4% da altura) deslocadas 12f px descendo devagar, ruído; texto branco mono canto de cima à esquerda; data "DEZ 07 2026" embaixo à esquerda se `data`. |
+| `vigilancia` | forca (1), `modo` ("pb" ou "noturna"), `hora` ("02:14:07") | P&B (noturna: verde) com contraste 1.2, granulado 0.35, "● REC" vermelho piscando 1 Hz em cima à esquerda, relógio correndo a partir de `hora` em cima à direita, 4 cantos de mira brancos, vinheta 0.4. forca = mistura com o original nas cores. |
+| `rgb` | forca (0.5), `pulsar` (false) | vermelho pra um lado e azul pro outro, 10f px; `pulsar` multiplica por abs(sin(2π·2·t)). |
+| `olho_peixe` | forca (0.6) | estufa o centro (barril), forte em 1; zoom de compensação pra não aparecer borda preta. |
+| `filme_antigo` | forca (0.7) | sépia (mistura f), 1 a 3 riscos verticais finos por quadro, poeira (pontos), brilho oscilando ±5%f, granulado 0.25. |
+| `brilho_suave` | forca (0.5) | partes claras irradiam: desfoque forte (sigma 20 px) das áreas acima de 60% de brilho, misturado em screen com opacidade 0.6f. |
+| `vazamento_luz` | forca (0.6) | mancha laranja/vermelha (gradiente radial) atravessando o quadro da esquerda pra direita em ciclos de 4 s, screen com opacidade 0.7f. |
+| `cor_isolada` | forca (1), `cor` ("#d02020"), `tolerancia` (0.25) | tudo P&B menos a cor escolhida (mistura f). |
+| `pixelizar` | `bloco` (0.04 = fração do lado menor), `ret` (opcional {x,y,w,h} frações) | mosaico na tela/cena toda ou só no retângulo. |
+| `barras_cinema` | `proporcao` (2.39) | faixas pretas em cima e embaixo até a proporção; entram nos primeiros 0.3 s e saem nos últimos 0.3 s. |
+| `rastro` | forca (0.5) | cópias transparentes seguindo o movimento (quadro anterior misturado, decaimento 0.6+0.3f). |
+| `onda` | forca (0.5) | ondulação horizontal senoidal: amplitude 12f px, comprimento de onda 25% da altura, 1 ciclo/s. |
+| `negativo` | forca (1) | cores invertidas (mistura f). Normalmente curto, na camada `efeitos`. |
+| `contorno` | forca (1) | só as bordas brancas sobre fundo escuro (raio-X); mistura f com o original. |
+
+### Filtros = presets de `cor`
+Filtro continua sendo um conjunto de valores de `cor` (Lumetri, v7.26), agora com 2 campos novos (tom dividido, como Shadow/Highlight Tint do Lumetri):
+- `tom_sombras` e `tom_realces`: `{"matiz": 0..360, "forca": 0..1}`. Render: colorbalance com sombras (rs,gs,bs) e realces (rh,gh,bh) = 0.3·forca·(c - média(c)), c = RGB do matiz com saturação e valor 1. Página imita: peso sombras (1-L)², realces L² (L = luma), pixel += peso·0.3·forca·(c - média(c)).
+Lista de filtros da aba (página): os 8 de v7.26 + teal_orange (sombras matiz 190, realces 30), thriller_verde, bleach_bypass, frio_investigacao, quente_dourado, filme_desbotado, sepia, vivido_pop (página define os valores; render só lê `cor`). Mesmos nomes repetidos ficam um só.
+
+### Premiere
+`fx` e os filtros novos vão no marcador "Leia" (tipo, clipe e tempo), como os outros. `negativo` pode virar Invert, `pixelizar` Mosaic se for fácil; senão Leia.
+
+### Render: números exatos (motor/efeitos.py, v7.27)
+Sem mudar campo nem semântica: é como o render faz cada tipo, pra prévia imitar. f = `forca` (já com o padrão do tipo), k = lado menor do QUADRO / 1080 (px abaixo são "px de 1080"), w x h = tamanho da área (a cena do clipe em moldura, o clipe por cima, ou a tela), T = segundos desde o começo do clipe (na camada `efeitos`, desde `de`; o congelado continua contando). "Mistura f" = resultado·f + original·(1-f).
+- Onde entra: trecho com moldura e `area` cena: o efeito vai só na imagem do clipe (cor/espelhar vão nos dois lados, efeito depois da cor), antes de juntar com o fundo; sem moldura ou `tela`: no quadro inteiro do trecho, depois de cor, vinheta, movimento/balanço/congelar. Na sobra de uma transição cruzada (dissolver/chicote) o clipe já aparece com os efeitos (T continua o do clipe: negativo antes de B começar). Clipe por cima: `cena` = só o clipe (a transparência do PNG volta por cima depois; efeitos que entortam, como onda/olho de peixe, não entortam a transparência); `tela` = vira um item da camada `efeitos` de `em` a `em`+duração (pega o vídeo e todos os clipes por cima naquele tempo). Camada `efeitos`: o efeito vale do quadro round(de·fps) até round(ate·fps) (exclusive). Textos e balão sempre por cima, sem efeito.
+- `granulado`: fonte cinza em meia resolução, noise c0s=40 temporal uniforme, ampliada bilinear, blend overlay com opacidade 0,2 + 0,6·f (igual v7.23.1).
+- `olho_peixe`: K = 0,8·f. Origem do pixel = centro + d·(1 + K·r²), r = distância do centro / meia diagonal (1 no canto) (filtro lenscorrection, bilinear); depois zoom s = raiz de s³ − s² − K = 0 (×1,002 de folga), que leva o canto de volta ao canto: nunca aparece preto. (f=0,6 → K 0,48, s 1,32; f=1 → K 0,8, s 1,45.)
+- `tv_antiga`: barril igual ao olho de peixe com K = 0,15·f; vermelho round(3fk) px pra esquerda e azul pra direita; brilho + 0,03f·(0,5 sin(2π·9,1T) + 0,5 sin(2π·23,3T + 0,7)); granulado 0,1; máscara preta: linha escura = a última de cada período de max(2, round(3k)) px, alfa 0,35f, combinada com a vinheta v7.26 de força 0,5f (alfa = 1 − (1 − linha)(1 − vinheta)).
+- `vhs`: planos de cor (U e V) deslocados d = round(6fk) px pra direita; saturação 0,85; 2 faixas de altura round(0,04h) deslocadas round(12fk) px pra direita, topo em y = ((y0 + v·T)·h) mod (h − altura da faixa) com (y0, v) = (0,15, 0,07) e (0,62, 0,11); granulado 0,2; texto (padrão "PLAY ▶") em fontes/DejaVuSansMono-Bold.ttf, branco, 46k px, canto em (56k, 56k), sombra preta 60% deslocada 2k px; `data`: data do dia do render no formato "DEZ 07 2026", mesmo tamanho, embaixo à esquerda (56k da borda).
+- `vigilancia`: matriz de cor = luma (0,299 R + 0,587 G + 0,114 B) em todos os canais (pb) ou × (0,25, 1, 0,3) por canal (noturna), mistura f com a original; contraste 1,2; granulado 0,35; vinheta v7.26 força 0,4; mira: 4 cantos em L brancos (alfa 235/255) com margem 5% do lado menor da área, braço 9%, espessura max(2, round(4k)) px; "● REC" #ff2a2a 44k px em (margem+28k, margem+26k), aceso quando (T mod 1) < 0,5; relógio HH:MM:SS = `hora` + T, branco, 44k px, alinhado à direita na mesma altura.
+- `rgb`: d = 10fk px: vermelho pra esquerda d, azul pra direita d (bordas esticadas). `pulsar`: d·|sin(2π·2·T)| em 6 degraus.
+- `filme_antigo`: matriz sépia (0,393 0,769 0,189 / 0,349 0,686 0,168 / 0,272 0,534 0,131) mistura f com a identidade; brilho + 0,05f·(0,6 sin(2π·5,3T) + 0,4 sin(2π·11,7T + 1,3)); 3 riscos verticais de largura max(2, round(2k)) px e altura toda (claro #e8e8e8 55%, escuro #101010 45%, claro #e0e0e0 50%), x = w·(0,08 + 0,84·aleatório que troca a cada 0,5 s) + 3k·sin(1,7·quadro + i), visíveis em 100% / 50% / 25% dos quadros; 6 pontos de poeira escuros de diâmetro max(2, round(5k)) px, cada um em 50% dos quadros, lugar novo a cada quadro; granulado 0,25.
+- `brilho_suave`: em meia resolução, cada canal max(0, (v − 153)·2,5) (acima de 60%), desfoque gaussiano sigma 10k (= 20 px em resolução cheia), screen em RGB com opacidade 0,6f.
+- `vazamento_luz`: mancha de diâmetro D = 1,3h, a = (1 − dist/(D/2))^1,6, cor (255a, 150a^1,5, 45a^2,5) sobre preto, centro a 40% da altura, borda esquerda em x = −D + (w + D)·(T mod 4)/4; screen em RGB com opacidade 0,7f.
+- `cor_isolada`: colorhold (RGB) com similaridade = `tolerancia`, borda suave = min(0,2, tolerancia/2), mistura f.
+- `pixelizar`: bloco = max(2, round(`bloco`·lado menor da área)) px, média por bloco com a grade começando no canto de cima à esquerda da área (ou do `ret`). `ret` em frações da área.
+- `barras_cinema`: altura de cada barra = (h − w/`proporcao`)/2 arredondada pra par (nada se < 2 px); u = smoothstep(clip(T/0,3)·clip((dur − T)/0,3)), dur = duração do clipe (na camada, ate − de); a barra de cima desce de fora (y = −barra·(1 − u)) e a de baixo sobe (y = h − barra·u).
+- `rastro`: média dos últimos 8 quadros com peso d^idade (d = 0,6 + 0,3f; idade 0 = quadro atual), dividida pela soma dos pesos.
+- `onda`: x de origem = x + A·sin(2π(y/λ − T)), A = round(12fk) px (inteiro), λ = round(0,25h); borda espelhada (sem preto). A onda desce 1 comprimento por segundo.
+- `negativo`: Y, U e V viram v + f·(255 − 2v).
+- `contorno`: edgedetect (limiares 0,06 / 0,2), bordas brancas sobre preto, mistura f.
+- Tom dividido (`tom_sombras`/`tom_realces`): colorbalance logo depois da temperatura (antes de nitidez e vinheta). c = RGB do matiz (saturação e valor 1); sombras rs,gs,bs e realces rh,gh,bh = 0,3·forca·(c − média(c)). Ex.: teal_orange (190, 30) com forca 1: sombras (−0,183, 0,067, 0,117), realces (0,15, 0, −0,15).
+- Encode: com granulado no projeto ou qualquer efeito com ruído (granulado, tv_antiga, vhs, vigilancia, filme_antigo) em trecho, clipe por cima ou camada, o mp4 final sai em veryfast crf 20 (rascunho crf 26), como o granulado de v7.23.1.

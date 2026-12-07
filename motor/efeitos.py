@@ -12,7 +12,10 @@ Números (pesquisa de 06/12/2026, pesquisa-efeitos/relatorio.md): px de referên
 quadro com lado menor 1080; k = lado menor / 1080 escala tudo.
 """
 import math
+import os
 import random
+import re
+import tempfile
 
 _cont = [0]
 
@@ -268,7 +271,7 @@ def _c(cor, k, padrao=0.0):
 def filtro_cor(cor, sobre=False):
     """Cor estilo Lumetri (v7.26), mesma ordem e fórmulas da prévia (editor_modelo.html), com vírgula no fim ou ''.
     1) lutrgb: exposição, tons (pretos/sombras/realces/brancos), desbotado, tonalidade;
-    2) eq: contraste, saturação (x vibração), brilho; 3) temperatura; 4) nitidez/desfoque.
+    2) eq: contraste, saturação (x vibração), brilho; 3) temperatura; 3b) tom dividido (v7.27); 4) nitidez/desfoque.
     A vinheta do trecho é feita à parte (vinheta()); no clipe por cima vai aproximada aqui (filtro vignette)."""
     if not cor:
         return ""
@@ -291,6 +294,9 @@ def filtro_cor(cor, sobre=False):
     if abs(te) > 1e-3:
         kelvin = 6500 - 3000 * te if te > 0 else 6500 - 9000 * te  # quente = luz mais baixa em K
         f.append(f"colortemperature=temperature={kelvin:.0f}:pl=0.5")
+    td = tom_dividido(cor)  # v7.27: tom dividido (sombras/realces), depois da temperatura
+    if td:
+        f.append(td[:-1])
     n = _c(cor, "nitidez")
     if n > 1e-3:
         f.append(f"unsharp=5:5:{min(1.5, 1.0 * n):.3f}:5:5:0")
@@ -348,3 +354,405 @@ DUR_TRANSICAO = {  # (horizontal, vertical)
     "flash": (0.3, 0.25), "glitch": (0.27, 0.2), "desfoque": (0.5, 0.35),
 }
 CRUZADAS = {"dissolver", "chicote"}
+
+
+# ================================================================ v7.27: efeitos por clipe (`fx`), tipo aba Efeitos do CapCut
+# Cada efeito é uma cadeia que entra num rótulo e sai em outro, no tamanho do que recebe (w x h: a cena do
+# clipe ou a tela inteira). Nada de entrada extra de arquivo (cada uma custa ~25 MB): fontes de cor/ruído e
+# máscaras de 1 quadro são geradas dentro do grafo. Tempo do efeito T = tempo do clipe (t0 = tempo do 1º
+# quadro que entra; na sobra de uma transição cruzada ele é negativo ou passa do fim).
+# Números de cada fórmula no ESPEC-EFEITOS.md (seção v7.27, "Render: números").
+
+TIPOS_FX = ("granulado", "tv_antiga", "vhs", "vigilancia", "rgb", "olho_peixe", "filme_antigo", "brilho_suave",
+            "vazamento_luz", "cor_isolada", "pixelizar", "barras_cinema", "rastro", "onda", "negativo", "contorno")
+RUIDO_FX = {"granulado", "tv_antiga", "vhs", "vigilancia", "filme_antigo"}  # encode final veryfast (ver render.encode_final)
+FORCA_FX = {"granulado": 0.3, "tv_antiga": 0.7, "vhs": 0.7, "vigilancia": 1.0, "rgb": 0.5, "olho_peixe": 0.6,
+            "filme_antigo": 0.7, "brilho_suave": 0.5, "vazamento_luz": 0.6, "cor_isolada": 1.0, "rastro": 0.5,
+            "onda": 0.5, "negativo": 1.0, "contorno": 1.0}
+FONTE_MONO = "DejaVuSansMono-Bold.ttf"  # tem ▶ e ● (VHS, vigilância); fica em fontes/
+MESES = ["JAN", "FEV", "MAR", "ABR", "MAI", "JUN", "JUL", "AGO", "SET", "OUT", "NOV", "DEZ"]
+
+
+def fx_ativos(lista):
+    """Itens de `fx` que valem (tipo conhecido, não desativado)."""
+    return [e for e in (lista or []) if isinstance(e, dict) and e.get("tipo") in TIPOS_FX and not e.get("desativado")]
+
+
+def forca(e):
+    v = e.get("forca")
+    return max(0.0, min(1.0, float(FORCA_FX.get(e.get("tipo"), 1.0) if v is None else v)))
+
+
+def _hash(n, s):
+    """Pseudoaleatório 0..1 a partir do número do quadro (expressão do ffmpeg), igual em toda rodada."""
+    return f"mod(abs(sin(({n})*12.9898+{s * 78.233:.3f}))*43758.5453,1)"
+
+
+def _mistura(rin, rout, f, cadeia):
+    """cadeia(r1, r2) aplicada e misturada com o original na proporção f (1 = só o efeito)."""
+    if f >= 0.999:
+        return cadeia(rin, rout)
+    i = _id("mx")
+    out = [f"[{rin}]split[{i}a][{i}b]"]
+    out += cadeia(f"{i}a", f"{i}c")
+    out.append(f"[{i}c][{i}b]blend=all_mode=normal:all_opacity={f:.3f}:shortest=1,format=yuv420p[{rout}]")
+    return out
+
+
+def _mascara(w, h, F, r, a):
+    """Fonte de 1 quadro RGBA calculada uma vez (geq); o overlay repete o último quadro até o fim."""
+    return f"color=c=black:s={w}x{h}:r={F}:d={1 / F:.5f},format=rgba,geq=r='{r}':g='{r}':b='{r}':a='{a}',format=yuva420p"
+
+
+def _vinheta_alfa(w, h, v):
+    """Alfa (0-255) da vinheta de v7.26: 0.8 v smoothstep(0.4, 1, d), d = distância do centro / meia diagonal."""
+    dd = f"(hypot(X-{w / 2:.1f},Y-{h / 2:.1f})/{(w * w + h * h) ** 0.5 / 2:.3f})"
+    u = f"clip(({dd}-0.4)/0.6,0,1)"
+    return f"255*{0.8 * v:.4f}*{u}*{u}*(3-2*{u})"
+
+
+def _barril(rin, rout, w, h, K):
+    """Barril (estufa o centro) sem borda preta: lenscorrection k1=K (r normalizado: 1 = canto) e zoom s,
+    a raiz de s^3 - s - K = 0, que leva o canto do quadro de volta ao canto (nada amostrado fora)."""
+    if K <= 1e-4:
+        return [f"[{rin}]null[{rout}]"]
+    s = 1.0
+    for _ in range(40):
+        s -= (s ** 3 - s * s - K) / (3 * s * s - 2 * s)
+    s *= 1.002  # meio pixel de folga
+    zw, zh = par_(w * s), par_(h * s)
+    return [f"[{rin}]lenscorrection=cx=0.5:cy=0.5:k1={K:.4f}:k2=0:i=bilinear,"
+            f"scale={zw}:{zh}:flags=bicubic,crop={w}:{h}:{(zw - w) // 2}:{(zh - h) // 2}[{rout}]"]
+
+
+def par_(n):
+    n = int(math.ceil(n))
+    return n + (n % 2)
+
+
+def _texto(c, txt, x, y, tam, cor, extra="", sombra=True):
+    """drawtext com a fonte mono de fontes/ (texto num arquivo: sem dor de cabeça com escape)."""
+    if not c.get("fonte") or not os.path.exists(c["fonte"]):
+        return ""
+    arq = os.path.join(c["tmp"], f"fxtxt_{_id('t')}.txt")
+    with open(arq, "w", encoding="utf-8") as f:
+        f.write(txt)
+    esc = lambda p: p.replace("\\", "/").replace(":", "\\:").replace("'", "\\'")
+    sb = f":shadowcolor=black@0.6:shadowx={max(1, round(2 * c['k']))}:shadowy={max(1, round(2 * c['k']))}" if sombra else ""
+    return (f",drawtext=fontfile='{esc(c['fonte'])}':textfile='{esc(arq)}':fontsize={max(8, round(tam))}:"
+            f"fontcolor={cor}:x={x}:y={y}{sb}{extra}")
+
+
+# ---- um por tipo: fn(rin, rout, e, c) com c = {w, h, F, k, t0, dur, tmp, fonte}
+
+def fx_granulado(rin, rout, e, c):
+    out = granulado(rin, rout, forca(e), c["w"], c["h"], c["F"])
+    return out or [f"[{rin}]null[{rout}]"]
+
+
+def fx_negativo(rin, rout, e, c):
+    f = forca(e)
+    ex = f"clip(val+{f:.3f}*(255-2*val),0,255)"
+    return [f"[{rin}]lutyuv=y='{ex}':u='{ex}':v='{ex}'[{rout}]"]
+
+
+def fx_rgb(rin, rout, e, c):
+    d = 10 * forca(e) * c["k"]
+    if not e.get("pulsar"):
+        di = max(1, round(d))
+        return [f"[{rin}]rgbashift=rh={-di}:bh={di}:edge=smear[{rout}]"]
+    # pulsar: d * |sin(2π·2·T)|, em 6 degraus (um rgbashift ligado por degrau)
+    out, atual = [], rin
+    T = f"(t+{c['t0']:.4f})"
+    for j in range(1, 7):
+        di = max(1, round(d * j / 6))
+        prox = _id("rg")
+        out.append(f"[{atual}]rgbashift=rh={-di}:bh={di}:edge=smear:enable='eq(round(abs(sin(2*PI*2*{T}))*6),{j})'[{prox}]")
+        atual = prox
+    out.append(f"[{atual}]null[{rout}]")
+    return out
+
+
+def fx_olho_peixe(rin, rout, e, c):
+    return _barril(rin, rout, c["w"], c["h"], 0.8 * forca(e))
+
+
+def fx_onda(rin, rout, e, c):
+    """x de origem = x + A sin(2π (y/λ - T)): A = 12f px, λ = 25% da altura, 1 ciclo/s. displace com mapa em
+    yuv444p (o deslocamento vale igual nos 3 planos) e borda espelhada (sem preto)."""
+    w, h, F = c["w"], c["h"], c["F"]
+    A = max(1, round(12 * forca(e) * c["k"]))
+    lam = max(4, round(0.25 * h))
+    i = _id("on")
+    ex = f"128+{A}*sin(2*PI*Y/{lam})"
+    return [f"color=c=black:s=2x{h + lam}:r={F}:d={1 / F:.5f},format=yuv444p,geq=lum='{ex}':cb='{ex}':cr='{ex}',"
+            f"loop=loop=-1:size=1,setpts=N/{F}/TB,crop=2:{h}:0:'{lam}-mod((n/{F}+{c['t0']:.4f})*{lam},{lam})',"
+            f"scale={w}:{h}:flags=neighbor[{i}x]",
+            f"color=c=black:s={w}x{h}:r={F}:d={1 / F:.5f},format=yuv444p,geq=lum=128:cb=128:cr=128,"
+            f"loop=loop=-1:size=1,setpts=N/{F}/TB[{i}y]",
+            f"[{rin}]format=yuv444p[{i}i]",
+            f"[{i}i][{i}x][{i}y]displace=edge=mirror,format=yuv420p[{rout}]"]
+
+
+def fx_pixelizar(rin, rout, e, c):
+    w, h = c["w"], c["h"]
+    b = max(2, round(float(e.get("bloco", 0.04) or 0.04) * min(w, h)))
+    r = e.get("ret")
+    if not r:
+        return [f"[{rin}]pixelize=w={b}:h={b}[{rout}]"]
+    x0 = max(0, min(w - 2, round(float(r.get("x", 0)) * w)))
+    y0 = max(0, min(h - 2, round(float(r.get("y", 0)) * h)))
+    rw = max(2, min(w - x0, round(float(r.get("w", 0.3)) * w)))
+    rh = max(2, min(h - y0, round(float(r.get("h", 0.3)) * h)))
+    i = _id("px")
+    return [f"[{rin}]split[{i}a][{i}b]", f"[{i}b]crop={rw}:{rh}:{x0}:{y0},pixelize=w={b}:h={b}[{i}c]",
+            f"[{i}a][{i}c]overlay={x0}:{y0}[{rout}]"]
+
+
+def fx_barras_cinema(rin, rout, e, c):
+    w, h, F = c["w"], c["h"], c["F"]
+    prop = max(0.2, float(e.get("proporcao", 2.39) or 2.39))
+    hb = int(round((h - w / prop) / 4)) * 2  # par: o overlay em yuv420 arredonda y pra par
+    if hb < 2:
+        return [f"[{rin}]null[{rout}]"]
+    T = f"(n/{F}+{c['t0']:.4f})"
+    dur = max(c["dur"], 1 / F)
+    u = f"(clip({T}/0.3,0,1)*clip(({dur:.4f}-{T})/0.3,0,1))"
+    U = curva_s(u)
+    i = _id("bc")
+    return [f"color=c=black:s={w}x{hb}:r={F}[{i}t]", f"color=c=black:s={w}x{hb + 2}:r={F}[{i}u]",  # a de baixo sobra 2 px pra fora
+            f"[{rin}][{i}t]overlay=x=0:y='-{hb}+{hb}*{U}':eval=frame:shortest=1[{i}m]",
+            f"[{i}m][{i}u]overlay=x=0:y='{h}-{hb}*{U}':eval=frame:shortest=1[{rout}]"]
+
+
+def fx_rastro(rin, rout, e, c):
+    """Eco: média dos últimos 8 quadros com peso d^idade, d = 0,6 + 0,3 f (o tmix normaliza pela soma)."""
+    d = 0.6 + 0.3 * forca(e)
+    n = 8
+    pesos = " ".join(f"{d ** (n - 1 - j):.4f}" for j in range(n))  # do mais velho pro atual
+    return [f"[{rin}]tmix=frames={n}:weights='{pesos}'[{rout}]"]
+
+
+def fx_cor_isolada(rin, rout, e, c):
+    cor = str(e.get("cor") or "#d02020").strip().lstrip("#")
+    if len(cor) == 3:
+        cor = "".join(ch * 2 for ch in cor)
+    if not re.fullmatch(r"[0-9a-fA-F]{6}", cor):
+        cor = "d02020"
+    tol = max(0.01, min(1.0, float(e.get("tolerancia", 0.25) or 0.25)))
+    return _mistura(rin, rout, forca(e), lambda a, b: [
+        f"[{a}]format=rgb24,colorhold=color=0x{cor}:similarity={tol:.3f}:blend={min(0.2, tol / 2):.3f},format=yuv420p[{b}]"])
+
+
+def fx_contorno(rin, rout, e, c):
+    return _mistura(rin, rout, forca(e), lambda a, b: [
+        f"[{a}]edgedetect=low=0.06:high=0.2:mode=wires,format=yuv420p[{b}]"])
+
+
+def fx_brilho_suave(rin, rout, e, c):
+    """Partes claras irradiam: (canal - 60%) x 2,5, desfoque sigma 20 px (feito em meia resolução, sigma 10),
+    misturado em screen com opacidade 0,6 f (em RGB planar)."""
+    w, h = c["w"], c["h"]
+    f = forca(e)
+    i = _id("bs")
+    return [f"[{rin}]split[{i}a][{i}b]",
+            f"[{i}b]scale={par_(w / 2)}:{par_(h / 2)},format=rgb24,lutrgb=r='clip((val-153)*2.5,0,255)':"
+            f"g='clip((val-153)*2.5,0,255)':b='clip((val-153)*2.5,0,255)',gblur=sigma={max(1.0, 10 * c['k']):.2f},"
+            f"scale={w}:{h},format=gbrp[{i}g]",
+            f"[{i}a]format=gbrp[{i}o]",
+            f"[{i}o][{i}g]blend=all_mode=screen:all_opacity={0.6 * f:.3f}:shortest=1,format=yuv420p[{rout}]"]
+
+
+def fx_vazamento_luz(rin, rout, e, c):
+    """Mancha radial laranja/vermelha (diâmetro 1,3 x altura, centro a 40% da altura) atravessando da esquerda
+    pra direita a cada 4 s, em screen com opacidade 0,7 f."""
+    w, h, F = c["w"], c["h"], c["F"]
+    f = forca(e)
+    D = par_(1.3 * h)
+    q = max(8, D // 4)
+    i = _id("vl")
+    a = f"pow(clip(1-hypot(X-{q / 2:.1f},Y-{q / 2:.1f})/{q / 2:.1f},0,1),1.6)"
+    T = f"(n/{F}+{c['t0']:.4f})"
+    return [f"color=c=black:s={q}x{q}:r={F}:d={1 / F:.5f},format=gbrp,"
+            f"geq=r='255*{a}':g='150*pow({a},1.5)':b='45*pow({a},2.5)',scale={D}:{D}:flags=bicubic,"
+            f"loop=loop=-1:size=1,setpts=N/{F}/TB[{i}m]",
+            f"color=c=black:s={w}x{h}:r={F},format=gbrp[{i}p]",
+            f"[{i}p][{i}m]overlay=x='-{D}+({w}+{D})*mod({T},4)/4':y='{0.4 * h - D / 2:.1f}':eval=frame:format=gbrp:shortest=1[{i}l]",
+            f"[{rin}]format=gbrp[{i}o]",
+            f"[{i}o][{i}l]blend=all_mode=screen:all_opacity={0.7 * f:.3f}:shortest=1,format=yuv420p[{rout}]"]
+
+
+def _riscos_poeira(rin, rout, c, n0):
+    """Filme antigo: 1 a 3 riscos verticais finos (posição muda a cada 0,5 s com tremidinha; o 2º aparece em
+    50% dos quadros, o 3º em 25%) e 6 grãos de poeira (cada um em 50% dos quadros, lugar novo a cada quadro)."""
+    w, h, F, k = c["w"], c["h"], c["F"], c["k"]
+    out, atual = [], rin
+    N = f"(n+{n0})"
+    sw = max(2, round(2 * k))
+    for j, (prob, cor) in enumerate([(1.0, "0xe8e8e8@0.55"), (0.5, "0x101010@0.45"), (0.25, "0xe0e0e0@0.5")]):
+        i = _id("rs")
+        bloco = f"floor({N}/{max(1, round(F / 2))})"
+        x = f"{w}*(0.08+0.84*{_hash(bloco, 11 + j)})+{3 * k:.2f}*sin({N}*1.7+{j})"
+        y = "0" if prob >= 1 else f"if(lt({_hash(N, 31 + j)},{prob}),0,{h + 4})"
+        out.append(f"color=c={cor}:s={sw}x{h}:r={F},format=yuva420p[{i}]")
+        out.append(f"[{atual}][{i}]overlay=x='{x}':y='{y}':eval=frame:shortest=1[{i}o]")
+        atual = f"{i}o"
+    ds = max(2, round(5 * k))
+    for j in range(6):
+        i = _id("po")
+        x = f"{w}*{_hash(N, 50 + j)}"
+        y = f"if(lt({_hash(N, 70 + j)},0.5),{h}*{_hash(N, 90 + j)},{h + 10})"
+        out.append(f"color=c=black:s={ds}x{ds}:r={F},format=rgba,geq=r='20':g='18':b='15':"
+                   f"a='200*clip(1-hypot(X-{ds / 2 - 0.5:.1f},Y-{ds / 2 - 0.5:.1f})/{ds / 2:.1f},0,1)',format=yuva420p[{i}]")
+        out.append(f"[{atual}][{i}]overlay=x='{x}':y='{y}':eval=frame:shortest=1[{i}o]")
+        atual = f"{i}o"
+    out.append(f"[{atual}]null[{rout}]")
+    return out
+
+
+def fx_filme_antigo(rin, rout, e, c):
+    f = forca(e)
+    F = c["F"]
+    S = [[0.393, 0.769, 0.189], [0.349, 0.686, 0.168], [0.272, 0.534, 0.131]]
+    m = [[f * S[r][q] + (1 - f) * (1 if r == q else 0) for q in range(3)] for r in range(3)]
+    mix = ":".join(f"{a}{b}={m[r][q]:.4f}" for r, a in enumerate("rgb") for q, b in enumerate("rgb"))
+    T = f"(n/{F}+{c['t0']:.4f})"
+    br = f"{0.05 * f:.4f}*(0.6*sin(2*PI*5.3*{T})+0.4*sin(2*PI*11.7*{T}+1.3))"
+    i = _id("fa")
+    out = [f"[{rin}]colorchannelmixer={mix},eq=brightness='{br}':eval=frame,format=yuv420p[{i}a]"]
+    out += _riscos_poeira(f"{i}a", f"{i}b", c, round(c["t0"] * F))
+    out += granulado(f"{i}b", rout, 0.25, c["w"], c["h"], F)
+    return out
+
+
+def fx_tv_antiga(rin, rout, e, c):
+    """Barril 0,15 f, R/B 3f px, brilho ±3%f piscando, ruído leve (granulado 0,1), linhas (1 escura a cada
+    3 px, opacidade 0,35 f) e vinheta 0,5 f numa máscara só."""
+    w, h, F, k = c["w"], c["h"], c["F"], c["k"]
+    f = forca(e)
+    i = _id("tv")
+    out = _barril(rin, f"{i}a", w, h, 0.15 * f)
+    d = max(1, round(3 * f * k))
+    T = f"(n/{F}+{c['t0']:.4f})"
+    br = f"{0.03 * f:.4f}*(0.5*sin(2*PI*9.1*{T})+0.5*sin(2*PI*23.3*{T}+0.7))"
+    out.append(f"[{i}a]rgbashift=rh={-d}:bh={d}:edge=smear,eq=brightness='{br}':eval=frame,format=yuv420p[{i}b]")
+    out += granulado(f"{i}b", f"{i}c", 0.1, w, h, F)
+    per = max(2, round(3 * k))
+    sl = f"if(eq(mod(Y,{per}),{per - 1}),{0.35 * f:.4f},0)"
+    vg = f"({_vinheta_alfa(w, h, 0.5 * f)})/255"
+    out.append(_mascara(w, h, F, "0", f"255*(1-(1-{sl})*(1-{vg}))") + f"[{i}m]")
+    out.append(f"[{i}c][{i}m]overlay=0:0,format=yuv420p[{rout}]")
+    return out
+
+
+def fx_vhs(rin, rout, e, c):
+    """Cor vazando 6f px (planos de cor deslocados), saturação 0,85, 2 faixas de 4% da altura deslocadas 12f px
+    descendo (7% e 11% da altura por segundo), ruído (granulado 0,2), texto e data em mono branco."""
+    w, h, F, k = c["w"], c["h"], c["F"], c["k"]
+    f = forca(e)
+    i = _id("vh")
+    d = max(1, round(6 * f * k))
+    out = [f"[{rin}]chromashift=cbh={d}:crh={d}:edge=smear,eq=saturation=0.85,format=yuv420p[{i}a]"]
+    hb = max(2, round(0.04 * h))
+    dx = max(1, round(12 * f * k))
+    atual = f"{i}a"
+    for j, (vel, ini) in enumerate([(0.07, 0.15), (0.11, 0.62)]):
+        y = f"mod(({ini}+{vel}*(t+{c['t0']:.4f}))*{h},{h - hb})"
+        out += [f"[{atual}]split[{i}s{j}][{i}c{j}]",
+                f"[{i}c{j}]crop={w}:{hb}:0:'{y}'[{i}f{j}]",
+                f"[{i}s{j}][{i}f{j}]overlay=x={dx}:y='{y}':eval=frame[{i}o{j}]"]
+        atual = f"{i}o{j}"
+    out += granulado(atual, f"{i}g", 0.2, w, h, F)
+    txt = e.get("texto")
+    txt = "PLAY ▶" if txt is None else str(txt)
+    tam = 46 * k
+    m = round(56 * k)
+    dt = ""
+    if txt:
+        dt += _texto(c, txt, m, m, tam, "white", ":expansion=none")
+    if e.get("data"):
+        import datetime
+        hoje = datetime.date.today()
+        dt += _texto(c, f"{MESES[hoje.month - 1]} {hoje.day:02d} {hoje.year}", m, f"h-th-{m}", tam, "white", ":expansion=none")
+    out.append(f"[{i}g]null{dt}[{rout}]")
+    return out
+
+
+def fx_vigilancia(rin, rout, e, c):
+    """P&B (noturna: verde) misturado f com o original, contraste 1,2, granulado 0,35, vinheta 0,4 + 4 cantos
+    de mira brancos (máscara de 1 quadro), "● REC" vermelho piscando 1 Hz, relógio correndo desde `hora`."""
+    w, h, F, k = c["w"], c["h"], c["F"], c["k"]
+    f = forca(e)
+    L = [0.299, 0.587, 0.114]
+    alvo = [[x * g for x in L] for g in ((0.25, 1.0, 0.3) if e.get("modo") == "noturna" else (1, 1, 1))]
+    m3 = [[f * alvo[r][q] + (1 - f) * (1 if r == q else 0) for q in range(3)] for r in range(3)]
+    mix = ":".join(f"{a}{b}={m3[r][q]:.4f}" for r, a in enumerate("rgb") for q, b in enumerate("rgb"))
+    i = _id("vg")
+    out = [f"[{rin}]colorchannelmixer={mix},eq=contrast=1.2,format=yuv420p[{i}a]"]
+    out += granulado(f"{i}a", f"{i}b", 0.35, w, h, F)
+    mg = round(0.05 * min(w, h))
+    ln = round(0.09 * min(w, h))
+    th = max(2, round(4 * k))
+    cx = (f"((lt(X,{mg + ln})*gte(X,{mg}))+(gt(X,{w - mg - ln})*lte(X,{w - mg})))")
+    cy = (f"((lt(Y,{mg + ln})*gte(Y,{mg}))+(gt(Y,{h - mg - ln})*lte(Y,{h - mg})))")
+    bx = f"((gte(X,{mg})*lt(X,{mg + th}))+(gt(X,{w - mg - th})*lte(X,{w - mg})))"
+    by = f"((gte(Y,{mg})*lt(Y,{mg + th}))+(gt(Y,{h - mg - th})*lte(Y,{h - mg})))"
+    canto = f"gt({cx}*{cy}*({bx}+{by}),0)"
+    out.append(_mascara(w, h, F, f"255*{canto}", f"if({canto},235,{_vinheta_alfa(w, h, 0.4)})") + f"[{i}m]")
+    hora = str(e.get("hora") or "02:14:07")
+    try:
+        hh, mm, ss = (int(x) for x in (hora.split(":") + ["0", "0"])[:3])
+    except ValueError:
+        hh, mm, ss = 2, 14, 7
+    base = hh * 3600 + mm * 60 + ss + c["t0"]
+    tam = 44 * k
+    xm, ym = mg + round(28 * k), mg + round(26 * k)
+    T = f"(t+{c['t0']:.4f})"
+    dt = _texto(c, "● REC", xm, ym, tam, "0xff2a2a", f":expansion=none:enable='lt(mod({T},1),0.5)'")
+    dt += _texto(c, "%{pts:gmtime:" + f"{base:.3f}" + ":%H\\:%M\\:%S}", f"w-tw-{xm}", ym, tam, "white")
+    out.append(f"[{i}b][{i}m]overlay=0:0,format=yuv420p{dt}[{rout}]")
+    return out
+
+
+FUNCOES_FX = {
+    "granulado": fx_granulado, "tv_antiga": fx_tv_antiga, "vhs": fx_vhs, "vigilancia": fx_vigilancia, "rgb": fx_rgb,
+    "olho_peixe": fx_olho_peixe, "filme_antigo": fx_filme_antigo, "brilho_suave": fx_brilho_suave,
+    "vazamento_luz": fx_vazamento_luz, "cor_isolada": fx_cor_isolada, "pixelizar": fx_pixelizar,
+    "barras_cinema": fx_barras_cinema, "rastro": fx_rastro, "onda": fx_onda, "negativo": fx_negativo,
+    "contorno": fx_contorno,
+}
+
+
+def cadeia_fx(rin, rout, lista, w, h, F, k, t0=0.0, dur=1.0, tmp=None, fonte=None):
+    """Aplica a lista `fx` (na ordem) num fluxo w x h. t0 = tempo do clipe no 1º quadro; dur = duração do clipe
+    (barras de cinema saem nos últimos 0,3 s)."""
+    itens = fx_ativos(lista)
+    if not itens:
+        return [f"[{rin}]null[{rout}]"]
+    c = {"w": int(w), "h": int(h), "F": F, "k": k, "t0": float(t0), "dur": float(dur), "tmp": tmp or tempfile.gettempdir(),
+         "fonte": fonte}
+    out, atual = [], rin
+    for e in itens:
+        prox = _id("fxo")
+        out += FUNCOES_FX[e["tipo"]](atual, prox, e, c)
+        atual = prox
+    out.append(f"[{atual}]format=yuv420p[{rout}]")
+    return out
+
+
+def tom_dividido(cor):
+    """colorbalance do tom dividido (v7.27): sombras e realces = 0,3 forca (c - média(c)), c = RGB do matiz
+    (saturação e valor 1). Com vírgula no fim, ou ''."""
+    partes = []
+    for campo, pre in (("tom_sombras", "s"), ("tom_realces", "h")):
+        tm = cor.get(campo) or {}
+        fo = max(0.0, min(1.0, float(tm.get("forca", 0) or 0)))
+        if fo <= 1e-3:
+            continue
+        hh = (float(tm.get("matiz", 0) or 0) % 360) / 60
+        x = 1 - abs(hh % 2 - 1)
+        rgb = [(1, x, 0), (x, 1, 0), (0, 1, x), (0, x, 1), (x, 0, 1), (1, 0, x)][int(hh) % 6]
+        med = sum(rgb) / 3
+        partes += [f"r{pre}={0.3 * fo * (rgb[0] - med):.4f}", f"g{pre}={0.3 * fo * (rgb[1] - med):.4f}",
+                   f"b{pre}={0.3 * fo * (rgb[2] - med):.4f}"]
+    return ("colorbalance=" + ":".join(partes) + ",") if partes else ""

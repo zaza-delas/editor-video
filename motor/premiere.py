@@ -188,6 +188,16 @@ def f_borrao(raio=40):
             f"<value>{raio}</value></parameter></effect></filter>")
 
 
+def fx_txt(e):
+    """Efeito v7.27 em texto curto pro marcador Leia: tipo, força e área quando não é o padrão."""
+    partes = [e.get("tipo")]
+    if e.get("forca") is not None:
+        partes.append(f"força {float(e['forca']):.2f}")
+    if e.get("area") == "tela":
+        partes.append("tela inteira")
+    return " ".join(str(x) for x in partes)
+
+
 def f_volume(g):
     return ("<filter><effect><name>Audio Levels</name><effectid>audiolevels</effectid><effectcategory>audiolevels</effectcategory>"
             "<effecttype>audiolevels</effecttype><mediatype>audio</mediatype><parameter><parameterid>level</parameterid>"
@@ -461,6 +471,11 @@ def exportar(caminho_projeto, relativo=None, saida=None, zipar=None, referencia=
         for campo, txt in (("movimento", "movimento"), ("balanco", "balanço"), ("cor", "cor"), ("espelhar", "espelhar")):
             if t.get(campo):
                 fora.append(f"T{k + 1:02d}: {txt}")
+        if any((t.get("cor") or {}).get(c) for c in ("tom_sombras", "tom_realces")):
+            fora.append(f"T{k + 1:02d}: tom dividido (sombras/realces) do filtro")
+        fxs = R.FX.fx_ativos(t.get("fx"))  # v7.27: efeitos do clipe
+        if fxs:
+            fora.append(f"T{k + 1:02d} ({t['_ini']:.2f}-{t['_ini'] + t['_dur']:.2f}s): efeito " + ", ".join(fx_txt(e) for e in fxs))
         if congelado:
             cg = t.get("congelar") or {}
             if cg.get("flash") or cg.get("aproximar"):
@@ -557,11 +572,12 @@ def exportar(caminho_projeto, relativo=None, saida=None, zipar=None, referencia=
             t_mus.append(x)
     for e in p.get("efeitos", []):
         if not e.get("desativado"):
-            fora.append(f"efeito {e.get('tipo')} {float(e.get('de', 0)):.2f}-{float(e.get('ate', 0)):.2f}s")
+            fora.append(f"efeito {fx_txt(e) if e.get('tipo') in R.FX.TIPOS_FX else e.get('tipo')} {float(e.get('de', 0)):.2f}-{float(e.get('ate', 0)):.2f}s")
     for o in sobre:
         extras = [x for x in ("entrada", "saida", "metade", "espelhar", "cor") if o.get(x)]
+        extras += ["efeito " + fx_txt(e) for e in R.FX.fx_ativos(o.get("fx"))]
         if extras:
-            fora.append(f"clipe por cima {o['midia']} em {float(o.get('em', 0)):.2f}s: {', '.join(extras)}")
+            fora.append(f"clipe por cima {o['midia']} em {float(o.get('em', 0)):.2f}-{float(o.get('em', 0)) + o['_dur']:.2f}s: {', '.join(extras)}")
     if p.get("granulado"):
         fora.append(f"granulado {p['granulado']}")
     if p.get("ducking", True) and (p.get("sfx") or p.get("musica") or a_sobre.trilhas):

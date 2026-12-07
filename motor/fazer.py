@@ -83,7 +83,7 @@ def bruto_pra_final(t, trechos):
     return None
 
 
-CAMPOS_EFEITO_CORTE = ("transicao", "movimento", "balanco", "cor", "espelhar", "congelar", "foco", "zoom")
+CAMPOS_EFEITO_CORTE = ("transicao", "movimento", "balanco", "cor", "espelhar", "congelar", "foco", "zoom", "fx")
 
 
 def efeitos_do_roteiro(R, p, cortes):
