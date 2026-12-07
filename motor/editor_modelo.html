@@ -612,6 +612,7 @@ const P_INICIAL = JSON.stringify(P); // projeto como abriu (já convertido): nã
 const M = DADOS.midias;
 let T = 0, tocando = false, relogio0 = 0, T0 = 0, Tant = 0;
 let sel = null;          // {tipo: 'trecho'|'legenda'|'sfx'|'balao'|'sobre'|'efeito', i}  (o principal)
+let transicaoSel = null;  // índice do corte cuja transição está selecionada
 let multi = [];          // índices do mesmo tipo quando tem mais de um selecionado
 let modoVarios = false;  // botão "selecionar vários" (pro celular)
 // efeitos (v7.23): P.efeitos só existe quando tem algum (projeto sem efeito sai igual ao v7.22)
@@ -1757,7 +1758,7 @@ function desenharTimeline() {
       const d = Math.min(+t.transicao.dur || durTransPadrao(t.transicao.tipo), x.dur, i > 0 ? L.tr[i - 1].dur : 1e9) * pxs;
       v += `<div class="trans-faixa" style="left:${i > 0 ? x.ini * pxs : d / 2}px;width:${d}px"></div>`;
     }
-    if ((i > 0 && !x.antes) || tj) v += `<div class="trans${tj ? ' on' : ''}" data-trans="${i}" style="left:${Math.max(tj ? 30 : 11, x.ini * pxs)}px" title="${tj ? 'Transição: ' + TRANS[t.transicao.tipo][0] + ' (tocar pra trocar)' : 'Pôr transição'}"><svg><use href="#i-trans"/></svg>${tj ? `<b>${Math.min(x.dur, i > 0 ? L.tr[i - 1].dur : x.dur) * pxs >= 110 ? SHORT[t.transicao.tipo] || t.transicao.tipo : LETRA_TR[t.transicao.tipo] || '•'}</b>` : ''}</div>`;
+    if ((i > 0 && !x.antes) || tj) v += `<div class="trans${tj ? ' on' : ''}${transicaoSel === i ? ' selecionada' : ''}" data-trans="${i}" style="left:${Math.max(tj ? 30 : 11, x.ini * pxs)}px" title="${tj ? 'Transição: ' + TRANS[t.transicao.tipo][0] + ' (tocar pra trocar)' : 'Pôr transição'}"><svg><use href="#i-trans"/></svg>${tj ? `<b>${Math.min(x.dur, i > 0 ? L.tr[i - 1].dur : x.dur) * pxs >= 110 ? SHORT[t.transicao.tipo] || t.transicao.tipo : LETRA_TR[t.transicao.tipo] || '•'}</b>` : ''}</div>`;
   });
   (P.efeitos || []).forEach((f, i) => {
     const nome = (FX[f.tipo] || FXC[f.tipo] || { nome: f.tipo }).nome, det = f.tipo === 'punch' || f.tipo === 'crash' || f.tipo === 'destaque' ? ' ' + Math.round(fxv(f, 'zoom') * 100) + '%' : '';
@@ -1893,6 +1894,7 @@ $('trilho').addEventListener('pointerdown', (e) => {
   }
   const mt = e.target.closest('.trans');
   if (mt) { e.preventDefault(); abrirMenuTrans(+mt.dataset.trans, mt); return; }
+  transicaoSel = null;
   const bl = e.target.closest('.bloco');
   if (!bl) {
     if (ferramenta === 'selecao') { e.preventDefault(); arr = { modo: 'marquee', x0: e.clientX, y0: e.clientY, mexeu: false }; $('trilho').setPointerCapture(e.pointerId); return; }
@@ -1980,7 +1982,7 @@ $('trilho').addEventListener('pointerup', soltar);
 $('trilho').addEventListener('pointercancel', () => { if (arr && arr.modo === 'marquee') { arr = null; esconderSelecaoArea(); tudo(); } });
 $('trilho').addEventListener('pointercancel', soltar);
 function abrirTransicao(i) { // marcador entre clipes: seleciona o trecho que entra e abre a seção da transição
-  sel = { tipo: 'trecho', i }; multi = []; secAbertas.add('trans'); abaProps = 'video';
+  transicaoSel = i; sel = { tipo: 'trecho', i }; multi = []; secAbertas.add('trans'); abaProps = 'video';
   const x = linha().tr[i]; if (x) { parar(); irPara(Math.max(0, x.ini - 0.6)); }
   tudo();
   setTimeout(() => { const d = document.querySelector('[data-sec="trans"]'); if (d) d.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, 30);
@@ -2204,6 +2206,11 @@ function deixarVazio0(k) { // ímã desligado: o trecho apagado vira vazio no pr
   prox.antes = r3(vazioAntes(prox) + vazioAntes(t) + durTrecho(t));
 }
 function apagar(ripple) { // ripple (Shift+Delete, como o Premiere): o trecho some sem deixar vazio, mesmo com o ímã desligado
+  if (transicaoSel != null) {
+    const i = transicaoSel, t = P.trechos[i];
+    if (!t || !t.transicao) { transicaoSel = null; desenharTimeline(); return aviso('Esse corte não tem transição para remover'); }
+    return mudar(() => { delete t.transicao; transicaoSel = null; sel = { tipo: 'trecho', i }; multi = []; tudo(); aviso('Transição removida'); });
+  }
   if (ripple !== true) ripple = false;
   const deixarVazio = ripple ? () => {} : deixarVazio0;
   if (!sel) return aviso('Selecione algo na linha do tempo');
@@ -2516,6 +2523,8 @@ function alternarVinculo() {
 const LETRA_TR = { zoom: 'Z', dissolver: 'Di', escurecer: 'Pr', chicote: 'Ch', flash: 'Fl', glitch: 'Gl', desfoque: 'De' };
 function abrirMenuTrans(i, el) {
   const t = P.trechos[i], menu = $('menu-trans'); if (!t) return;
+  transicaoSel = i; sel = { tipo: 'trecho', i }; multi = []; desenharTimeline(); props();
+  el = document.querySelector(`.trans[data-trans="${i}"]`) || el;
   const primeiro = i === 0, atual = (t.transicao || {}).tipo || '', tipos = primeiro ? ['escurecer'] : Object.keys(TRANS);
   const r = el.getBoundingClientRect();
   menu.innerHTML = `<h3>${primeiro ? 'Abertura do vídeo' : `Transição no corte ${i} → ${i + 1}`}</h3>
@@ -3880,6 +3889,7 @@ function escapar() {
   if (document.querySelector('.menu-pop')) return fecharMenus();
   if (!$('menu-trans').hidden) return fecharMenuTrans();
   if (armado) return desarmar();
+  if (transicaoSel != null) { transicaoSel = null; fecharMenuTrans(); tudo(); return; }
   if (document.querySelector('.player.cheia')) return telaCheia(false);
   if (ferramenta !== 'selecao') return mudarFerramenta('selecao');
   if (reverso) return parar();
