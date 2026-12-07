@@ -2564,6 +2564,7 @@ function corpoVideoTrecho(t, x, m) {
 function corpoVideoSobre(o, m) {
   const op = (c, v, rot) => `<option value="${v}" ${(o[c] || '') === v ? 'selected' : ''}>${rot}</option>`;
   return `${`<label class="alternar"><input type="checkbox" data-c="desativado" ${o.desativado ? 'checked' : ''}> Desativado</label>`}
+    <p class="dica">Na preview: selecione este clipe na timeline e arraste o marcador para reposicionar. O tamanho é ajustado no controle abaixo.</p>
     ${barra('Tamanho', 'largura', Math.round(o.largura || FW()), 100, FW(), 10, (v) => v)}
     ${barra('Esquerda', 'x', Math.round(o.x || 0), -Math.round(FW() / 2), FW(), 5, (v) => v)}
     ${barra('Altura', 'ytopo', Math.round(o.y ?? -1), -1, FH() - 20, 5, (v) => (v < 0 ? 'centro' : v))}
@@ -2682,6 +2683,7 @@ function props() {
   if (sel.tipo === 'legenda') {
     const g = P.legendas[sel.i], eg = P.estilo.legenda || {}, ei = g.estilo || {}, val = (k, d) => ei[k] ?? eg[k] ?? d;
     el.innerHTML = `${tit('Legenda', `T${(g.pista || 0) + 1} · ${curto(g.ate - g.de)} · o estilo de todas fica na aba Legendas`)}${chkOff(g, 'Desativada')}
+      <p class="dica">Na preview: selecione esta legenda na timeline e arraste o marcador para ajustar a altura das linhas.</p>
       <label>Inglês<textarea data-c="en">${esc(g.en)}</textarea></label>
       <label>Português<textarea data-c="pt">${esc(g.pt)}</textarea></label>
       ${selAnim(g, P.estilo.legenda)}
@@ -2724,7 +2726,9 @@ function props() {
       <div class="grade2"><label>Começa (s)<input type="number" step="0.01" data-c="de" value="${n3(f.de)}"></label><label>Termina (s)<input type="number" step="0.01" data-c="ate" value="${n3(f.ate)}"></label></div>`;
   } else if (sel.tipo === 'balao') {
     const b = P.balao;
-    el.innerHTML = `${tit('Balão do topo', `${curto((b.ate ?? 3.5) - (b.de || 0))} · fonte e tamanho na aba Legendas`)}${chkOff(b, 'Desativado')}<label>Texto<textarea data-c="texto">${esc(b.texto)}</textarea></label>${selAnim(b, P.estilo.balao)}
+    el.innerHTML = `${tit('Balão do topo', `${curto((b.ate ?? 3.5) - (b.de || 0))} · fonte e tamanho na aba Legendas`)}${chkOff(b, 'Desativado')}
+      <p class="dica">Na preview: selecione o balão e arraste o marcador verticalmente para mudar sua altura.</p>
+      <label>Texto<textarea data-c="texto">${esc(b.texto)}</textarea></label>${selAnim(b, P.estilo.balao)}
       <div class="grade2"><label>Começa (s)<input type="number" step="0.01" data-c="de" value="${n3(b.de || 0)}"></label><label>Termina (s)<input type="number" step="0.01" data-c="ate" value="${n3(b.ate ?? 3.5)}"></label></div>`;
   }
 }
@@ -2898,8 +2902,8 @@ function moverXY(e) {
     a.o.foco = { x, y };
   } else if (a.kind === 'sobre') {
     const w = a.o.largura || FW(), h = w * a.ih / a.iw;
-    a.o.x = r3(x * FW() - w / 2);
-    a.o.y = r3(y * FH() - h / 2);
+    a.o.x = r3(Math.min(FW() - 40, Math.max(40 - w, x * FW() - w / 2)));
+    a.o.y = r3(Math.min(FH() - 40, Math.max(40 - h, y * FH() - h / 2)));
   } else if (a.kind === 'legenda') {
     a.o.estilo = { ...(a.o.estilo || {}), y: r3(Math.min(FH() - 60, Math.max(60, y * FH()))) };
   } else if (a.kind === 'balao') {
