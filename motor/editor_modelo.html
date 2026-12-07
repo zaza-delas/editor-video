@@ -155,10 +155,11 @@ body.arrastando-div.lin, body.arrastando-div.lin * { cursor: row-resize !importa
 .fantasma .thumb { width: 48px; height: 28px; border-radius: 3px; background: #0d0d10 center / cover no-repeat; }
 
 .player { grid-area: player; padding: 0; display: flex; flex-direction: column; align-items: center; justify-content: space-between; background: #16161a; }
-.player-palco { flex: 1; min-height: 0; width: 100%; display: grid; place-items: center; padding: 8px; background: #0f0f12; }
-.tela { position: relative; width: 100%; max-height: 100%; max-width: max(200px, calc(46vh * var(--arn, 0.5625))); aspect-ratio: var(--ar, 9 / 16); background: #000; overflow: hidden; box-shadow: 0 8px 28px rgba(0,0,0,.6); }
-.tela canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-.tela .camada { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; transform-origin: 0 0; pointer-events: none; }
+.player-palco { flex: 1; min-height: 0; width: 100%; display: flex; align-items: flex-start; justify-content: flex-start; overflow: auto; padding: 8px; background: #0f0f12; }
+.player-palco .tela { margin: auto; flex: none; }
+.tela { position: relative; flex: none; width: 100%; max-height: 100%; max-width: max(200px, calc(46vh * var(--arn, 0.5625))); aspect-ratio: var(--ar, 9 / 16); background: #000; overflow: visible; box-shadow: 0 8px 28px rgba(0,0,0,.6); }
+.tela canvas { position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden; }
+.tela .camada { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; transform-origin: 0 0; pointer-events: none; overflow: hidden; }
 .transporte { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; width: 100%; padding: 3px 10px; background: var(--painel-hdr); border-top: 1px solid var(--linha); }
 .transporte .botoes { display: flex; align-items: center; gap: 2px; }
 .transporte .dir { justify-self: end; display: flex; align-items: center; gap: 6px; }
@@ -298,12 +299,16 @@ details.sec > div { display: grid; gap: 10px; margin-top: 8px; }
 .tela.marcar { touch-action: none; cursor: crosshair; }
 .tela.arrastar { touch-action: none; cursor: move; }
 .alvo-xy { position: absolute; left: 50%; top: 50%; width: 30px; height: 30px; transform: translate(-50%, -50%); border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px #000, inset 0 0 0 1px #000; pointer-events: none; display: none; z-index: 3; }
-.alvo-box { position: absolute; display: none; border: 1px dashed #fff; box-shadow: 0 0 0 1px #0008; pointer-events: none; z-index: 4; }
-.alvo-box [data-handle] { position: absolute; width: 12px; height: 12px; margin: -6px; border: 1px solid #15151a; border-radius: 2px; background: #fff; box-shadow: 0 0 0 1px #fff8; pointer-events: auto; touch-action: none; }
+.alvo-box { position: absolute; display: none; border: 1px dashed #fff; box-shadow: 0 0 0 1px #0008; pointer-events: none; z-index: 8; }
+.alvo-box [data-handle] { position: absolute; width: 24px; height: 24px; margin: -12px; border: 0; border-radius: 50%; background: transparent; pointer-events: auto; touch-action: none; }
+.alvo-box [data-handle]::after { content: ""; position: absolute; left: 6px; top: 6px; width: 12px; height: 12px; border: 1px solid #15151a; border-radius: 3px; background: #fff; box-shadow: 0 0 0 1px #fff8; }
 .alvo-box [data-handle="nw"], .alvo-box [data-handle="se"] { cursor: nwse-resize; }
 .alvo-box [data-handle="ne"], .alvo-box [data-handle="sw"] { cursor: nesw-resize; }
-.alvo-box [data-handle="nw"] { left: 0; top: 0; } .alvo-box [data-handle="ne"] { right: 0; top: 0; }
-.alvo-box [data-handle="sw"] { left: 0; bottom: 0; } .alvo-box [data-handle="se"] { right: 0; bottom: 0; }
+.alvo-box [data-handle="n"], .alvo-box [data-handle="s"] { cursor: ns-resize; }
+.alvo-box [data-handle="e"], .alvo-box [data-handle="w"] { cursor: ew-resize; }
+.alvo-box [data-handle="nw"] { left: 0; top: 0; } .alvo-box [data-handle="n"] { left: 50%; top: 0; } .alvo-box [data-handle="ne"] { right: 0; top: 0; }
+.alvo-box [data-handle="e"] { right: 0; top: 50%; } .alvo-box [data-handle="se"] { right: 0; bottom: 0; }
+.alvo-box [data-handle="s"] { left: 50%; bottom: 0; } .alvo-box [data-handle="sw"] { left: 0; bottom: 0; } .alvo-box [data-handle="w"] { left: 0; top: 50%; }
 .alvo-xy::before, .alvo-xy::after { content: ""; position: absolute; left: 50%; top: 50%; background: #fff; box-shadow: 0 0 0 1px #000; }
 .alvo-xy::before { width: 2px; height: 10px; margin: -5px 0 0 -1px; }
 .alvo-xy::after { width: 10px; height: 2px; margin: -1px 0 0 -5px; }
@@ -551,7 +556,7 @@ button.perigo:hover:not(:disabled) { color: #fff; border-color: #b45467; backgro
         <div class="camada"><div class="quadro" id="quadro"></div></div>
         <div class="alvo-xy" id="alvo-xy"></div>
         <div class="alvo-box" id="alvo-box" aria-label="Redimensionar clipe selecionado">
-          <i data-handle="nw"></i><i data-handle="ne"></i><i data-handle="sw"></i><i data-handle="se"></i>
+          <i data-handle="nw"></i><i data-handle="n"></i><i data-handle="ne"></i><i data-handle="e"></i><i data-handle="se"></i><i data-handle="s"></i><i data-handle="sw"></i><i data-handle="w"></i>
         </div>
       </div>
     </div>
@@ -688,6 +693,14 @@ function durSfx(s) { // som sem duracao: até 12 s (a cópia leve do áudio tem 
   return Math.max(0.05, Math.min(s.duracao || 99, (s.duracao || m.tipo === 'video' ? tot : Math.min(tot, 12)) - (s.inicio || 0)));
 }
 function durSobre(o) { return (M[o.midia] || {}).tipo === 'imagem' ? (o.duracao || 2) : (o.ate - (o.de || 0)); }
+// When no explicit segment map exists, use the full probed source duration.
+function segmentoCompleto(m) {
+  const mapa = Array.isArray(m && m.mapa) ? m.mapa : [];
+  const primeiro = mapa.find((x) => Number.isFinite(+x.a) && Number.isFinite(+x.b) && +x.b > +x.a);
+  if (primeiro) return primeiro;
+  const dur = Number(m && m.duracao);
+  return Number.isFinite(dur) && dur > 0 ? { a: 0, b: dur, o: 0 } : null;
+}
 
 // ---------- camadas (pistas): legenda, SFX e clipe por cima podem ficar um sobre o outro ----------
 const COM_PISTA = ['legenda', 'sfx', 'sobre', 'efeito'];
@@ -994,7 +1007,11 @@ function agendarTudo() {
   chaveSom = JSON.stringify([P.trechos, P.sfx, P.sobre]);
 }
 function proxyT(nome, tf) {
-  for (const s of (M[nome].mapa || [])) if (tf >= s.a - 0.01 && tf <= s.b + 0.01) return s.o + Math.min(Math.max(tf, s.a), s.b) - s.a;
+  const m = M[nome] || {}, mapa = Array.isArray(m.mapa) ? m.mapa : [];
+  for (const seg of mapa) if (tf >= seg.a - 0.01 && tf <= seg.b + 0.01) return (seg.o || 0) + Math.min(Math.max(tf, seg.a), seg.b) - seg.a;
+  // Without an explicit proxy map, preview time is the same as source time.
+  const dur = Number(m.duracao);
+  if (!mapa.length && Number.isFinite(dur) && dur > 0 && tf >= -0.01 && tf <= dur + 0.01) return Math.min(Math.max(tf, 0), dur);
   return null;
 }
 
@@ -1886,7 +1903,7 @@ function desenharTimeline() {
   $('cabecas').innerHTML = cab;
   $('regua').innerHTML = regua;
   $('regua').style.width = tr.style.width;
-  $('regua').style.transform = `translateX(-${$('rolagem').scrollLeft}px)`;
+  $('regua').style.transform = `translate3d(-${$('rolagem').scrollLeft}px,0,0)`;
   tr.innerHTML = `${corpo}
     <div class="guia" id="guia"></div><div class="cabeca" id="cabeca" style="left:${T * pxs}px"></div>`;
   if (guiaT != null) { $('guia').style.display = 'block'; $('guia').style.left = guiaT * pxs + 'px'; }
@@ -2480,8 +2497,9 @@ function inserirSobrescrevendoV1(nome, tempo = T) {
   let dur;
   if (m.tipo === 'imagem') { dur = 2; novo.duracao = dur; }
   else {
-    const seg = (m.mapa || [])[0] || { a: 0, b: Math.min(m.duracao || 3, 3) };
-    novo.de = r3(seg.a || 0); novo.ate = r3(Math.max((seg.a || 0) + 0.1, seg.b));
+    const seg = segmentoCompleto(m);
+    if (!seg) return aviso('Ainda não consegui ler a duração desse vídeo. Reimporte a mídia e tente novamente.');
+    novo.de = r3(seg.a || 0); novo.ate = r3(seg.b);
     dur = novo.ate - novo.de;
   }
   mudar(() => {
@@ -2494,6 +2512,8 @@ function inserirSobrescrevendoV1(nome, tempo = T) {
 function inserirNoVideo(nome) { return inserirNoVideoEm(nome, T); }
 function inserirNoVideoEm(nome, T, prontos) { // no tempo T (agulha ou onde soltou): se cair no meio de um trecho, divide ele e entra entre os dois
   const m = prontos ? {} : M[nome] || {}; // prontos: trechos copiados (Ctrl+V)
+  const segNovo = !prontos && m.tipo === 'video' ? segmentoCompleto(m) : null;
+  if (!prontos && m.tipo === 'video' && !segNovo) return aviso('Ainda não consegui ler a duração desse vídeo. Reimporte a mídia e tente novamente.');
   mudar(() => {
     let L = linha(), k = trechoEm(T, L.tr, false), x = L.tr[k], j, antesNovo = 0;
     if (!x) j = 0;
@@ -2506,7 +2526,7 @@ function inserirNoVideoEm(nome, T, prontos) { // no tempo T (agulha ou onde solt
     else { const b = partir(P.trechos[k], r3(x.de + (T - x.ini))); P.trechos.splice(k + 1, 0, b); j = k + 1; }
     let novos;
     if (prontos) novos = prontos.map((p) => { const c = clone(p); delete c.antes; delete c.vinculo; return c; });
-    else { const t = { midia: nome }; if (m.tipo === 'imagem') t.duracao = 2; else { const seg = (m.mapa || [])[0] || { a: 0, b: 3 }; t.de = r3(seg.a); t.ate = r3(seg.b); } novos = [t]; }
+    else { const t = { midia: nome }; if (m.tipo === 'imagem') t.duracao = 2; else { t.de = r3(segNovo.a); t.ate = r3(segNovo.b); } novos = [t]; }
     const velho = clone(P.trechos);
     if (antesNovo > 0.0005) { // o vazio onde entrou diminui (o de depois só anda se o clipe não couber)
       novos[0].antes = r3(antesNovo); const kk = P.trechos[j];
@@ -2543,7 +2563,7 @@ function addSfx(nome, tempo = T, pista = 0) { // som solto numa faixa de áudio;
   const em = r3(q(Math.max(0, tempo)));
   mudar(() => {
     const novo = { midia: nome, em, volume: 1 };
-    if (m.tipo === 'video') { const seg = (m.mapa || [])[0] || { a: 0, b: Math.min(m.duracao || 3, 10) }; if (seg.a) novo.inicio = r3(seg.a); novo.duracao = r3(seg.b - seg.a); }
+    if (m.tipo === 'video') { const seg = segmentoCompleto(m); if (!seg) return aviso('Ainda não consegui ler a duração desse vídeo. Reimporte a mídia e tente novamente.'); if (seg.a) novo.inicio = r3(seg.a); novo.duracao = r3(seg.b - seg.a); }
     if (pista) novo.pista = pista;
     sobreporFaixa('sfx', novo); P.sfx.push(novo); P.sfx.sort((a, b) => a.em - b.em); sel = { tipo: 'sfx', i: P.sfx.indexOf(novo) }; multi = []; tudo();
   });
@@ -2571,7 +2591,7 @@ function addSobre(nome, tempo = T, pista = 0) { // clipe por cima (V2+) na pista
   mudar(() => {
     const novo = { midia: nome, em, largura: FW() };
     if (m.tipo === 'imagem') novo.duracao = 2;
-    else { const seg = (m.mapa || [])[0] || { a: 0, b: 3 }; novo.de = r3(seg.a); novo.ate = r3(seg.b); }
+    else { const seg = segmentoCompleto(m); if (!seg) return aviso('Ainda não consegui ler a duração desse vídeo. Reimporte a mídia e tente novamente.'); novo.de = r3(seg.a); novo.ate = r3(seg.b); }
     if (pista) novo.pista = pista;
     sobreporFaixa('sobre', novo); P.sobre.push(novo); sel = { tipo: 'sobre', i: P.sobre.indexOf(novo) }; multi = []; tudo();
   });
@@ -2702,11 +2722,13 @@ $('menu-trans').addEventListener('click', (e) => {
   aviso(v ? `Transição: ${TRANS[v][0]}` : 'Sem transição (corte seco)');
 });
 document.addEventListener('pointerdown', (e) => { if (!$('menu-trans').hidden && !e.target.closest('#menu-trans') && !e.target.closest('.trans')) fecharMenuTrans(); }, true);
-$('rolagem').addEventListener('scroll', () => {
+function sincronizarRegua() {
   const rg = $('regua');
-  if (rg) rg.style.transform = `translateX(-${$('rolagem').scrollLeft}px)`;
-  fecharMenuTrans();
-});
+  if (!rg) return;
+  rg.style.width = Math.max($('trilho').scrollWidth, $('rolagem').clientWidth) + 'px';
+  rg.style.transform = `translate3d(-${$('rolagem').scrollLeft}px,0,0)`;
+}
+$('rolagem').addEventListener('scroll', () => { sincronizarRegua(); fecharMenuTrans(); });
 
 // ---------- painel de mídia (Project/Source): arrastar pra linha do tempo ----------
 let armado = null, arrM = null; // armado: mídia escolhida com um toque (o próximo toque numa faixa põe ela lá)
@@ -3319,12 +3341,13 @@ function moverXY(e) {
   const r = $('tela').getBoundingClientRect(), x = r3(cl01((e.clientX - r.left) / r.width)), y = r3(cl01((e.clientY - r.top) / r.height));
   if (arrXY && a.kind === 'sobre') {
     const dx = e.clientX - arrXY.x0, dy = e.clientY - arrXY.y0;
-    const delta = (arrXY.sx * dx + arrXY.sy * arrXY.aspect * dy) / (1 + arrXY.aspect * arrXY.aspect);
+    const den = arrXY.sx && arrXY.sy ? 1 + arrXY.aspect * arrXY.aspect : arrXY.sx ? 1 : arrXY.aspect * arrXY.aspect;
+    const delta = (arrXY.sx * dx + arrXY.sy * arrXY.aspect * dy) / den;
     const largura = r3(Math.min(FW() * 2, Math.max(50, arrXY.largura + delta * FW() / r.width)));
     const altura = largura * arrXY.aspect;
     a.o.largura = largura;
-    a.o.x = r3(arrXY.x + (arrXY.sx < 0 ? arrXY.largura - largura : 0));
-    a.o.y = r3(arrXY.y + (arrXY.sy < 0 ? arrXY.altura - altura : 0));
+    a.o.x = r3(arrXY.x + (arrXY.sx < 0 ? arrXY.largura - largura : arrXY.sx === 0 ? (arrXY.largura - largura) / 2 : 0));
+    a.o.y = r3(arrXY.y + (arrXY.sy < 0 ? arrXY.altura - altura : arrXY.sy === 0 ? (arrXY.altura - altura) / 2 : 0));
     textoAtual = null; marcadorXY(); return;
   }
   if (a.kind === 'efeito') {
@@ -3349,8 +3372,8 @@ $('tela').addEventListener('pointerdown', (e) => {
   const h = e.target.closest('[data-handle]');
   e.preventDefault(); marcando = true; $('tela').setPointerCapture(e.pointerId); abrirPendente();
   if (h && a.kind === 'sobre') {
-    const canto = h.dataset.handle, sx = canto.includes('e') ? 1 : -1, sy = canto.includes('s') ? 1 : -1;
-    const largura = a.o.largura || FW(), altura = largura * a.ih / a.iw;
+    const canto = h.dataset.handle, direcao = { nw: [-1, -1], n: [0, -1], ne: [1, -1], e: [1, 0], se: [1, 1], s: [0, 1], sw: [-1, 1], w: [-1, 0] }[canto] || [1, 1];
+    const [sx, sy] = direcao, largura = a.o.largura || FW(), altura = largura * a.ih / a.iw;
     arrXY = { x0: e.clientX, y0: e.clientY, sx, sy, aspect: a.ih / a.iw, largura, altura,
       x: a.o.x || 0, y: a.o.y == null ? (FH() - altura) / 2 : a.o.y };
   } else { arrXY = null; moverXY(e); }
@@ -4046,11 +4069,21 @@ function botaoIma() { const b = $('bt-ima'); b.classList.toggle('on', imaLigado)
 $('bt-ima').onclick = alternarIma; botaoIma();
 $('bt-varios').title = 'Seleção múltipla: Ctrl/Shift + clique; arraste no espaço vazio para criar um retângulo de seleção';
 $('bt-varios').onclick = () => { modoVarios = !modoVarios; $('bt-varios').classList.toggle('on', modoVarios); aviso(modoVarios ? 'Ctrl/Shift + clique para adicionar itens à seleção' : 'Seleção simples'); };
-function zoom(v) { const r = $('rolagem'), centro = (r.scrollLeft + r.clientWidth / 2) / pxs; pxs = Math.min(300, Math.max(20, v)); $('zoom').value = pxs; desenharTimeline(); r.scrollLeft = centro * pxs - r.clientWidth / 2; }
+function zoom(v, ancoraX = null) {
+  const r = $('rolagem'), desloc = ancoraX == null ? r.clientWidth / 2 : ancoraX - r.getBoundingClientRect().left;
+  const tempo = (r.scrollLeft + desloc) / pxs;
+  pxs = Math.min(300, Math.max(20, v)); $('zoom').value = pxs; desenharTimeline();
+  r.scrollLeft = Math.max(0, tempo * pxs - desloc);
+}
 $('zoom').oninput = (e) => zoom(+e.target.value);
 $('bt-zmenos').onclick = () => zoom(pxs / 1.3);
 $('bt-zmais').onclick = () => zoom(pxs * 1.3);
-$('rolagem').addEventListener('wheel', (e) => { if (e.ctrlKey || e.metaKey) { e.preventDefault(); zoom(pxs * (e.deltaY < 0 ? 1.15 : 1 / 1.15)); } }, { passive: false });
+$('rolagem').addEventListener('wheel', (e) => {
+  const r = $('rolagem');
+  if (e.ctrlKey || e.metaKey) { e.preventDefault(); zoom(pxs * (e.deltaY < 0 ? 1.15 : 1 / 1.15), e.clientX); }
+  else if (e.shiftKey) { e.preventDefault(); r.scrollLeft += Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY; }
+  else if (e.altKey) { e.preventDefault(); $('rolagem').parentElement.scrollTop += e.deltaY || e.deltaX; }
+}, { passive: false });
 $('bt-baixar').onclick = () => {
   fecharPendente();
   const txt = JSON.stringify(P, null, 2), nome = (P.nome || 'projeto') + '.json';
