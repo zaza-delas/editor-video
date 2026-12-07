@@ -765,6 +765,21 @@ EXTRA_EDITOR = """
 /* Tela inicial (app_pc): botão voltar + mídia da pasta do projeto. Não altera o editor_modelo.html. */
 (function () {
   const NOME = %(nome)s, ARQUIVOS = %(midias)s;
+  // Mídias importadas pela página precisam ser gravadas em projetos/<nome>/midia/.
+  // Sem este callback, só a URL blob existia na sessão e o projeto reabria com faixas vazias.
+  window.kbEnviarMidia = async (arquivo, caminho, nomeMidia) => {
+    const nomeArq = String(caminho || '').split('/').pop();
+    if (!nomeArq) throw new Error('Nome de arquivo inválido');
+    const r = await fetch('/api/midia/' + encodeURIComponent(NOME) + '/' + encodeURIComponent(nomeArq), {
+      method: 'POST', body: arquivo
+    });
+    let res = {};
+    try { res = await r.json(); } catch (e) { }
+    if (!r.ok || !res.ok) throw new Error(res.erro || ('HTTP ' + r.status));
+    if (res.nome && res.nome !== nomeMidia) throw new Error('O servidor salvou com outro nome (' + res.nome + '). Reimporte a mídia para evitar referência quebrada.');
+    if (P.midia && P.midia[nomeMidia] != null) P.midia[nomeMidia] = 'midia/' + (res.arquivo || nomeArq);
+    return res;
+  };
   setInterval(() => fetch('/api/vivo').catch(() => {}), 20000);  // app fecha sozinho quando a janela fecha
   // v7.27 janela própria: fechar a janela não roda o beforeunload, então o app precisa saber se tem edição não salva
   window.__zazaProjeto = NOME;  // o "Sim, salvar" do fechar usa
