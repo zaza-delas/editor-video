@@ -8,6 +8,7 @@ abre em /?projeto=<nome>.
 import ctypes
 import http.server
 import importlib
+import importlib.util
 import sys
 import json
 import mimetypes
