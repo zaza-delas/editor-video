@@ -43,9 +43,7 @@ class ExportApiTests(unittest.TestCase):
                     qualidade=qualidade,
                 )
 
-            with patch.object(app_pc, "PASTA_PROJETOS", str(projects)), \
-                 patch.object(app_pc, "PASTA_APP", str(app_data)), \
-                 patch.object(app_pc, "executar_exportacao", fake_export):
+            with patch.object(app_pc, "PASTA_PROJETOS", str(projects)), patch.object(app_pc, "PASTA_APP", str(app_data)), patch.object(app_pc, "executar_exportacao", fake_export):
                 server = app_pc.Servidor(("127.0.0.1", 0), app_pc.Handler)
                 thread = threading.Thread(target=server.serve_forever, daemon=True)
                 thread.start()
