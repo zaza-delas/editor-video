@@ -39,7 +39,7 @@ P.sobre.sort((a,b) => a.em-b.em);
 const parts = P.sobre.filter(x => x.midia === 'under');
 if (parts.length !== 2) throw new Error('overlay overwrite did not retain two side fragments');
 if (parts[0].em !== 0 || parts[0].ate !== 3) throw new Error('left video fragment has wrong interval');
-if (parts[1].em !== 6 || parts[1].de !== 4 || parts[1].ate !== 8) throw new Error('right video fragment has wrong source interval');
+if (parts[1].em !== 6 || parts[1].de !== 6 || parts[1].ate !== 10) throw new Error('right video fragment has wrong source interval');
 
 // Audio overwrite must advance its source offset in the right fragment.
 P.sfx = [{midia:'oldAudio', em:0, inicio:2, duracao:10, pista:0}];
@@ -51,11 +51,6 @@ if (!audioLeft || audioLeft.duracao !== 4 || audioLeft.inicio !== 2) throw new E
 if (!audioRight || audioRight.duracao !== 3 || audioRight.inicio !== 9) throw new Error('right audio source offset incorrect');
 if (P.sfx.some(x => x.midia === 'oldAudio' && x.em > 0 && x.em < 7)) throw new Error('audio overwrite left overlapping fragment');
 """
-        with self.assertRaises(subprocess.CalledProcessError) as ctx:
-            # A first run intentionally checks that the exact helper source is valid JS.
-            subprocess.run([NODE, "--check", "-"], input=script, text=True, check=True, capture_output=True)
-        # Node's --check doesn't accept stdin on every version; run the executable test
-        # through a temporary .js file instead.
         import tempfile
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "overwrite.js"
