@@ -2475,6 +2475,22 @@ $('bt-midia').onclick = () => $('arq-midia').click();
 $('arq-midia').onchange = (e) => { const fs = [...e.target.files]; e.target.value = ''; importarArquivos(fs); };
 document.addEventListener('dragover', (e) => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) e.preventDefault(); });
 document.addEventListener('drop', (e) => { if (e.dataTransfer && e.dataTransfer.files.length) { e.preventDefault(); importarArquivos([...e.dataTransfer.files]); } });
+function inserirSobrescrevendoV1(nome, tempo = T) {
+  const m = M[nome] || {}, inicio = r3(q(Math.max(0, tempo))), novo = { midia: nome };
+  let dur;
+  if (m.tipo === 'imagem') { dur = 2; novo.duracao = dur; }
+  else {
+    const seg = (m.mapa || [])[0] || { a: 0, b: Math.min(m.duracao || 3, 3) };
+    novo.de = r3(seg.a || 0); novo.ate = r3(Math.max((seg.a || 0) + 0.1, seg.b));
+    dur = novo.ate - novo.de;
+  }
+  mudar(() => {
+    const resultado = sobrescreverV1(P.trechos, -1, inicio, dur, novo);
+    P.trechos = resultado.trechos;
+    sel = { tipo: 'trecho', i: resultado.indice }; multi = []; textoAtual = null; tudo();
+  });
+  aviso('Clipe colocado na V1; o trecho de baixo foi aparado');
+}
 function inserirNoVideo(nome) { return inserirNoVideoEm(nome, T); }
 function inserirNoVideoEm(nome, T, prontos) { // no tempo T (agulha ou onde soltou): se cair no meio de um trecho, divide ele e entra entre os dois
   const m = prontos ? {} : M[nome] || {}; // prontos: trechos copiados (Ctrl+V)
@@ -2723,7 +2739,7 @@ function colocarMidia(nome, a) {
   if (a.tp === 'legenda' || a.tp === 'efeito' || a.tp === 'balao') a = { ...a, tp: 'sobre', pista: 0 }; // acima do vídeo: fica por cima
   if (a.tp === 'video' || a.tp === 'sobre') {
     if (m.tipo === 'audio') { addSfx(nome, t, 0); return setTimeout(() => aviso(`${nome} é áudio: foi pra faixa de áudio`), 1700); }
-    return a.tp === 'video' ? inserirNoVideoEm(nome, t) : addSobre(nome, t, a.pista);
+    return a.tp === 'video' ? inserirSobrescrevendoV1(nome, t) : addSobre(nome, t, a.pista);
   }
   if (m.tipo === 'imagem') return aviso('Imagem não tem som: solte numa faixa V');
   addSfx(nome, t, a.tp === 'sfx' ? a.pista : 0);
