@@ -405,6 +405,73 @@ input[type=range].trilha::-moz-range-thumb { width: 11px; height: 11px; border-r
 
 /* ===== quadro do vídeo: mesmo CSS do render ===== */
 /*__CSS_QUADRO__*/
+
+/* v7.29 — identidade visual Variação 2: estrutura de editor profissional, acabamento limpo */
+:root {
+  --fundo: #0f1118; --painel: #191c26; --painel2: #242938; --painel-hdr: #191d28;
+  --linha: #2d3445; --texto: #eef0f7; --fraco: #a0a8bb; --destaque: #8b7cf6;
+  --c-texto: #8c5a1e; --c-texto-t: #ffd59a; --c-audio: #17594a; --c-audio-t: #8be8cc; --c-balao: #4f3f86;
+  --ui: Inter, "Segoe UI", system-ui, sans-serif;
+}
+body { background: var(--fundo); }
+button { border-radius: 7px; transition: background .14s, border-color .14s, color .14s; }
+button:hover:not(:disabled) { border-color: #59627a; background: #2c3345; }
+button.principal { background: #7565e8; border-color: #7565e8; color: #fff; }
+button.principal:hover:not(:disabled) { background: #8b7cf6; border-color: #8b7cf6; }
+button.icone { border-radius: 7px; }
+input, select, textarea { border-radius: 7px; background: #121621; border-color: #30384b; }
+input[type=range] { accent-color: var(--destaque); }
+.caixa { border-color: #2b3141; border-radius: 9px; box-shadow: 0 8px 24px #00000022; }
+.caixa.ativo { border-color: #8b7cf688; box-shadow: inset 0 0 0 1px #8b7cf622, 0 8px 24px #00000022; }
+.topo { min-height: 36px; border-color: #2b3141; border-radius: 9px; background: #191d28; }
+.topo .logo { border-radius: 6px; }
+.topo h1 { color: #e8eaf3; font-size: 13px; font-weight: 600; letter-spacing: .01em; }
+.painel-hdr { background: #191d28; border-bottom-color: #2d3445; }
+.painel-hdr .aba.on::after, .painel-hdr .aba-ativa::after { background: var(--destaque); height: 2px; border-radius: 2px; }
+.abas-lat { background: #171b25; border-right-color: #2d3445; }
+.abas-lat button { border-radius: 7px; margin: 0 5px; }
+.abas-lat button.on { color: #f3f1ff; background: #8b7cf620; }
+.abas-lat button.on::before { left: -5px; background: var(--destaque); border-radius: 0 3px 3px 0; }
+.painel-esq .tit-aba { background: var(--painel); }
+.fx-cats button { border-radius: 8px; }
+.fx-cats button.on { background: #8b7cf6; color: #fff; }
+.fx-card { border-radius: 8px; }
+.fx-card.on { border-color: var(--destaque); background: #8b7cf61c; }
+.fx-mini, .item-midia .thumb { border-radius: 7px; }
+.item-midia { border-radius: 8px; background: #202636; }
+.item-midia:hover { border-color: #59627a; }
+.item-midia.armado { border-color: var(--destaque); background: #272541; }
+.player { background: #141823; }
+.player-palco { background: #0c1018; }
+.transporte { background: #191d28; border-top-color: #2d3445; }
+.ferramentas { background: #191d28; border-bottom-color: #2d3445; }
+.cabecas { background: #171b25; border-right-color: #2d3445; }
+.regua-viewport { background: #191d28; border-bottom-color: #2d3445; }
+.bloco { border-radius: 6px; }
+.bloco.sel { border-color: #b5aaff; box-shadow: 0 0 0 1px #8b7cf6, 0 0 12px #8b7cf633; }
+.barra.lum output { color: #b5aaff; }
+.selecao-retangular {
+  position: fixed; z-index: 100; pointer-events: none; display: block;
+  border: 1px solid #b7aaff; border-radius: 3px;
+  background: #8b7cf62a; box-shadow: 0 0 0 1px #8b7cf655;
+}
+.selecao-retangular[hidden] { display: none; }
+.titulo-projeto { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 3px; }
+.titulo-projeto h1 { flex: 0 1 auto; min-width: 0; max-width: min(34vw, 420px); }
+.titulo-projeto input {
+  width: min(34vw, 420px); min-width: 90px; height: 28px; min-height: 28px;
+  text-align: center; font: 600 13px var(--ui); color: var(--texto);
+  padding: 3px 9px; border-color: var(--destaque); background: #121624;
+}
+.titulo-projeto .icone { flex: 0 0 27px; width: 27px; height: 27px; color: #9ca4b8; }
+.titulo-projeto .icone:hover { color: #fff; }
+@media (max-width: 820px) {
+  .titulo-projeto { justify-content: flex-start; }
+  .titulo-projeto h1, .titulo-projeto input { text-align: left; max-width: min(42vw, 280px); width: min(42vw, 280px); }
+}
+button.perigo { color: #ffb4bd; border-color: #6d3946; background: #38212b; }
+button.perigo:hover:not(:disabled) { color: #fff; border-color: #b45467; background: #512a37; }
+
 </style>
 </head>
 <body>
@@ -447,7 +514,11 @@ input[type=range].trilha::-moz-range-thumb { width: 11px; height: 11px; border-r
       <button data-menu="arquivo">Arquivo</button><button data-menu="editar">Editar</button><button data-menu="clipe">Clipe</button><button data-menu="sequencia">Sequência</button><button data-menu="exibir">Exibir</button><button data-menu="ajuda">Ajuda</button>
     </nav>
     <button class="icone" id="bt-hamb" title="Menu" aria-label="Menu"><svg><use href="#i-ham"/></svg></button>
-    <h1 id="titulo">Zaza Edit</h1>
+    <div class="titulo-projeto" id="titulo-projeto">
+      <h1 id="titulo">Zaza Edit</h1>
+      <input id="titulo-edicao" type="text" maxlength="100" aria-label="Título do projeto" autocomplete="off" spellcheck="false" hidden>
+      <button class="icone" id="bt-editar-titulo" type="button" title="Editar título do projeto" aria-label="Editar título do projeto"><svg viewBox="0 0 24 24"><path d="m15 5 4 4M4 20l4.2-.9L19 8.3a2.8 2.8 0 0 0-4-4L4.2 15.1 4 20z"/></svg></button>
+    </div>
     <select id="pc-projetos" hidden style="width:auto;min-width:160px;max-width:240px"></select>
     <button id="pc-salvar" class="principal" hidden>Salvar</button>
     <button id="pc-sync" hidden>Sincronizar</button>
@@ -1743,6 +1814,39 @@ function pontosIma(excluir) {
 function ima(t, pts) { const lim = 8 / pxs; let melhor = null; for (const p of pts) if (Math.abs(p - t) < lim && (melhor == null || Math.abs(p - t) < Math.abs(melhor - t))) melhor = p; return melhor; }
 function tempoDoPonteiro(e) { return (e.clientX - $('trilho').getBoundingClientRect().left) / pxs; }
 let ferramenta = 'selecao'; // V seleção, C navalha
+let elementoSelecaoArea = null;
+function mostrarSelecaoArea(x, y) {
+  const viewport = $('rolagem').getBoundingClientRect();
+  const limitar = (v, min, max) => Math.max(min, Math.min(max, v));
+  const x0 = limitar(arr.x0, viewport.left, viewport.right), y0 = limitar(arr.y0, viewport.top, viewport.bottom);
+  const x1 = limitar(x, viewport.left, viewport.right), y1 = limitar(y, viewport.top, viewport.bottom);
+  const box = { left: Math.min(x0, x1), right: Math.max(x0, x1), top: Math.min(y0, y1), bottom: Math.max(y0, y1) };
+  if (!elementoSelecaoArea) { elementoSelecaoArea = document.createElement('div'); elementoSelecaoArea.className = 'selecao-retangular'; document.body.appendChild(elementoSelecaoArea); }
+  elementoSelecaoArea.hidden = false;
+  elementoSelecaoArea.style.left = box.left + 'px'; elementoSelecaoArea.style.top = box.top + 'px';
+  elementoSelecaoArea.style.width = Math.max(1, box.right - box.left) + 'px';
+  elementoSelecaoArea.style.height = Math.max(1, box.bottom - box.top) + 'px';
+  const grupos = new Map(), prioridade = ['trecho', 'sobre', 'efeito', 'legenda', 'sfx', 'balao'];
+  for (const bloco of $('trilho').querySelectorAll('.bloco[data-tipo][data-i]')) {
+    const r = bloco.getBoundingClientRect();
+    if (r.right <= box.left || r.left >= box.right || r.bottom <= box.top || r.top >= box.bottom) continue;
+    const tipo = bloco.dataset.tipo, indice = +bloco.dataset.i;
+    if (!grupos.has(tipo)) grupos.set(tipo, new Set());
+    grupos.get(tipo).add(indice);
+  }
+  const escolhidos = [...grupos.entries()].sort((a, b) => b[1].size - a[1].size || prioridade.indexOf(a[0]) - prioridade.indexOf(b[0]))[0];
+  if (!escolhidos) { sel = null; multi = []; }
+  else {
+    const [tipo, conjunto] = escolhidos, indices = [...conjunto].sort((a, b) => a - b);
+    sel = { tipo, i: indices[indices.length - 1] };
+    multi = indices.length > 1 ? indices : [];
+  }
+  const marcados = new Set(sel ? (multi.length > 1 ? multi : [sel.i]) : []);
+  $('trilho').querySelectorAll('.bloco').forEach((bloco) => {
+    bloco.classList.toggle('sel', !!sel && bloco.dataset.tipo === sel.tipo && marcados.has(+bloco.dataset.i));
+  });
+}
+function esconderSelecaoArea() { if (elementoSelecaoArea) { elementoSelecaoArea.remove(); elementoSelecaoArea = null; } }
 function tempoNavalha(e) { const t = Math.max(0, tempoDoPonteiro(e)); return imaLigado && Math.abs(t - T) < 8 / pxs ? T : q(t); } // com ímã, gruda na agulha
 $('trilho').addEventListener('pointerleave', () => { if (ferramenta === 'navalha' && !arr) { const g = $('guia'); if (g && guiaT == null) g.style.display = 'none'; } });
 
@@ -1762,7 +1866,10 @@ $('trilho').addEventListener('pointerdown', (e) => {
   const mt = e.target.closest('.trans');
   if (mt) { e.preventDefault(); abrirMenuTrans(+mt.dataset.trans, mt); return; }
   const bl = e.target.closest('.bloco');
-  if (!bl) { sel = null; multi = []; parar(); irPara(tempoDoPonteiro(e)); tudo(); return; }
+  if (!bl) {
+    if (modoVarios && ferramenta === 'selecao') { e.preventDefault(); arr = { modo: 'marquee', x0: e.clientX, y0: e.clientY, mexeu: false }; $('trilho').setPointerCapture(e.pointerId); return; }
+    sel = null; multi = []; parar(); irPara(tempoDoPonteiro(e)); tudo(); return;
+  }
   const tipo = bl.dataset.tipo, i = +bl.dataset.i, alca = e.target.dataset.alca;
   arr = { modo: alca || 'mover', tipo, i, som: bl.dataset.som === '1', add: e.ctrlKey || e.metaKey || e.shiftKey || modoVarios, x0: e.clientX, antes: JSON.stringify(P), base: clone(P), mexeu: false };
   $('trilho').setPointerCapture(e.pointerId);
@@ -1770,6 +1877,10 @@ $('trilho').addEventListener('pointerdown', (e) => {
 $('trilho').addEventListener('pointermove', (e) => {
   if (!arr) { if (ferramenta === 'navalha' && e.pointerType === 'mouse') { const g = $('guia'); if (g) { g.style.display = 'block'; g.style.left = tempoNavalha(e) * pxs + 'px'; } } return; }
   if (arr.modo === 'agulha') { irPara(tempoDoPonteiro(e)); return; }
+  if (arr.modo === 'marquee') {
+    if (!arr.mexeu && Math.hypot(e.clientX - arr.x0, e.clientY - arr.y0) < 4) return;
+    arr.mexeu = true; parar(); mostrarSelecaoArea(e.clientX, e.clientY); return;
+  }
   if (arr.modo === 'colocar') { if (Math.hypot(e.clientX - arr.x0, e.clientY - arr.y0) > 8) arr.mexeu = true; return; }
   if (!arr.mexeu && Math.abs(e.clientX - arr.x0) < 4) return;
   if (!arr.mexeu) {
@@ -1799,6 +1910,13 @@ $('trilho').addEventListener('pointermove', (e) => {
 function soltar(e) {
   if (!arr) return;
   const a = arr; arr = null; guiaT = null; if (zonasOn && !armado) marcarZonas(null);
+  if (a.modo === 'marquee') {
+    esconderSelecaoArea();
+    if (!a.mexeu) { sel = null; multi = []; parar(); irPara(tempoDoPonteiro(e)); }
+    tudo();
+    if (a.mexeu) aviso(multi.length > 1 ? multi.length + ' itens selecionados' : (sel ? '1 item selecionado' : 'Nenhum item nessa área'));
+    return;
+  }
   if (a.modo === 'agulha') return;
   if (a.modo === 'colocar') { if (!a.mexeu && e.type === 'pointerup' && armado) colocarMidia(armado, a.alvo); return; }
   if (a.mexeu) {
@@ -1823,6 +1941,7 @@ function soltar(e) {
   tudo();
 }
 $('trilho').addEventListener('pointerup', soltar);
+$('trilho').addEventListener('pointercancel', () => { if (arr && arr.modo === 'marquee') { arr = null; esconderSelecaoArea(); tudo(); } });
 $('trilho').addEventListener('pointercancel', soltar);
 function abrirTransicao(i) { // marcador entre clipes: seleciona o trecho que entra e abre a seção da transição
   sel = { tipo: 'trecho', i }; multi = []; secAbertas.add('trans'); abaProps = 'video';
@@ -2579,7 +2698,7 @@ function secoesTrecho(t, x, m) {
 function resumoProjeto() { // nada selecionado: só uma dica e o resumo (sem configuração misturada)
   const L = linha(), nfx = P.trechos.concat(P.sobre).reduce((s, o) => s + (o.fx || []).length, 0), ntr = P.trechos.filter((t, i) => t.transicao && !t.antes && (i > 0 || t.transicao.tipo === 'escurecer')).length;
   const lin = (a, b) => `<div><span>${a}</span><b>${b}</b></div>`;
-  return `<div class="tit-item"><h2>${esc((P.nome || 'Projeto').replace(/_/g, ' '))}</h2><small>Nada selecionado</small></div>
+  return `<div class="tit-item"><h2>${esc((P.titulo || P.nome || 'Projeto').replace(/_/g, ' '))}</h2><small>Nada selecionado</small></div>
     <p class="dica">Toque num clipe, legenda ou áudio na linha do tempo: aqui aparece só o que é dele. Efeitos, transições, filtros e o estilo das legendas ficam nas abas da esquerda; o formato do vídeo, no botão embaixo do player.</p>
     <div class="resumo">${lin('Formato', `${formatoAtual() === 'horizontal' ? '16:9' : '9:16'} · ${FW()}×${FH()}`)}${lin('Duração', tc(L.total))}${lin('Clipes no V1', P.trechos.length)}${P.sobre.length ? lin('Clipes por cima', P.sobre.length) : ''}${lin('Legendas', P.legendas.length)}${P.sfx.length ? lin('Áudios', P.sfx.length) : ''}${lin('Efeitos nos clipes', nfx)}${(P.efeitos || []).length ? lin('Efeitos na camada', P.efeitos.length) : ''}${lin('Transições', ntr)}</div>`;
 }
@@ -2710,6 +2829,7 @@ function props() {
   if (!sel) { el.innerHTML = resumoProjeto(); return; }
   const chkOff = (o, rot) => `<label class="alternar"><input type="checkbox" data-c="desativado" ${o.desativado ? 'checked' : ''}> ${rot}</label>`;
   const tit = (h, s) => `<div class="tit-item"><h2>${h}</h2>${s ? `<small>${s}</small>` : ''}</div>`;
+  const btRemoverEfeito = '<div class="linha-botoes"><button type="button" class="perigo" data-acao="remover-efeito">Remover efeito</button></div>';
   if (sel.tipo === 'trecho' || sel.tipo === 'sobre') { el.innerHTML = propsClipe(); return; }
   if (sel.tipo === 'legenda') {
     const g = P.legendas[sel.i], eg = P.estilo.legenda || {}, ei = g.estilo || {}, val = (k, d) => ei[k] ?? eg[k] ?? d;
@@ -2740,7 +2860,7 @@ function props() {
     if (FXC[f.tipo]) {
       el.innerHTML = `${tit('Efeito: ' + esc(FXC[f.tipo].nome), `camada · pega a tela toda de ${curto(f.de)} a ${curto(f.ate)}`)}${chkOff(f, 'Desativado')}${camposFxUI(f, 'fx:')}
         <div class="grade2"><label>Começa (s)<input type="number" step="0.01" data-c="de" value="${n3(f.de)}"></label><label>Termina (s)<input type="number" step="0.01" data-c="ate" value="${n3(f.ate)}"></label></div>
-        <p class="dica">Pra ficar só num clipe (o clipe todo): arraste o efeito da aba Efeitos até o clipe.</p>`;
+        <p class="dica">Pra ficar só num clipe (o clipe todo): arraste o efeito da aba Efeitos até o clipe.</p>${btRemoverEfeito}`;
       return;
     }
     const D = FX[f.tipo] || { nome: f.tipo, campos: {} }, L = linha(), xt = L.tr[trechoEm(f.de, L.tr, false)], n = xt ? nCam(xt.t.midia) : 1;
@@ -2754,7 +2874,7 @@ function props() {
       ${tem('anel') ? `<label class="alternar"><input type="checkbox" data-c="fx:anel" ${fxv(f, 'anel') ? 'checked' : ''}> Anel branco</label>` : ''}
       ${tem('x') ? `<p class="dica">Toque ou arraste no vídeo pra marcar o ponto.</p>${barra('X', 'fx:x', fxv(f, 'x'), 0, 1, 0.01, pct01)}${barra('Y', 'fx:y', fxv(f, 'y'), 0, 1, 0.01, pct01)}` : ''}
       ${n > 1 ? `<label>Câmera (vídeo empilhado)<select data-c="fx:camera"><option value="">Quadro inteiro</option>${[...Array(n).keys()].map((i) => `<option value="${i}" ${f.camera === i ? 'selected' : ''}>Câmera ${i + 1}${i === 0 ? ' (de cima)' : i === n - 1 ? ' (de baixo)' : ''}</option>`).join('')}</select></label>` : ''}
-      <div class="grade2"><label>Começa (s)<input type="number" step="0.01" data-c="de" value="${n3(f.de)}"></label><label>Termina (s)<input type="number" step="0.01" data-c="ate" value="${n3(f.ate)}"></label></div>`;
+      <div class="grade2"><label>Começa (s)<input type="number" step="0.01" data-c="de" value="${n3(f.de)}"></label><label>Termina (s)<input type="number" step="0.01" data-c="ate" value="${n3(f.ate)}"></label></div>${btRemoverEfeito}`;
   } else if (sel.tipo === 'balao') {
     const b = P.balao;
     el.innerHTML = `${tit('Balão do topo', `${curto((b.ate ?? 3.5) - (b.de || 0))} · fonte e tamanho na aba Legendas`)}${chkOff(b, 'Desativado')}
@@ -2951,6 +3071,8 @@ function soltarXY() { if (!marcando) return; marcando = false; fecharPendente();
 $('tela').addEventListener('pointerup', soltarXY);
 $('tela').addEventListener('pointercancel', soltarXY);
 $('props').addEventListener('click', (e) => {
+  const rmFx = e.target.closest('[data-acao="remover-efeito"]');
+  if (rmFx) { if (sel && sel.tipo === 'efeito') apagar(); return; }
   const ab = e.target.closest('[data-abap]'); if (ab) { abaProps = ab.dataset.abap; telaMarca(); return props(); }
   const fc = e.target.closest('.fx-card[data-fxk]'); if (fc && sel) return aplicarFx(fc.dataset.fxk, { tipo: sel.tipo, i: sel.i });
   const a7 = e.target.closest('[data-acao^="cfx-"], [data-acao="leg-geral"]');
@@ -3633,7 +3755,8 @@ $('bt-elo').onclick = alternarVinculo;
 function alternarIma() { imaLigado = !imaLigado; try { localStorage.setItem('kbeditor:ima', imaLigado ? '1' : '0'); } catch (e) { } botaoIma(); aviso(imaLigado ? 'Ímã ligado: trechos grudados' : 'Ímã desligado: arrastar o trecho deixa espaço vazio (preto)'); }
 function botaoIma() { const b = $('bt-ima'); b.classList.toggle('on', imaLigado); b.title = `Ímã (S): ${imaLigado ? 'LIGADO, tudo grudado' : 'DESLIGADO, arrastar deixa vazio'}`; }
 $('bt-ima').onclick = alternarIma; botaoIma();
-$('bt-varios').onclick = () => { modoVarios = !modoVarios; $('bt-varios').classList.toggle('on', modoVarios); aviso(modoVarios ? 'Toque nos blocos pra juntar na seleção' : 'Seleção simples'); };
+$('bt-varios').title = 'Selecionar vários: Ctrl/Shift + clique ou arraste um retângulo no vazio da timeline';
+$('bt-varios').onclick = () => { modoVarios = !modoVarios; $('bt-varios').classList.toggle('on', modoVarios); aviso(modoVarios ? 'Seleção múltipla: Ctrl/Shift + clique ou arraste no vazio' : 'Seleção simples'); };
 function zoom(v) { const r = $('rolagem'), centro = (r.scrollLeft + r.clientWidth / 2) / pxs; pxs = Math.min(300, Math.max(20, v)); $('zoom').value = pxs; desenharTimeline(); r.scrollLeft = centro * pxs - r.clientWidth / 2; }
 $('zoom').oninput = (e) => zoom(+e.target.value);
 $('bt-zmenos').onclick = () => zoom(pxs / 1.3);
@@ -3691,7 +3814,7 @@ function botaoElo() { // ícone do Ctrl+L: elo partido quando o selecionado est�
   b.innerHTML = `<svg><use href="#${solto ? 'i-elo-solto' : 'i-elo'}"/></svg>`; b.classList.toggle('on', solto);
   b.title = solto ? 'Agrupar vídeo e som de novo (Ctrl+L)' : 'Desagrupar vídeo e som (Ctrl+L)';
 }
-function tudo() { if (P.efeitos && !P.efeitos.length) delete P.efeitos; if (P.granulado != null) migrarProjeto(P); aplicarFormato(); textoAtual = null; desenharTimeline(); props(); sons(); botoesHist(); botaoElo(); telaMarca(); guardar(); }
+function tudo() { if (P.efeitos && !P.efeitos.length) delete P.efeitos; if (P.granulado != null) migrarProjeto(P); aplicarFormato(); atualizarTituloProjeto(); textoAtual = null; desenharTimeline(); props(); sons(); botoesHist(); botaoElo(); telaMarca(); guardar(); }
 
 // ---------- edição guardada sozinha (10/11: o Zaza salvou a página e a edição se perdeu) ----------
 // Guarda no navegador a cada mudança; ao reabrir a mesma página, volta onde parou.
@@ -3710,10 +3833,46 @@ function sujo() { return JSON.stringify(P) !== ultimoBaixado; }
   }
 })();
 window.addEventListener('beforeunload', (e) => { fecharPendente(); if (sujo()) { e.preventDefault(); e.returnValue = ''; } });
-$('titulo').textContent = P.nome ? P.nome.replace(/_/g, ' ') : 'Zaza Edit';
-$('nome-prog').textContent = 'Programa: ' + (P.nome ? P.nome.replace(/_/g, ' ') : 'Sequência');
-$('nome-seq').textContent = P.nome ? P.nome.replace(/_/g, ' ') : 'Sequência';
-if (/^__TITULO/.test(document.title) || !document.title) document.title = 'Zaza Edit'; // página sem título trocado pelo gerador
+function nomeTituloProjeto() { return String(P.titulo || P.nome || 'Zaza Edit').replace(/_/g, ' ').trim() || 'Zaza Edit'; }
+function atualizarTituloProjeto() {
+  const nome = nomeTituloProjeto();
+  $('titulo').textContent = nome;
+  $('nome-prog').textContent = 'Programa: ' + nome;
+  $('nome-seq').textContent = nome;
+  document.title = 'Zaza Edit — ' + nome;
+}
+let editandoTitulo = false;
+function abrirEdicaoTitulo() {
+  const input = $('titulo-edicao');
+  if (editandoTitulo) return;
+  editandoTitulo = true;
+  input.value = String(P.titulo || (P.nome || 'Zaza Edit').replace(/_/g, ' '));
+  $('titulo').hidden = true; $('bt-editar-titulo').hidden = true; input.hidden = false;
+  input.focus(); input.select();
+}
+function fecharEdicaoTitulo() {
+  editandoTitulo = false;
+  $('titulo-edicao').hidden = true;
+  $('titulo').hidden = false; $('bt-editar-titulo').hidden = false;
+}
+function cancelarEdicaoTitulo() { if (!editandoTitulo) return; fecharEdicaoTitulo(); }
+function confirmarEdicaoTitulo() {
+  if (!editandoTitulo) return;
+  const valor = $('titulo-edicao').value.trim();
+  if (!valor) { fecharEdicaoTitulo(); atualizarTituloProjeto(); aviso('O título não pode ficar vazio'); return; }
+  const mudouTitulo = valor !== nomeTituloProjeto();
+  fecharEdicaoTitulo();
+  if (mudouTitulo) { mudar(() => { P.titulo = valor; }); tudo(); }
+}
+$('bt-editar-titulo').onclick = abrirEdicaoTitulo;
+$('titulo').onclick = abrirEdicaoTitulo;
+$('titulo-edicao').onkeydown = (e) => {
+  if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); confirmarEdicaoTitulo(); }
+  else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancelarEdicaoTitulo(); }
+};
+$('titulo-edicao').onblur = () => { if (editandoTitulo) confirmarEdicaoTitulo(); };
+
+atualizarTituloProjeto();
 requestAnimationFrame(() => { const L = linha(); pxs = Math.min(300, Math.max(20, ($('rolagem').clientWidth - 40) / Math.max(1, L.total))); $('zoom').value = pxs; tudo(); escalar(); requestAnimationFrame(quadro); });
 
 // Modo PC: seletor de projetos, salvar direto e sync Git
