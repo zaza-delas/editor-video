@@ -1134,14 +1134,28 @@ def tem_ruido(p):
     return any(e.get("tipo") in FX.RUIDO_FX for e in efeitos_ativos(p))
 
 
-def encode_final(p, rascunho):
-    """ultrafast crf 18 como sempre; com granulado/ruído, veryfast crf 20 (ruído no ultrafast virava ~100 Mbps)."""
+def encode_final(p, rascunho, qualidade="padrao"):
+    """Codificação final. Padrão preserva o CRF histórico; Alta/Compacta mudam o CRF antes do mux."""
+    if qualidade not in ("padrao", "alta", "compacta"):
+        raise ErroProjeto("Qualidade de exportação inválida.")
     if tem_ruido(p):
-        return ["-preset", "veryfast", "-threads", "2", "-crf", "26" if rascunho else "20"]
-    return ["-preset", "ultrafast", "-threads", "2", "-x264-params", "rc-lookahead=10", "-crf", "28" if rascunho else "18"]
+        crf = {
+            "padrao": "26" if rascunho else "20",
+            "alta": "30" if rascunho else "18",
+            "compacta": "30" if rascunho else "26",
+        }[qualidade]
+        return ["-preset", "veryfast", "-threads", "2", "-crf", crf]
+    if qualidade == "padrao":
+        return ["-preset", "ultrafast", "-threads", "2", "-x264-params", "rc-lookahead=10",
+                "-crf", "28" if rascunho else "18"]
+    crf = {
+        "alta": "24" if rascunho else "16",
+        "compacta": "30" if rascunho else "24",
+    }[qualidade]
+    return ["-preset", "medium", "-threads", "2", "-crf", crf]
 
 
-def passada_unica(p, entradas, filtros, rascunho, tmp, saida):
+def passada_unica(p, entradas, filtros, rascunho, tmp, saida, qualidade="padrao")
     """O grafo inteiro num ffmpeg só (projeto sem efeito de linha do tempo/transição)."""
     script = os.path.join(tmp, "grafo.txt")
     with open(script, "w", encoding="utf-8") as f:
@@ -1153,7 +1167,7 @@ def passada_unica(p, entradas, filtros, rascunho, tmp, saida):
     for e in entradas:
         cmd += e
     cmd += ["-filter_complex_script", script, "-map", "[vf]", "-map", "[af]"] + (["-map", "[efx]"] if p.get("_duck") else []) + [
-            "-c:v", "libx264", *encode_final(p, rascunho), "-pix_fmt", "yuv420p", "-r", str(F),
+            "-c:v", "libx264", *encode_final(p, rascunho, qualidade), "-pix_fmt", "yuv420p", "-r", str(F),
             "-c:a", "pcm_f32le", "-t", f"{p['_total']:.3f}", bruto.replace(".mp4", ".mkv")]
     bruto = bruto.replace(".mp4", ".mkv")
     r = subprocess.run(cmd)
@@ -1195,7 +1209,7 @@ def janelas_efeitos(p):
     return [(round(a * F) / F, round(b * F) / F) for a, b in out]
 
 
-def em_passadas(p, textos, rascunho, pre, tmp, janelas, saida):
+def em_passadas(p, textos, rascunho, pre, tmp, janelas, saida, qualidade="padrao")
     """Render com efeitos em 3 passadas, pra memória não crescer com o número de efeitos (2 GB pra todos):
     1) vídeo base (trechos + clipes por cima) cortado em pedaços exatamente nas pontas das janelas;
     2) cada janela com efeito/transição renderizada sozinha a partir do pedaço dela;
@@ -1257,12 +1271,14 @@ def em_passadas(p, textos, rascunho, pre, tmp, janelas, saida):
         atual = "vt"
     fil.append(f"[{atual}]null[vf]")
     bruto = os.path.join(tmp, "sem_loudnorm.mkv")
-    rodar_grafo(ent, fil, ["-map", "[vf]", "-map", "1:a", "-c:v", "libx264", *encode_final(p, rascunho), "-pix_fmt", "yuv420p",
+    rodar_grafo(ent, fil, ["-map", "[vf]", "-map", "1:a", "-c:v", "libx264", *encode_final(p, rascunho, qualidade), "-pix_fmt", "yuv420p",
                            "-r", str(F), "-c:a", "copy", "-t", f"{total:.3f}", bruto], "passada 3 (junta e textos)")
     return bruto
 
 
-def render(p, saida, rascunho):
+def render(p, saida, rascunho, qualidade="padrao"):
+    if qualidade not in ("padrao", "alta", "compacta"):
+        raise ErroProjeto("Qualidade de exportação inválida.")
     t0 = time.time()
     tmp = tempfile.mkdtemp(prefix="render_")
     try:
@@ -1274,13 +1290,13 @@ def render(p, saida, rascunho):
             pre = pre_render_trechos(p, rascunho, tmp)
         janelas = janelas_efeitos(p)
         if janelas:
-            bruto = em_passadas(p, textos, rascunho, pre, tmp, janelas, saida)
+            bruto = em_passadas(p, textos, rascunho, pre, tmp, janelas, saida, qualidade)
             entradas = None
         else:
             entradas, filtros = montar(p, textos, rascunho, prontos=pre)
         F = p["formato"]["fps"]
         if entradas is not None:
-            bruto = passada_unica(p, entradas, filtros, rascunho, tmp, saida)
+            bruto = passada_unica(p, entradas, filtros, rascunho, tmp, saida, qualidade)
         log(f"vídeo montado ({time.time() - t0:.1f}s)")
 
         # volume final: ganho fixo + limitador de pico, medido e corrigido. O loudnorm "linear" do ffmpeg
