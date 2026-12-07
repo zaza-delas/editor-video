@@ -692,31 +692,12 @@ function vizinhos(tipo, o, lista) { // começo e fim livres em volta de o, na me
 /* Quando um trecho muda (aparar, apagar), legendas e SFX andam junto com o conteúdo:
    cada tempo vira "segundo X do original" e volta pro novo tempo final. */
 function remapear(velho, novo, mapaIdx) {
-  const tv = estrutura(velho), tn = estrutura(novo);
-  const totalN = tn.length ? tn[tn.length - 1].ini + tn[tn.length - 1].dur : 0;
-  const map = (t, fim) => {
-    const k = trechoEm(t, tv, fim), x = tv[k]; if (!x) return { t, fora: false };
-    const src = x.de + (t - x.ini), nk = mapaIdx(k), off = t - (x.ini - x.antes); // off: distância do começo do vazio antes de k
-    if (nk < 0) { const prox = tn.find((y, j) => mapaIdx(k + 1) === j); return { t: prox ? prox.ini - prox.antes + Math.min(Math.max(0, off), prox.antes) : (tn[k] ? tn[k].ini : totalN), fora: t >= x.ini - 1e-6 }; }
-    const y = tn[nk];
-    if (t < x.ini - 1e-6) return { t: y.ini - y.antes + Math.min(Math.max(0, off), y.antes), fora: false }; // no vazio: fica grudado no fim do anterior
-    const c = Math.min(Math.max(src, y.de), y.de + y.dur);
-    return { t: y.ini + (c - y.de), fora: false };
-  };
-  P.legendas = P.legendas.map((l) => { const a = map(l.de, false), b = map(l.ate, true); let ate = b.t; if (!a.fora && ate - a.t < 0.05 && l.ate - l.de >= 0.05) ate = Math.min(a.t + (l.ate - l.de), totalN); return { ...l, de: r3(a.t), ate: r3(ate) }; })
-    .filter((l) => l.ate - l.de >= 0.05);
-  P.sfx = P.sfx.map((s) => {
-    if (s.vinculo) return s; // áudio desagrupado é independente: edição/movimento do vídeo não o arrasta
-    const a = map(s.em, false);
-    return a.fora ? null : { ...s, em: r3(a.t) };
-  }).filter(Boolean);
-  P.sobre = P.sobre.map((o) => { const a = map(o.em, false); return a.fora ? null : { ...o, em: r3(a.t) }; }).filter(Boolean);
-  if (P.efeitos) P.efeitos = P.efeitos.map((f) => { // efeito anda com a imagem embaixo dele; some junto com o trecho apagado
-    const a = map(f.de, false), b = map(f.ate, true); if (a.fora) return null;
-    let ate = b.t; if (ate - a.t < 0.05) ate = Math.min(a.t + (f.ate - f.de), totalN);
-    return { ...f, de: r3(a.t), ate: r3(ate) };
-  }).filter((f) => f && f.ate - f.de >= 0.05);
-  if (P.balao) { P.balao.ate = r3(Math.min(P.balao.ate ?? 3.5, totalN)); if (P.balao.ate - (P.balao.de || 0) < 0.1) P.balao.de = 0; }
+  // Recursos em camadas são independentes da sequência V1.
+  // Proximidade temporal nunca cria vínculo: áudio, texto, efeitos e vídeos por cima
+  // só mudam de posição quando o próprio recurso é arrastado.
+  // Áudio desagrupado mantém o vínculo de origem apenas para permitir reagrupar manualmente.
+  return;
+
 }
 
 // ---------- mídia e som ----------
@@ -2050,27 +2031,20 @@ function aplicarArraste(dt) {
       ini < x.ini + x.dur - 0.001 && ini + x0.dur > x.ini + 0.001);
 
     if (arr.virar === 'sobre' || conflita) {
-      // Se o destino já está ocupado, cria uma camada de vídeo em vez de deslocar a sequência inteira.
-      const dentro = (a0) => a0 >= x0.ini - 1e-6 && a0 < x0.ini + x0.dur - 1e-6;
-      const levaL = P.legendas.filter((l) => dentro(l.de));
-      const levaS = P.sfx.filter((x) => dentro(x.em) && !x.vinculo);
-      P.legendas = P.legendas.filter((l) => !levaL.includes(l));
-      P.sfx = P.sfx.filter((x) => !levaS.includes(x));
-      const t = P.trechos.splice(arr.i, 1)[0];
-      remapear(B.trechos, P.trechos, (k) => (k < arr.i ? k : k === arr.i ? -1 : k - 1));
-      const tot = linha().total;
+      // Move apenas o clipe selecionado para uma faixa de vídeo por cima.
+      // O restante da sequência e os demais recursos conservam seus tempos absolutos.
+      const indices = [...Array(B.trechos.length).keys()].filter((k) => k !== arr.i);
+      const t = clone(B.trechos[arr.i]);
+      P.trechos = indices.map((k) => clone(B.trechos[k]));
+      let fim = 0;
+      indices.forEach((k, pos) => {
+        const desejado = L0[k].ini;
+        const gap = Math.max(0, desejado - fim);
+        if (gap > 0.0005) P.trechos[pos].antes = r3(gap);
+        else delete P.trechos[pos].antes;
+        fim = desejado + L0[k].dur;
+      });
       const o = { midia: t.midia, em: r3(ini), largura: FW() };
-      const desl = o.em - x0.ini;
-      for (const l of levaL) {
-        const n = { ...l, de: r3(l.de + desl), ate: r3(Math.min(l.ate + desl, Math.max(tot, o.em + x0.dur))) };
-        if (n.ate - n.de >= 0.05) { acomodar('legenda', n); P.legendas.push(n); }
-      }
-      for (const x of levaS) {
-        const n = { ...x, em: r3(x.em + desl) };
-        if (n.em < Math.max(tot, o.em + x0.dur)) { acomodar('sfx', n); P.sfx.push(n); }
-      }
-      P.legendas.sort((p1, p2) => p1.de - p2.de);
-      P.sfx.sort((p1, p2) => p1.em - p2.em);
       if ((M[t.midia] || {}).tipo === 'imagem') o.duracao = r3(x0.dur);
       else { o.de = r3(t.de); o.ate = r3(t.ate); }
       for (const k of ['volume', 'mudo', 'faixas', 'reduzir_ruido', 'realcar_voz', 'espelhar', 'cor', 'vinculo', 'fx']) {
@@ -2097,7 +2071,6 @@ function aplicarArraste(dt) {
         else delete P.trechos[pos].antes;
         fim = desejado + L0[k].dur;
       });
-      remapear(B.trechos, P.trechos, (k) => ordem.indexOf(k));
       sel = { tipo: 'trecho', i: j };
       guiaT = ini;
     }
