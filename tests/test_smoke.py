@@ -29,7 +29,7 @@ class PythonSmokeTests(unittest.TestCase):
 class JavaScriptSmokeTests(unittest.TestCase):
     def test_inline_scripts_have_valid_syntax(self):
         html = (MOTOR / "editor_modelo.html").read_text(encoding="utf-8")
-        scripts = re.findall(r"<script\\b[^>]*>(.*?)</script\\s*>", html, flags=re.I | re.S)
+        scripts = re.findall(r"<script\b[^>]*>(.*?)</script\s*>", html, flags=re.I | re.S)
         scripts = [script.strip() for script in scripts if script.strip()]
         self.assertTrue(scripts, "Nenhum script inline encontrado em editor_modelo.html")
 
