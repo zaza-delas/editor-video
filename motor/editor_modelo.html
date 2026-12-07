@@ -2286,6 +2286,68 @@ function dividir(tempo = T, alvoD = sel) { // corta no tempo (agulha, navalha ou
 function partir(t, c) { // divide o trecho no segundo c do original: transição fica no 1º pedaço, congelar no 2º
   const b = clone(t); t.ate = c; b.de = c; delete t.congelar; delete b.transicao; delete b.antes; return b;
 }
+
+// Substitui uma janela da V1 por outro clipe, aparando apenas o que está debaixo dela.
+// Os trechos laterais continuam no mesmo tempo e mantêm o vínculo com a mídia de origem.
+function fatiarTrechoTemporal(t, x, inicio, fim, lado) {
+  const a = Math.max(0, inicio - x.ini), b = Math.min(x.dur, fim - x.ini), dur = Math.max(0, b - a);
+  if (dur < 0.1 - 1e-6) return null;
+  const c = clone(t), midia = M[t.midia] || {};
+  delete c.antes;
+  if (midia.tipo === 'imagem') {
+    c.duracao = r3(dur);
+  } else {
+    const base = Math.max(0, x.base || (t.ate - (t.de || 0))), frame = 1 / FPS;
+    if (a >= base - 1e-6) {
+      c.de = r3(Math.max(0, (t.ate || frame) - frame));
+      c.ate = r3(t.ate || frame);
+      c.congelar = { ...(t.congelar || {}), dur: r3(Math.max(0, dur - frame)) };
+    } else {
+      c.de = r3((t.de || 0) + a);
+      c.ate = r3((t.de || 0) + Math.min(b, base));
+      const congelado = Math.max(0, b - base);
+      if (congelado > 0.0005) c.congelar = { ...(t.congelar || {}), dur: r3(congelado) };
+      else delete c.congelar;
+    }
+  }
+  if (lado === 'direita') delete c.transicao;
+  return { ini: r3(inicio), dur, t: c };
+}
+function sobrescreverV1(baseTrechos, indiceMovido, inicio, duracao, itemNovo = null) {
+  const L = estrutura(baseTrechos), fimNovo = inicio + duracao, itens = [];
+  for (let i = 0; i < baseTrechos.length; i++) {
+    if (i === indiceMovido) continue;
+    const x = L[i], t = baseTrechos[i], ini = x.ini, fim = x.ini + x.dur;
+    if (fim <= inicio + 0.001 || ini >= fimNovo - 0.001) {
+      itens.push({ ini, dur: x.dur, t: clone(t) });
+      continue;
+    }
+    if (inicio - ini >= 0.1 - 1e-6) {
+      const parte = fatiarTrechoTemporal(t, x, ini, Math.min(inicio, fim), 'esquerda');
+      if (parte) itens.push(parte);
+    }
+    if (fim - fimNovo >= 0.1 - 1e-6) {
+      const parte = fatiarTrechoTemporal(t, x, Math.max(fimNovo, ini), fim, 'direita');
+      if (parte) itens.push(parte);
+    }
+  }
+  const novo = clone(itemNovo || baseTrechos[indiceMovido]);
+  if (!novo) throw new Error('O clipe de origem não existe');
+  delete novo.antes;
+  delete novo.pista;
+  itens.push({ ini: r3(inicio), dur: r3(duracao), t: novo, movido: true });
+  itens.sort((a, b) => a.ini - b.ini);
+  const trechos = []; let fim = 0, indice = -1;
+  for (const item of itens) {
+    if (item.ini < fim - 0.001) throw new Error('A substituição criou uma sobreposição inesperada na V1');
+    const gap = Math.max(0, item.ini - fim);
+    if (gap > 0.0005) item.t.antes = r3(gap); else delete item.t.antes;
+    trechos.push(item.t);
+    fim = item.ini + item.dur;
+    if (item.movido) indice = trechos.length - 1;
+  }
+  return { trechos, indice };
+}
 function deixarVazio0(k) { // ímã desligado: o trecho apagado vira vazio no próximo (o resto não anda)
   const t = P.trechos[k], prox = P.trechos[k + 1]; if (imaLigado || !t || !prox) return;
   prox.antes = r3(vazioAntes(prox) + vazioAntes(t) + durTrecho(t));
