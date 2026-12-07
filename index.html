@@ -3916,7 +3916,7 @@ function abrirEdicaoTitulo() {
 }
 function fecharEdicaoTitulo() {
   editandoTitulo = false;
-  $('titulo-edicao').hidden = true;
+  const input = $('titulo-edicao'); input.blur(); input.hidden = true;
   $('titulo').hidden = false; $('bt-editar-titulo').hidden = false;
 }
 function cancelarEdicaoTitulo() { if (!editandoTitulo) return; fecharEdicaoTitulo(); }
