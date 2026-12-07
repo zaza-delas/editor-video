@@ -675,6 +675,49 @@ function durSobre(o) { return (M[o.midia] || {}).tipo === 'imagem' ? (o.duracao 
 // ---------- camadas (pistas): legenda, SFX e clipe por cima podem ficar um sobre o outro ----------
 const COM_PISTA = ['legenda', 'sfx', 'sobre', 'efeito'];
 function iv(tipo, o) { return tipo === 'legenda' || tipo === 'efeito' ? [o.de, o.ate] : tipo === 'sfx' ? [o.em, o.em + durSfx(o)] : [o.em, o.em + durSobre(o)]; }
+
+// Sobrepor na mesma faixa (V2+, áudio/SFX): o item novo substitui apenas o intervalo ocupado.
+// As partes visíveis dos clipes anteriores são preservadas, com o ponto de origem ajustado.
+function ajustarIntervaloFaixa(tipo, o, inicio, fim) {
+  const [antigo] = iv(tipo, o), delta = inicio - antigo, dur = fim - inicio;
+  o.em = r3(inicio);
+  if (tipo === 'sfx') {
+    const ini = Math.max(0, (o.inicio || 0) + delta);
+    if (ini > 0.0005) o.inicio = r3(ini); else delete o.inicio;
+    o.duracao = r3(dur);
+  } else if ((M[o.midia] || {}).tipo === 'imagem') {
+    o.duracao = r3(dur);
+  } else {
+    const de = Math.max(0, (o.de || 0) + delta);
+    o.de = r3(de); o.ate = r3(de + dur);
+  }
+}
+function sobreporFaixa(tipo, novo) {
+  if (tipo !== 'sfx' && tipo !== 'sobre') return;
+  const lista = LISTA[tipo](), faixa = novo.pista || 0, [a, b] = iv(tipo, novo);
+  for (const existente of [...lista]) {
+    if (existente === novo || (existente.pista || 0) !== faixa) continue;
+    const [x, y] = iv(tipo, existente);
+    const ini = Math.max(a, x), fim = Math.min(b, y);
+    if (fim - ini <= 0.001) continue;
+    const esquerda = ini - x, direita = y - fim, vinculo = existente.vinculo;
+    if (esquerda >= 0.05 && direita >= 0.05) {
+      const direitaItem = clone(existente);
+      ajustarIntervaloFaixa(tipo, existente, x, ini);
+      ajustarIntervaloFaixa(tipo, direitaItem, fim, y);
+      lista.push(direitaItem);
+    } else if (esquerda >= 0.05) {
+      ajustarIntervaloFaixa(tipo, existente, x, ini);
+    } else if (direita >= 0.05) {
+      ajustarIntervaloFaixa(tipo, existente, fim, y);
+    } else {
+      lista.splice(lista.indexOf(existente), 1);
+    }
+    // Após um overwrite, o áudio vinculado passa a ser independente.
+    if (vinculo) for (const item of [...P.trechos, ...P.sobre, ...P.sfx]) if (item.vinculo === vinculo) delete item.vinculo;
+  }
+  lista.sort((x, y) => iv(tipo, x)[0] - iv(tipo, y)[0]);
+}
 function nPistas(tipo) { const l = LISTA[tipo](); return l.length ? Math.max(...l.map((o) => o.pista || 0)) + 2 : 1; }
 function livre(tipo, o, k) { const [a, b] = iv(tipo, o); return !LISTA[tipo]().some((x) => x !== o && (x.pista || 0) === k && Math.min(b, iv(tipo, x)[1]) - Math.max(a, iv(tipo, x)[0]) > 0.001); }
 function acomodar(tipo, o) { let k = o.pista || 0; while (!livre(tipo, o, k)) k++; if (k) o.pista = k; else delete o.pista; }
