@@ -1908,7 +1908,8 @@ function soltar(e) {
     if (sel && COM_PISTA.includes(sel.tipo)) { // não deixa dois na mesma camada no mesmo tempo: sobe pra próxima livre
       const tp = sel.tipo, lista = LISTA[tp](), o = lista[sel.i]; if (o) { acomodar(tp, o); compactar(tp); lista.sort((x, y) => iv(tp, x)[0] - iv(tp, y)[0]); sel = { tipo: tp, i: lista.indexOf(o) }; }
     }
-    if (a.tipo === 'trecho' && sel && sel.tipo === 'sobre') aviso('Clipe movido para uma nova faixa de vídeo');
+    if (a.virouConflito) aviso('V1 ocupada: o clipe ficou na faixa de vídeo por cima');
+    else if (a.tipo === 'trecho' && sel && sel.tipo === 'sobre') aviso('Clipe movido para uma nova faixa de vídeo');
     if (a.virar === 'trecho' && sel && sel.tipo === 'trecho') aviso('Entrou no vídeo');
     if (a.tipo === 'sobre' && sel && sel.tipo === 'sobre') compactar('sobre');
     confirmar(a.antes); tudo(); return;
