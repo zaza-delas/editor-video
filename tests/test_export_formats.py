@@ -17,6 +17,8 @@ class SubtitleExportTests(unittest.TestCase):
         self.assertEqual(padrao[padrao.index("-crf") + 1], "18")
         self.assertEqual(alta[alta.index("-crf") + 1], "16")
         self.assertEqual(compacta[compacta.index("-crf") + 1], "24")
+        rascunho = render.encode_final(project, True, "alta")
+        self.assertEqual(rascunho[rascunho.index("-crf") + 1], "28")
 
     def test_bilingual_srt_uses_ordered_times_and_utf8(self):
         project = {
