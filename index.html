@@ -1972,7 +1972,8 @@ function soltar(e) {
     if (sel && COM_PISTA.includes(sel.tipo)) { // não deixa dois na mesma camada no mesmo tempo: sobe pra próxima livre
       const tp = sel.tipo, lista = LISTA[tp](), o = lista[sel.i]; if (o) { acomodar(tp, o); compactar(tp); lista.sort((x, y) => iv(tp, x)[0] - iv(tp, y)[0]); sel = { tipo: tp, i: lista.indexOf(o) }; }
     }
-    if (a.virouConflito) aviso('V1 ocupada: o clipe ficou na faixa de vídeo por cima');
+    if (a.v1BaseObrigatoria) aviso('A faixa V1 precisa manter um clipe principal');
+    else if (a.virouConflito) aviso('V1 ocupada: o clipe ficou na faixa de vídeo por cima');
     else if (a.tipo === 'trecho' && sel && sel.tipo === 'sobre') aviso('Clipe movido para uma nova faixa de vídeo');
     if (a.virar === 'trecho' && sel && sel.tipo === 'trecho') aviso('Entrou no vídeo');
     if (a.tipo === 'sobre' && sel && sel.tipo === 'sobre') compactar('sobre');
@@ -2118,7 +2119,9 @@ function aplicarArraste(dt) {
     const conflita = L0.some((x, k) => k !== arr.i &&
       ini < x.ini + x.dur - 0.001 && ini + x0.dur > x.ini + 0.001);
 
-    if (arr.virar === 'sobre' || conflita) {
+    arr.virouConflito = false;
+    arr.v1BaseObrigatoria = false;
+    if ((arr.virar === 'sobre' && B.trechos.length > 1) || conflita) {
       // Move apenas o clipe selecionado para uma faixa de vídeo por cima.
       // O restante da sequência e os demais recursos conservam seus tempos absolutos.
       const indices = [...Array(B.trechos.length).keys()].filter((k) => k !== arr.i);
@@ -2144,6 +2147,7 @@ function aplicarArraste(dt) {
       P.sobre.sort((x, y) => x.em - y.em);
       sel = { tipo: 'sobre', i: P.sobre.indexOf(o) };
     } else {
+      if (arr.virar === 'sobre' && B.trechos.length <= 1) arr.v1BaseObrigatoria = true;
       // Reordena só o item arrastado. Os outros mantêm seus tempos absolutos.
       let j = 0;
       L0.forEach((x, k) => { if (k !== arr.i && x.ini + x.dur <= ini + 1e-6) j++; });
