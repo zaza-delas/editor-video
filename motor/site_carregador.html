@@ -355,11 +355,20 @@ async function enviarMidia(f, caminho, nomeMidia) {
   nuvem.enviando++;
   try {
     marcar('enviando ' + f.name + '...');
-    await enviarArquivo(pasta(nuvem.nome) + '/' + caminho.split('/').map(encodeURIComponent).join('/'), await arquivoB64(f), 'mídia do Zaza: ' + f.name, (p) => marcar(`enviando ${f.name} ${p}%`));
+    const destino = pasta(nuvem.nome) + '/' + caminho.split('/').map(encodeURIComponent).join('/');
+    let sha = null;
+    try { sha = (await gh(destino)).sha || null; }
+    catch (e) { if (e.status !== 404) throw e; }
+    await enviarArquivo(destino, await arquivoB64(f), 'mídia do Zaza: ' + f.name, (p) => marcar(`enviando ${f.name} ${p}%`), sha);
     marcar('mídia enviada ✓');
-  } catch (e) { aviso('Não enviou ' + f.name + ' (' + e.message + ')'); marcar('mídia não enviada'); }
-  nuvem.enviando--;
-  clearTimeout(nuvem.timer); nuvem.timer = setTimeout(salvar, 500);
+  } catch (e) {
+    aviso('Não enviou ' + f.name + ' (' + e.message + ')'); marcar('mídia não enviada');
+    throw e; // não deixa o projeto ser salvo apontando para um arquivo que não subiu
+  } finally {
+    nuvem.enviando--;
+    clearTimeout(nuvem.timer);
+    if (!nuvem.enviando) nuvem.timer = setTimeout(salvar, 500);
+  }
 }
 
 // ---------- projeto novo, direto do site ----------

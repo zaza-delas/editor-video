@@ -82,6 +82,25 @@ class ErroProjeto(Exception):
     pass
 
 
+def pista_cfg(p, tipo, pista=0):
+    """Configuração persistente da faixa; aceita chaves numéricas antigas e strings JSON."""
+    todas = p.get("pistas") or {}
+    tipo_cfg = todas.get(tipo) or {}
+    return tipo_cfg.get(str(pista), tipo_cfg.get(pista, {})) or {}
+
+
+def pista_oculta(p, tipo, pista=0):
+    return bool(pista_cfg(p, tipo, pista).get("oculta"))
+
+
+def pista_bloqueada(p, tipo, pista=0):
+    return bool(pista_cfg(p, tipo, pista).get("bloqueada"))
+
+
+def pista_muda(p, tipo, pista=0):
+    return bool(pista_cfg(p, tipo, pista).get("muda"))
+
+
 def log(*a):
     print(*a, file=sys.stderr, flush=True)
 
@@ -287,7 +306,7 @@ def html_textos(p):
     F = p["formato"]["fps"]
     itens = []
     for l in p.get("legendas", []):
-        if l.get("desativado"):
+        if l.get("desativado") or pista_oculta(p, "legenda", l.get("pista", 0)):
             continue
         st = css_vars({**est.get("legenda", {}), **l.get("estilo", {})}, VARS_LEGENDA)
         lin = []
@@ -307,7 +326,7 @@ def html_textos(p):
         else:
             itens.append((l["de"], l["ate"], emb("".join(f'<div class="{c}">{html.escape(t)}</div>' for c, t in lin))))
     b = p.get("balao")
-    if b and b.get("texto") and not b.get("desativado"):
+    if b and b.get("texto") and not b.get("desativado") and not pista_oculta(p, "balao", 0):
         st = css_vars({**est.get("balao", {}), **b.get("estilo", {})}, VARS_BALAO)
         cls = "balao quebra" if b.get("quebra") else "balao"
         if (b.get("animar") or est.get("balao", {}).get("animar")) == "palavra":
@@ -704,9 +723,9 @@ def trecho_em(p, tempo):
 
 def efeitos_ativos(p):
     """Lista "efeitos" que vale + (v7.27) os `fx` com area "tela" dos clipes por cima, como camada no tempo do clipe."""
-    lst = [e for e in p.get("efeitos", []) if not e.get("desativado")]
+    lst = [e for e in p.get("efeitos", []) if not e.get("desativado") and not pista_oculta(p, "efeito", e.get("pista", 0))]
     for o in p.get("sobre", []):
-        if o.get("desativado") or "_dur" not in o:
+        if o.get("desativado") or pista_oculta(p, "sobre", o.get("pista", 0)) or "_dur" not in o:
             continue
         for e in FX.fx_ativos(o.get("fx")):
             if e.get("area", "cena") == "tela":
@@ -826,7 +845,7 @@ def montar(p, textos, rascunho, so_trecho=None, prontos=None, base_so=False):
         info = t["_info"]
         fade = min(0.012, dur / 4)
         bordas = f"afade=t=in:d={fade:.3f},afade=t=out:st={dur - fade:.3f}:d={fade:.3f}"
-        if t.get("mudo") or info["audios"] == 0 or t["_imagem"]:
+        if t.get("mudo") or pista_muda(p, "a1", 0) or info["audios"] == 0 or t["_imagem"]:
             filtros.append(f"anullsrc=r=48000:cl=stereo,atrim=duration={dur:.3f}[a{k}]")
         else:
             base = float(t.get("volume", 1.0))  # volume do trecho multiplica o de cada faixa
@@ -851,9 +870,12 @@ def montar(p, textos, rascunho, so_trecho=None, prontos=None, base_so=False):
     # transições entre trechos (v7.23), depois clipes por cima, efeitos da linha do tempo, granulado e textos
     # base_so: sem transições, efeitos, granulado e textos (render em passadas, v7.23)
     atual = "vc" if base_so else transicoes(p, entradas, filtros, "vc", W, H, F, rascunho)
+    if pista_oculta(p, "video", 0):
+        filtros.append(f"color=c=black:s={W}x{H}:r={F}:d={p['_total']:.4f},format=yuv420p[vc_oculta]")
+        atual = "vc_oculta"
 
     # clipes por cima (camadas): pista maior fica por cima; texto vai por cima de tudo
-    sobre = sorted((o for o in p.get("sobre", []) if not o.get("desativado")), key=lambda o: o.get("pista", 0))
+    sobre = sorted((o for o in p.get("sobre", []) if not o.get("desativado") and not pista_oculta(p, "sobre", o.get("pista", 0))), key=lambda o: o.get("pista", 0))
     aud_sobre = []
     for j, o in enumerate(sobre):
         cam = p["_midia"][o["midia"]]
@@ -873,10 +895,12 @@ def montar(p, textos, rascunho, so_trecho=None, prontos=None, base_so=False):
         fx_c = [e for e in FX.fx_ativos(o.get("fx")) if e.get("area", "cena") != "tela"]  # v7.27 (tela vira camada)
         kf = min(W, H) / 1080
         fades = []
+        d_ent = min(dur, max(0.05, float(o.get("durEntrada", 0.2) or 0.2)))
+        d_sai = min(dur, max(0.05, float(o.get("durSaida", 0.2) or 0.2)))
         if o.get("entrada") == "surgir":
-            fades.append(f"fade=t=in:st=0:d={min(0.2, dur / 3):.3f}:alpha=1")
+            fades.append(f"fade=t=in:st=0:d={d_ent:.3f}:alpha=1")
         if o.get("saida") == "sumir":
-            fades.append(f"fade=t=out:st={max(0, dur - min(0.2, dur / 3)):.3f}:d={min(0.2, dur / 3):.3f}:alpha=1")
+            fades.append(f"fade=t=out:st={max(0, dur - d_sai):.3f}:d={d_sai:.3f}:alpha=1")
         fades = "," + ",".join(fades) if fades else ""
         en = f"enable='between(t,{em:.3f},{em + dur:.3f})'"
         metade = o.get("metade")
@@ -897,7 +921,7 @@ def montar(p, textos, rascunho, so_trecho=None, prontos=None, base_so=False):
             filtros.append(f"[sb{j}a][sb{j}c]overlay={bx}:{by}:{en}[sb{j}d]")
             filtros.append(f"[sb{j}d][so{j}]overlay={ox}:{oy}:eof_action=pass:{en}[vso{j}]")
         else:
-            mola = FX.escala_mola(o.get("entrada"), o.get("saida"), dur, F)
+            mola = FX.escala_mola(o.get("entrada"), o.get("saida"), dur, F, o.get("durEntrada", 0.2), o.get("durSaida", 0.2))
             if fx_c:  # efeito no clipe já no tamanho dele; a transparência (PNG) volta depois
                 if o["midia"] in p["_layout"]:
                     sh = par(larg * H / W)
@@ -929,7 +953,7 @@ def montar(p, textos, rascunho, so_trecho=None, prontos=None, base_so=False):
                 y = f"{float(o['y']) * k:.1f}" if o.get("y") is not None else "(H-h)/2"
             filtros.append(f"[{atual}][so{j}]overlay=x='{x}':y='{y}':eof_action=pass:{en}[vso{j}]")
         atual = f"vso{j}"
-        if not (o.get("mudo") or o["_imagem"] or o["_info"]["audios"] == 0):
+        if not (o.get("mudo") or pista_muda(p, "asob", o.get("pista", 0)) or o["_imagem"] or o["_info"]["audios"] == 0):
             fx = (o.get("faixas") or [{"faixa": 0}])[0].get("faixa", 0)
             filtros.append(f"[{idx}:a:{fx}]asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,"
                            f"{tratar_voz(o)}atrim=duration={dur:.3f},volume={float(o.get('volume', 1.0)):.4f},adelay={int(round(em * 1000))}:all=1[sa{j}]")
@@ -956,7 +980,7 @@ def montar(p, textos, rascunho, so_trecho=None, prontos=None, base_so=False):
     # não abaixa no ducking e conta como voz. "faixa" escolhe a faixa de áudio do arquivo (OmeTV tem 2).
     mixes = ["[ac]"] + aud_sobre
     falas = []
-    for j, s in enumerate(x for x in p.get("sfx", []) if not x.get("desativado")):
+    for j, s in enumerate(x for x in p.get("sfx", []) if not x.get("desativado") and not pista_oculta(p, "sfx", x.get("pista", 0)) and not pista_muda(p, "sfx", x.get("pista", 0))):
         idx = len(entradas)
         ini = float(s.get("inicio", 0) or 0)  # de onde o som começa no arquivo (aparado pela borda esquerda)
         lim = ["-t", f"{float(s['duracao']):.3f}"] if s.get("duracao") else []

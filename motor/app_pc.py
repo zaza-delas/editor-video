@@ -8,6 +8,7 @@ abre em /?projeto=<nome>.
 import ctypes
 import http.server
 import importlib
+import importlib.util
 import sys
 import json
 import mimetypes
@@ -48,6 +49,46 @@ EXT_IMAGEM = {".jpg", ".jpeg", ".png", ".webp", ".gif"}
 FORMATOS = {"vertical": (1080, 1920), "horizontal": (1920, 1080)}
 
 _trava = threading.Lock()
+_TRAVA_EXPORTACOES = threading.Lock()
+_EXPORTACOES = {}
+
+
+def estado_exportacao(job_id, **campos):
+    with _TRAVA_EXPORTACOES:
+        if job_id in _EXPORTACOES:
+            _EXPORTACOES[job_id].update(campos)
+
+
+def executar_exportacao(nome, job_id, rascunho=False):
+    """Renderiza sem bloquear as requisições do editor; o MP4 fica fora do repositório sincronizado."""
+    projeto = os.path.join(pasta_do(nome), "projeto.json")
+    pasta_saida = os.path.join(PASTA_APP, "exportacoes")
+    sufixo = "_rascunho" if rascunho else ""
+    saida = os.path.join(pasta_saida, f"{nome}{sufixo}.mp4")
+    try:
+        if not os.path.isfile(projeto):
+            raise FileNotFoundError("Projeto não encontrado.")
+        os.makedirs(pasta_saida, exist_ok=True)
+        sys.path.insert(0, AQUI)
+        spec = importlib.util.spec_from_file_location("zaza_render_" + job_id, os.path.join(AQUI, "render.py"))
+        if not spec or not spec.loader:
+            raise RuntimeError("Não consegui carregar o motor de renderização.")
+        motor = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(motor)
+
+        def registrar_progresso(*args):
+            estado_exportacao(job_id, mensagem=" ".join(str(x) for x in args)[-300:])
+
+        motor.log = registrar_progresso
+        estado_exportacao(job_id, status="renderizando", mensagem="Lendo o projeto e preparando o vídeo")
+        p = motor.ler_projeto(projeto)
+        motor.render(p, saida, rascunho)
+        if not os.path.isfile(saida) or os.path.getsize(saida) <= 0:
+            raise RuntimeError("O render terminou sem gerar um arquivo MP4.")
+        estado_exportacao(job_id, status="concluido", mensagem="Exportação pronta", arquivo=saida,
+                          nome_arquivo=os.path.basename(saida), tamanho=os.path.getsize(saida))
+    except Exception as e:
+        estado_exportacao(job_id, status="falhou", mensagem="Falha na exportação", erro=str(e)[-1800:])
 
 
 # ------------------------------------------------------------------ nomes e pastas
@@ -765,6 +806,21 @@ EXTRA_EDITOR = """
 /* Tela inicial (app_pc): botão voltar + mídia da pasta do projeto. Não altera o editor_modelo.html. */
 (function () {
   const NOME = %(nome)s, ARQUIVOS = %(midias)s;
+  // Mídias importadas pela página precisam ser gravadas em projetos/<nome>/midia/.
+  // Sem este callback, só a URL blob existia na sessão e o projeto reabria com faixas vazias.
+  window.kbEnviarMidia = async (arquivo, caminho, nomeMidia) => {
+    const nomeArq = String(caminho || '').split('/').pop();
+    if (!nomeArq) throw new Error('Nome de arquivo inválido');
+    const r = await fetch('/api/midia/' + encodeURIComponent(NOME) + '/' + encodeURIComponent(nomeArq), {
+      method: 'POST', body: arquivo
+    });
+    let res = {};
+    try { res = await r.json(); } catch (e) { }
+    if (!r.ok || !res.ok) throw new Error(res.erro || ('HTTP ' + r.status));
+    if (res.nome && res.nome !== nomeMidia) throw new Error('O servidor salvou com outro nome (' + res.nome + '). Reimporte a mídia para evitar referência quebrada.');
+    if (P.midia && P.midia[nomeMidia] != null) P.midia[nomeMidia] = 'midia/' + (res.arquivo || nomeArq);
+    return res;
+  };
   setInterval(() => fetch('/api/vivo').catch(() => {}), 20000);  // app fecha sozinho quando a janela fecha
   // v7.27 janela própria: fechar a janela não roda o beforeunload, então o app precisa saber se tem edição não salva
   window.__zazaProjeto = NOME;  // o "Sim, salvar" do fechar usa
@@ -850,8 +906,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def _arquivo(self, caminho):
-        """Manda um arquivo com suporte a Range (sem isso o vídeo não deixa pular pra frente)."""
+    def _arquivo(self, caminho, nome_download=None):
+        """Manda um arquivo com suporte a Range; nome_download força o navegador a baixar o arquivo."""
         tam = os.path.getsize(caminho)
         tipo = mimetypes.guess_type(caminho)[0] or "application/octet-stream"
         ini, fim, code = 0, tam - 1, 200
@@ -875,6 +931,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 ini, fim, code = 0, tam - 1, 200
         self.send_response(code)
         self.send_header("Content-Type", tipo)
+        if nome_download:
+            seguro = re.sub(r'[^A-Za-z0-9._-]+', '_', os.path.basename(nome_download))
+            self.send_header("Content-Disposition", f'attachment; filename="{seguro}"')
         self.send_header("Accept-Ranges", "bytes")
         if code == 206:
             self.send_header("Content-Range", f"bytes {ini}-{fim}/{tam}")
@@ -970,6 +1029,25 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
         if path == "/api/projetos":
             return self._json(200, {"ok": True, "projetos": listar_projetos()})
+
+        if path.startswith("/api/exportacao/"):
+            partes = path.strip("/").split("/")
+            if len(partes) not in (3, 4):
+                return self._json(400, {"ok": False, "erro": "Pedido de exportação inválido"})
+            job_id = partes[2]
+            if not re.fullmatch(r"[0-9a-f]{32}", job_id):
+                return self._json(404, {"ok": False, "erro": "Exportação não encontrada"})
+            with _TRAVA_EXPORTACOES:
+                estado = dict(_EXPORTACOES.get(job_id) or {})
+            if not estado:
+                return self._json(404, {"ok": False, "erro": "Exportação não encontrada"})
+            if len(partes) == 4 and partes[3] == "arquivo":
+                cam = estado.get("arquivo")
+                if estado.get("status") != "concluido" or not cam or not os.path.isfile(cam):
+                    return self._json(409, {"ok": False, "erro": "O vídeo ainda não está pronto"})
+                return self._arquivo(cam, estado.get("nome_arquivo") or "video.mp4")
+            publico = {k: v for k, v in estado.items() if k not in ("arquivo",)}
+            return self._json(200, publico)
 
         if path == "/logo.png":
             png = os.path.join(RAIZ, "zaza_edit_B.png")
@@ -1105,6 +1183,26 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 return self._json(400, {"ok": False, "erro": "Pedido inválido"})
             code, obj = criar_projeto(d.get("nome"), d.get("formato"))
             return self._json(code, obj)
+
+        if path.startswith("/api/exportar/"):
+            nome = urllib.parse.unquote(path[len("/api/exportar/"):]).strip("/")
+            if not nome_valido(nome) or not os.path.isfile(os.path.join(pasta_do(nome), "projeto.json")):
+                return self._json(404, {"ok": False, "erro": "Projeto não encontrado"})
+            try:
+                opcoes = json.loads(raw.decode("utf-8")) if raw else {}
+            except Exception:
+                opcoes = {}
+            rascunho = bool(opcoes.get("rascunho"))
+            with _TRAVA_EXPORTACOES:
+                ativos = [x for x in _EXPORTACOES.values() if x.get("nome") == nome and x.get("status") in ("na_fila", "renderizando")]
+                if ativos:
+                    return self._json(409, {"ok": False, "erro": "Já existe uma exportação deste projeto em andamento", "id": ativos[0].get("id")})
+                job_id = uuid.uuid4().hex
+                _EXPORTACOES[job_id] = {"id": job_id, "nome": nome, "status": "na_fila",
+                                        "mensagem": "Exportação na fila", "rascunho": rascunho,
+                                        "criado": time.time()}
+            threading.Thread(target=executar_exportacao, args=(nome, job_id, rascunho), daemon=True).start()
+            return self._json(202, {"ok": True, "id": job_id, "status": "na_fila"})
 
         if path.startswith("/api/salvar/"):
             nome = urllib.parse.unquote(path[len("/api/salvar/"):]).strip("/")

@@ -335,16 +335,18 @@ def granulado(rin, rout, g, W, H, F):
             f"[{rin}][{gid}]blend=all_mode=overlay:all_opacity={0.2 + 0.6 * min(g, 1):.3f}:shortest=1,format=yuv420p[{rout}]"]
 
 
-def escala_mola(entrada, saida, dur, F):
-    """Expressão (em t local) do tamanho relativo do clipe por cima, ou None."""
+def escala_mola(entrada, saida, dur, F, dur_entrada=0.2, dur_saida=0.2):
+    """Expressão (em t local) do tamanho relativo do clipe por cima; durações configuráveis."""
     partes = []
+    dur_entrada = min(dur, max(0.05, float(dur_entrada or 0.2)))
+    dur_saida = min(dur, max(0.05, float(dur_saida or 0.2)))
     if entrada == "mola":
-        F5, F7 = 5 / F, 7 / F
-        u1 = f"clip(t/{F5},0,1)"
-        u2 = f"clip((t-{F5})/{F7},0,1)"
-        partes.append(f"if(lt(t,{F5}),0.5+0.7*(1-pow(1-{u1},2)),1.2-0.2*{u2}*{u2}*(3-2*{u2}))")
+        F5, F7 = dur_entrada * 5 / 12, max(0.001, dur_entrada * 7 / 12)
+        u1 = f"clip(t/{F5:.4f},0,1)"
+        u2 = f"clip((t-{F5:.4f})/{F7:.4f},0,1)"
+        partes.append(f"if(lt(t,{F5:.4f}),0.5+0.7*(1-pow(1-{u1},2)),1.2-0.2*{u2}*{u2}*(3-2*{u2}))")
     if saida == "mola":
-        uo = f"clip((t-{max(dur - 0.2, 0):.4f})/0.2,0,1)"
+        uo = f"clip((t-{max(dur - dur_saida, 0):.4f})/{dur_saida:.4f},0,1)"
         partes.append(f"max(0.02,1-{uo}*{uo})")
     return "*".join(f"({p})" for p in partes) if partes else None
 

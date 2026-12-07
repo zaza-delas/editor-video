@@ -1,0 +1,55 @@
+name: Validate Zaza Edit
+
+on:
+  push:
+    branches:
+      - main
+      - "fix/**"
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install FFmpeg
+        run: |
+          if ! command -v ffmpeg >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+          fi
+      - name: Compile Python
+        run: python -m compileall -q motor tests
+      - name: Run regression tests
+        run: python -m unittest discover -s tests -v
+      - name: Generate online editor and check JavaScript syntax
+        run: |
+          python - <<'PY'
+          import pathlib, re, subprocess, tempfile
+          import sys
+          sys.path.insert(0, "motor")
+          import pagina_online
+
+          with tempfile.TemporaryDirectory() as tmp:
+              html_path = pathlib.Path(tmp) / "index.html"
+              pagina_online.gerar(str(html_path))
+              source = html_path.read_text(encoding="utf-8")
+              scripts = re.findall(r"<script(?:\s[^>]*)?>([\s\S]*?)</script>", source, re.I)
+              if len(scripts) < 2:
+                  raise SystemExit(f"Expected editor and loader scripts, found {len(scripts)}")
+              for i, script in enumerate(scripts):
+                  js_path = pathlib.Path(tmp) / f"script_{i}.js"
+                  js_path.write_text(script, encoding="utf-8")
+                  subprocess.run(["node", "--check", str(js_path)], check=True)
+          PY
