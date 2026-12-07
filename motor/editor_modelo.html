@@ -1960,10 +1960,14 @@ $('trilho').addEventListener('pointerdown', (e) => {
   // mídia escolhida no painel (toque na mídia e depois na faixa): solta onde tocou, se não virar rolagem
   if (armado) { arr = { modo: 'colocar', x0: e.clientX, y0: e.clientY, alvo: alvoNaTimeline(e.clientX, e.clientY), mexeu: false }; return; }
   if (ferramenta === 'navalha') { // C (Premiere): clique no clipe corta ali
-    const bn = e.target.closest('.bloco'); if (bn) { e.preventDefault(); dividir(tempoNavalha(e), { tipo: bn.dataset.tipo, i: +bn.dataset.i }); return; }
+    const bn = e.target.closest('.bloco'); if (bn) { e.preventDefault(); const sd = { tipo: bn.dataset.tipo, i: +bn.dataset.i }; if (bn.dataset.som === '1' && (sd.tipo === 'trecho' ? pistaBloqueada('a1', 0) : sd.tipo === 'sobre' ? pistaBloqueada('asob', (P.sobre[sd.i] || {}).pista || 0) : false)) return aviso('Faixa de áudio bloqueada'); dividir(tempoNavalha(e), sd); return; }
   }
   const mt = e.target.closest('.trans');
-  if (mt) { e.preventDefault(); abrirMenuTrans(+mt.dataset.trans, mt); return; }
+  if (mt) {
+    e.preventDefault();
+    if (pistaBloqueada('video', 0)) return aviso('Faixa V1 bloqueada');
+    abrirMenuTrans(+mt.dataset.trans, mt); return;
+  }
   transicaoSel = null;
   const bl = e.target.closest('.bloco');
   if (!bl) {
@@ -2250,6 +2254,7 @@ function aplicarArraste(dt) {
 
 // ---------- ações ----------
 function dividir(tempo = T, alvoD = sel) { // corta no tempo (agulha, navalha ou botão direito) o item alvo; fora dele, corta o V1
+  if (alvoD && itemPistaBloqueada(alvoD)) return aviso('Faixa bloqueada: desbloqueie pelo cabeçalho para editar');
   if (typeof tempo !== 'number') tempo = T;
   const tq = r3(q(tempo)), tipo = alvoD ? alvoD.tipo : 'trecho', it = alvoD && tipo !== 'trecho' ? intervalo(alvoD) : null;
   const dentro = it && it[0] + 0.05 < tq && tq < it[1] - 0.05;
@@ -2467,6 +2472,7 @@ function addLegenda() {
 }
 function addSfx(nome, tempo = T, pista = 0) { // som solto numa faixa de áudio; vídeo aqui entra só com o som
   const m = M[nome] || {}; if (m.tipo === 'imagem') return aviso('Imagem não tem som');
+  if (pistaBloqueada('sfx', pista)) return aviso('Faixa de áudio bloqueada');
   const em = r3(q(Math.max(0, tempo)));
   mudar(() => {
     const novo = { midia: nome, em, volume: 1 };
@@ -2494,6 +2500,7 @@ function addEfeito(tipo, tempo = T, pista) { // efeito na agulha (ou onde soltou
 }
 function addSobre(nome, tempo = T, pista = 0) { // clipe por cima (V2+) na pista daquela altura; ocupada no tempo: sobe pra próxima livre
   const m = M[nome] || {}, em = r3(q(Math.max(0, tempo)));
+  if (pistaBloqueada('sobre', pista)) return aviso('Faixa de vídeo bloqueada');
   mudar(() => {
     const novo = { midia: nome, em, largura: FW() };
     if (m.tipo === 'imagem') novo.duracao = 2;
@@ -2654,6 +2661,8 @@ const ALVOS_M = ['video', 'sobre', 'a1', 'asob', 'sfx', 'nova-cima', 'nova-baixo
 function colocarMidia(nome, a) {
   const m = M[nome]; desarmar(); if (!m) return;
   if (!a || !ALVOS_M.includes(a.tp)) return aviso('Solte numa faixa V (vídeo) ou A (áudio)');
+  const tipoAlvo = a.tp === 'video' ? 'video' : a.tp === 'sobre' ? 'sobre' : a.tp === 'sfx' ? 'sfx' : null;
+  if (tipoAlvo && pistaBloqueada(tipoAlvo, a.pista || 0)) return aviso('Faixa bloqueada: desbloqueie pelo cabeçalho para adicionar mídia');
   const t = tempoDoAlvo(a);
   if (a.tp === 'nova-cima') { // v7.27: faixa nova em cima = vídeo por cima numa faixa só dele
     if (m.tipo === 'audio') { addSfx(nome, t, novaPista('sfx')); return setTimeout(() => aviso(`${nome} é áudio: foi pra uma faixa de áudio`), 1700); }
@@ -3178,6 +3187,9 @@ $('props').addEventListener('toggle', (e) => { const d = e.target; if (!d.datase
 // - Legenda e balão: ajustam a altura apenas daquele item.
 function alvoXY() {
   if (!sel || multi.length > 1) return null;
+  if (itemPistaBloqueada(sel)) return null;
+  const faixa = tipoPistaItem(sel);
+  if (faixa && pistaOculta(faixa[0], faixa[1])) return null;
   if (sel.tipo === 'efeito') {
     const f = (P.efeitos || [])[sel.i];
     return f && FX[f.tipo] && 'x' in FX[f.tipo].campos ? { o: f, kind: 'efeito' } : null;
