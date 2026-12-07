@@ -123,6 +123,91 @@ main { flex: 1; overflow: auto; padding: 28px 24px 40px; }
 #progresso.on { display: block; }
 #progresso .barra { height: 6px; background: var(--fundo); border-radius: 3px; overflow: hidden; margin-top: 6px; }
 #progresso .barra i { display: block; height: 100%; width: 0; background: var(--destaque); transition: width .15s; }
+
+/* v7.30 — tela inicial repaginada */
+:root { --fundo:#0b0e16; --painel:#151b28; --painel2:#20283a; --linha:#2a3549; --texto:#edf1fa; --fraco:#8995aa; --destaque:#8b7cf6; --erro:#ff7187; }
+body {
+  background:
+    radial-gradient(ellipse at 12% 4%, rgba(76,92,190,.18), transparent 34%),
+    radial-gradient(ellipse at 88% 16%, rgba(139,124,246,.13), transparent 31%),
+    var(--fundo);
+}
+header {
+  padding:14px clamp(16px,3vw,42px); min-height:66px;
+  background:rgba(14,18,29,.88); border-bottom:1px solid rgba(139,153,181,.16);
+  backdrop-filter:blur(18px);
+}
+header h1 { font-size:16px; letter-spacing:.01em; }
+header .logo { width:32px; height:32px; border:1px solid rgba(255,255,255,.12); }
+.versao { padding:4px 8px; border:1px solid var(--linha); border-radius:20px; background:#171e2c; }
+#bt-atualizar { border-radius:9px; background:#1a2232; }
+#bt-atualizar.tem { background:var(--destaque); }
+main { padding:34px clamp(16px,3vw,42px) 64px; }
+.miolo { max-width:1180px; }
+.hero {
+  position:relative; min-height:206px; overflow:hidden; display:flex; align-items:center;
+  justify-content:space-between; gap:28px; padding:30px 34px; margin-bottom:22px;
+  border:1px solid #5a5a8b66; border-radius:18px;
+  background:linear-gradient(112deg,#202b49 0%,#242545 52%,#35295c 100%);
+  box-shadow:0 18px 55px #03061166;
+}
+.hero::after {
+  content:""; position:absolute; inset:0; pointer-events:none; opacity:.2;
+  background-image:linear-gradient(#b8b9ff18 1px,transparent 1px),linear-gradient(90deg,#b8b9ff18 1px,transparent 1px);
+  background-size:28px 28px; mask-image:linear-gradient(90deg,transparent 10%,#000 100%);
+}
+.hero-copy { position:relative; z-index:1; max-width:590px; }
+.hero .eyebrow { display:inline-flex; align-items:center; gap:8px; margin-bottom:12px; color:#c1baff; font-size:11px; font-weight:700; letter-spacing:.16em; }
+.hero .eyebrow::before { content:""; width:7px; height:7px; border-radius:50%; background:#a69cff; box-shadow:0 0 14px #a69cff; }
+.hero h2 { margin:0 0 8px; font-size:clamp(25px,3vw,36px); line-height:1.08; letter-spacing:-.035em; }
+.hero p { margin:0; max-width:490px; color:#c0c7dc; font-size:14px; line-height:1.6; }
+.hero-meta { display:flex; flex-wrap:wrap; gap:8px; margin-top:19px; }
+.hero-meta span { border:1px solid #ffffff22; border-radius:20px; background:#ffffff0d; padding:5px 10px; color:#dbe0f3; font-size:11px; }
+.hero-art { position:relative; z-index:1; width:min(37%,360px); min-width:220px; height:146px; flex:none; }
+.hero-screen { position:absolute; top:0; right:0; width:78%; height:100px; border:1px solid #aaa4ff66; border-radius:10px; background:linear-gradient(145deg,#1b2035,#101522); box-shadow:0 12px 30px #05071188; padding:10px; }
+.hero-screen::before { content:""; display:block; width:32%; height:5px; border-radius:5px; background:#b6afff; box-shadow:42px 0 #485477,86px 0 #485477; margin-bottom:12px; }
+.hero-screen::after { content:""; display:block; height:58px; border-radius:5px; background:linear-gradient(115deg,#545b8c,#8673c8 48%,#374d70); }
+.hero-wave { position:absolute; left:0; bottom:0; width:88%; height:61px; display:flex; align-items:end; gap:4px; padding:9px; border:1px solid #9290de66; border-radius:9px; background:#171a2beF; box-shadow:0 12px 30px #05071188; }
+.hero-wave i { display:block; flex:1; height:var(--h); min-height:7px; border-radius:3px 3px 0 0; background:linear-gradient(#a99cff,#6f68b8); opacity:.9; }
+.acoes { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin-bottom:34px; }
+.acao { position:relative; min-height:82px; padding:15px 17px; gap:13px; border:1px solid var(--linha); border-radius:13px; background:linear-gradient(145deg,#171f2e,#131a27); transition:transform .16s,border-color .16s,background .16s,box-shadow .16s; }
+.acao:hover { transform:translateY(-2px); border-color:#68639f; background:linear-gradient(145deg,#202b42,#191f31); box-shadow:0 10px 24px #05071355; }
+.acao .ico { width:44px; height:44px; flex:none; border:1px solid #ffffff10; border-radius:11px; background:#29334b; color:#c8c1ff; }
+.acao.novo { border-color:#7165cd88; background:linear-gradient(135deg,#302d67,#24264e); }
+.acao.novo .ico { background:#8173ed; color:#fff; border-color:#aaa0ff55; }
+.acao b { font-size:14px; font-weight:700; }
+.acao small { display:block; margin-top:3px; font-size:12px; color:#9da9c0; }
+.titulo-lista { margin-bottom:14px; }
+.titulo-lista h2 { color:#cbd3e3; font-size:12px; letter-spacing:.12em; }
+#busca { width:min(260px,42vw); padding:9px 12px; border-radius:9px; background:#151c2a; border-color:#2c374b; }
+.grade { grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:14px; }
+.proj { position:relative; border:1px solid #2b3549; border-radius:13px; background:#151c29; transition:transform .16s,border-color .16s,box-shadow .16s; }
+.proj:hover { transform:translateY(-3px); border-color:#8174df; box-shadow:0 14px 30px #02050b66; }
+.proj .capa { background:linear-gradient(135deg,#252e45,#171e2c); }
+.proj .info { padding:13px 14px 15px; }
+.proj .nome { font-size:14px; }
+.proj .meta { color:#8794aa; margin-top:5px; }
+.proj .apagar,.proj .renomear { border-radius:8px; backdrop-filter:blur(12px); }
+.proj .apagar:hover { background:#35202c; }
+.vazio { border-color:#344057; border-radius:13px; color:#9aa6bc; }
+#fundo-modal { background:#050812bb; backdrop-filter:blur(10px); }
+.modal { border-color:#38435a; border-radius:16px; background:#171e2d; box-shadow:0 24px 80px #0009; }
+.modal h2 { font-size:20px; }
+#nome { min-height:42px; border-radius:9px; background:#0f1521; }
+.fmt { border-radius:10px; border-color:#2a354a; background:#111827; }
+.fmt.on { background:#242442; }
+#zona { border-color:#46516b; border-radius:11px; background:#111827; }
+#arquivos li { background:#101725; }
+@media(max-width:760px) {
+  main { padding:22px 14px 44px; }
+  .hero { padding:24px 20px; min-height:178px; }
+  .hero-art { display:none; }
+  .acoes { grid-template-columns:1fr; gap:9px; margin-bottom:26px; }
+  .acao { min-height:70px; }
+  .titulo-lista { align-items:flex-start; flex-wrap:wrap; }
+  #busca { width:100%; }
+  .grade { grid-template-columns:repeat(auto-fill,minmax(165px,1fr)); }
+}
 </style>
 </head>
 <body>
@@ -135,6 +220,18 @@ main { flex: 1; overflow: auto; padding: 28px 24px 40px; }
 
 <main>
   <div class="miolo">
+    <section class="hero" aria-label="Apresentação do editor">
+      <div class="hero-copy">
+        <span class="eyebrow">ZAZA EDIT · WORKSPACE</span>
+        <h2>Seu próximo vídeo começa aqui.</h2>
+        <p>Organize seus projetos, importe uma sequência do Premiere ou abra uma edição recente. Tudo no mesmo espaço de trabalho.</p>
+        <div class="hero-meta"><span>Timeline multipista</span><span>Edição não destrutiva</span><span>Projetos organizados</span></div>
+      </div>
+      <div class="hero-art" aria-hidden="true">
+        <div class="hero-screen"></div>
+        <div class="hero-wave"><i style="--h:24%"></i><i style="--h:62%"></i><i style="--h:39%"></i><i style="--h:83%"></i><i style="--h:52%"></i><i style="--h:95%"></i><i style="--h:44%"></i><i style="--h:73%"></i><i style="--h:32%"></i><i style="--h:87%"></i><i style="--h:48%"></i><i style="--h:68%"></i><i style="--h:36%"></i><i style="--h:78%"></i></div>
+      </div>
+    </section>
     <div class="acoes">
       <button class="acao novo" id="bt-novo">
         <span class="ico">+</span>
