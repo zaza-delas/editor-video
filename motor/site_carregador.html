@@ -16,11 +16,80 @@
 #inicio .fraco { color: var(--fraco); font-size: 13px; }
 #inicio a { color: var(--destaque); }
 #estado-nuvem { font-size: 13px; color: var(--fraco); margin-right: 8px; white-space: nowrap; }
+
+/* v7.30 — entrada online alinhada ao workspace do aplicativo */
+#inicio {
+  align-items:center; justify-content:center; padding:28px 18px;
+  background:
+    radial-gradient(ellipse at 16% 10%,#5550a833,transparent 35%),
+    radial-gradient(ellipse at 85% 85%,#37346f44,transparent 35%),
+    #0b0e16;
+}
+#inicio .ini-caixa {
+  width:min(100%,680px); padding:34px; border:1px solid #35405a;
+  border-radius:20px; background:linear-gradient(145deg,#161e2dF5,#111725F5);
+  box-shadow:0 28px 90px #0009; position:relative; overflow:hidden;
+}
+#inicio .ini-caixa::before {
+  content:""; position:absolute; width:320px; height:320px; right:-130px; top:-190px;
+  border-radius:50%; background:#8173ed22; filter:blur(8px); pointer-events:none;
+}
+#inicio .ini-caixa > * { position:relative; }
+#inicio .ini-brand { display:flex; align-items:center; gap:12px; margin-bottom:26px; }
+#inicio .ini-mark {
+  width:44px; height:44px; display:grid; place-items:center; border-radius:12px;
+  background:linear-gradient(145deg,#998cff,#6253c8); color:white; font-size:14px;
+  font-weight:900; letter-spacing:-.06em; box-shadow:0 8px 22px #5d51c655;
+}
+#inicio .ini-brand b { display:block; font-size:14px; letter-spacing:.09em; }
+#inicio .ini-brand span { display:block; margin-top:3px; color:#8995aa; font-size:11px; letter-spacing:.1em; text-transform:uppercase; }
+#inicio h2 { font-size:clamp(25px,4vw,34px); line-height:1.08; letter-spacing:-.035em; margin:0 0 9px; font-weight:700; }
+#inicio .sub { max-width:520px; color:#aab4c8; margin:0 0 26px; font-size:14px; line-height:1.6; }
+#inicio .cartao {
+  background:linear-gradient(140deg,#1a2435,#151d2b); border:1px solid #303d54;
+  border-radius:14px; padding:18px; margin-bottom:12px;
+}
+#inicio label { color:#a9b5cb; font-size:12px; font-weight:600; letter-spacing:.02em; }
+#inicio input[type=password],#inicio input[type=text],#inicio select {
+  min-height:40px; padding:10px 12px; border-radius:9px; border:1px solid #34425a;
+  background:#101725; color:#eef1fa; font:inherit; font-size:14px;
+}
+#inicio input:focus,#inicio select:focus { outline:0; border-color:#9184ff; box-shadow:0 0 0 3px #8b7cf622; }
+#inicio button {
+  font:inherit; font-size:13px; font-weight:600; padding:10px 15px;
+  border-radius:9px; border:1px solid #3a4660; background:#202b3f; color:#eef1fa;
+  cursor:pointer; transition:transform .14s,border-color .14s,background .14s;
+}
+#inicio button:hover { border-color:#8173ed; background:#293651; transform:translateY(-1px); }
+#inicio button.principal {
+  background:linear-gradient(135deg,#9285ff,#695bd1); color:white; border-color:#9d91ff;
+  box-shadow:0 8px 22px #6657ce33;
+}
+#inicio .linha { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; align-items:center; }
+#inicio .projetos button {
+  display:flex; justify-content:space-between; align-items:center; gap:10px; width:100%;
+  text-align:left; margin-bottom:7px; padding:12px 14px; background:#111a29;
+}
+#inicio .projetos button span { color:#8995aa; font-size:12px; }
+#inicio .erro { color:#ff8798; font-size:13px; margin-top:8px; min-height:1em; }
+#inicio .fraco { color:#8c9ab1; font-size:12px; line-height:1.5; }
+#inicio a { color:#b4aaff; }
+#inicio #bloco-projetos label,#inicio #bloco-novo label { display:block; margin-bottom:10px; font-size:11px; text-transform:uppercase; letter-spacing:.11em; }
+#inicio #arquivo { max-width:100%; }
+#inicio .cartao[hidden] { display:none !important; }
+@media(max-width:560px) {
+  #inicio { align-items:flex-start; padding:14px; }
+  #inicio .ini-caixa { padding:22px 16px; border-radius:15px; }
+  #inicio .cartao { padding:14px; }
+  #inicio .linha { align-items:stretch; }
+  #inicio .linha > * { max-width:100%; }
+}
 </style>
 <div id="inicio">
   <div class="ini-caixa">
-    <h2>Editor do Zaza</h2>
-    <p class="sub">Abre um projeto, edita, e ele se salva sozinho no GitHub.</p>
+    <div class="ini-brand"><div class="ini-mark">ZE</div><div><b>ZAZA EDIT</b><span>Creative workspace</span></div></div>
+    <h2>Seu estúdio de edição.</h2>
+    <p class="sub">Abra um projeto existente, crie uma nova edição ou carregue um arquivo do editor. Seus projetos online ficam sincronizados no GitHub.</p>
     <div class="cartao" id="bloco-token" hidden>
       <label for="token">Token do GitHub (fica só neste navegador)</label>
       <input type="password" id="token" placeholder="github_pat_..." autocomplete="off">
