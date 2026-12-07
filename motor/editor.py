@@ -130,6 +130,16 @@ def proxy_audio(cam, pasta, nome, maximo=None):
 
 
 def proxy_imagem(cam, pasta, nome):
+    # PNG/WebP/GIF podem ter transparência. JPEG achata o alpha e cria fundo preto
+    # nos overlays do editor; mantenha esses formatos como PNG na prévia.
+    ext = os.path.splitext(cam)[1].lower()
+    if ext in {".png", ".webp", ".gif"}:
+        out = os.path.join(pasta, f"{nome}.png")
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", cam, "-vf",
+                        "scale=540:960:force_original_aspect_ratio=decrease",
+                        "-frames:v", "1", "-pix_fmt", "rgba", "-compression_level", "9", out], check=True)
+        return b64(out, "image/png"), os.path.getsize(out)
+
     out = os.path.join(pasta, f"{nome}.jpg")
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", cam, "-vf",
                     "scale=540:960:force_original_aspect_ratio=decrease", "-q:v", "5", out], check=True)
