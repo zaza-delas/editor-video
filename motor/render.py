@@ -873,10 +873,12 @@ def montar(p, textos, rascunho, so_trecho=None, prontos=None, base_so=False):
         fx_c = [e for e in FX.fx_ativos(o.get("fx")) if e.get("area", "cena") != "tela"]  # v7.27 (tela vira camada)
         kf = min(W, H) / 1080
         fades = []
+        d_ent = min(dur, max(0.05, float(o.get("durEntrada", 0.2) or 0.2)))
+        d_sai = min(dur, max(0.05, float(o.get("durSaida", 0.2) or 0.2)))
         if o.get("entrada") == "surgir":
-            fades.append(f"fade=t=in:st=0:d={min(0.2, dur / 3):.3f}:alpha=1")
+            fades.append(f"fade=t=in:st=0:d={d_ent:.3f}:alpha=1")
         if o.get("saida") == "sumir":
-            fades.append(f"fade=t=out:st={max(0, dur - min(0.2, dur / 3)):.3f}:d={min(0.2, dur / 3):.3f}:alpha=1")
+            fades.append(f"fade=t=out:st={max(0, dur - d_sai):.3f}:d={d_sai:.3f}:alpha=1")
         fades = "," + ",".join(fades) if fades else ""
         en = f"enable='between(t,{em:.3f},{em + dur:.3f})'"
         metade = o.get("metade")
@@ -897,7 +899,7 @@ def montar(p, textos, rascunho, so_trecho=None, prontos=None, base_so=False):
             filtros.append(f"[sb{j}a][sb{j}c]overlay={bx}:{by}:{en}[sb{j}d]")
             filtros.append(f"[sb{j}d][so{j}]overlay={ox}:{oy}:eof_action=pass:{en}[vso{j}]")
         else:
-            mola = FX.escala_mola(o.get("entrada"), o.get("saida"), dur, F)
+            mola = FX.escala_mola(o.get("entrada"), o.get("saida"), dur, F, o.get("durEntrada", 0.2), o.get("durSaida", 0.2))
             if fx_c:  # efeito no clipe já no tamanho dele; a transparência (PNG) volta depois
                 if o["midia"] in p["_layout"]:
                     sh = par(larg * H / W)
