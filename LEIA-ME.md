@@ -246,3 +246,11 @@ Pedido do Zaza: "efeito, filtro e transição são 3 coisas"; granulado escondid
 - Tela inicial: novo visual no gerenciador de projetos do PC e na entrada online. IDs e ações de abrir/criar/renomear/apagar foram preservados.
 - Faixas: continuam dinâmicas por conteúdo — V1/A1 são a base; texto, efeitos, camadas de vídeo e áudios adicionais aparecem quando usados. A arquitetura ainda mantém categorias próprias para cada tipo de recurso; não foi feita uma conversão artificial para uma faixa universal que o renderizador atual não suporta.
 - Verificação: scripts JavaScript e HTML online gerado verificados. Interação real de mouse, Windows/WebView2 e exportação MP4 ainda precisam de teste no ambiente de execução.
+
+
+## Zaza Edit v7.32 (07/12/2026): duração completa, arraste mais fluido e exportações
+- Inserção pela biblioteca usa a duração total informada pela mídia original; o mapa do proxy é usado somente como fallback, porque descreve trechos codificados para prévia e não a duração total.
+- Arraste e aparagem da timeline redesenham no máximo uma vez por quadro de animação. A última posição é aplicada antes de finalizar o gesto para evitar perder o último movimento.
+- Exportação do app PC: MP4 com áudio, vídeo sem áudio, áudio AAC/M4A e legendas SRT UTF-8. O MP4 mantém o padrão atual; opções Alta e Compacta ajustam a codificação final.
+- Testes regressivos cobrem mídia com proxy parcial, agendamento do arraste, opções da API e exportação SRT com legendas bilíngues/visibilidade por faixa.
+- Testes reais de interação no Windows/WebView2 e inspeção visual do resultado exportado continuam a cargo da validação manual no aplicativo.

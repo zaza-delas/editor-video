@@ -338,6 +338,51 @@ def html_textos(p):
     return itens
 
 
+
+def _tempo_srt(segundos):
+    """Converte segundos em HH:MM:SS,mmm, arredondados ao milissegundo."""
+    ms = max(0, int(round(float(segundos) * 1000)))
+    horas, ms = divmod(ms, 3_600_000)
+    minutos, ms = divmod(ms, 60_000)
+    segundos, ms = divmod(ms, 1_000)
+    return f"{horas:02d}:{minutos:02d}:{segundos:02d},{ms:03d}"
+
+
+def gerar_legendas_srt(p, saida):
+    """Exporta as legendas visíveis do projeto como SRT UTF-8, sem queimar o texto no vídeo."""
+    estilo_geral = (p.get("estilo") or {}).get("legenda") or {}
+    itens = []
+    for legenda in p.get("legendas", []):
+        if legenda.get("desativado") or pista_oculta(p, "legenda", legenda.get("pista", 0)):
+            continue
+        estilo = {**estilo_geral, **(legenda.get("estilo") or {})}
+        linhas = []
+        if estilo.get("so_pt"):
+            texto = legenda.get("pt") or legenda.get("en")
+            if texto:
+                linhas.append(str(texto))
+        else:
+            if legenda.get("en"):
+                linhas.append(str(legenda["en"]))
+            if legenda.get("pt"):
+                linhas.append(str(legenda["pt"]))
+        texto = "\n".join(
+            linha.replace("\r\n", "\n").replace("\r", "\n").strip()
+            for linha in linhas if linha.strip()
+        ).strip()
+        try:
+            inicio, fim = float(legenda["de"]), float(legenda["ate"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if not texto or not math.isfinite(inicio) or not math.isfinite(fim) or fim <= inicio:
+            continue
+        itens.append((inicio, fim, texto))
+    itens.sort(key=lambda item: (item[0], item[1]))
+    with open(saida, "w", encoding="utf-8", newline="\n") as arquivo:
+        for indice, (inicio, fim, texto) in enumerate(itens, 1):
+            arquivo.write(f"{indice}\n{_tempo_srt(inicio)} --> {_tempo_srt(fim)}\n{texto}\n\n")
+    return len(itens)
+
 def desenhar_textos(p, pasta):
     """Desenha a camada de textos como UMA sequência de PNGs (um por intervalo em que
     o conjunto de textos visíveis não muda) e devolve o caminho de uma lista ffconcat,
@@ -1089,14 +1134,24 @@ def tem_ruido(p):
     return any(e.get("tipo") in FX.RUIDO_FX for e in efeitos_ativos(p))
 
 
-def encode_final(p, rascunho):
-    """ultrafast crf 18 como sempre; com granulado/ruído, veryfast crf 20 (ruído no ultrafast virava ~100 Mbps)."""
+def encode_final(p, rascunho, qualidade="padrao"):
+    """Codificação final. Padrão preserva o CRF histórico; Alta/Compacta mudam o CRF antes do mux."""
+    if qualidade not in ("padrao", "alta", "compacta"):
+        raise ErroProjeto("Qualidade de exportação inválida.")
+    # Rascunho mantém o comportamento rápido histórico, independentemente do preset escolhido.
+    if rascunho:
+        if tem_ruido(p):
+            return ["-preset", "veryfast", "-threads", "2", "-crf", "26"]
+        return ["-preset", "ultrafast", "-threads", "2", "-x264-params", "rc-lookahead=10", "-crf", "28"]
     if tem_ruido(p):
-        return ["-preset", "veryfast", "-threads", "2", "-crf", "26" if rascunho else "20"]
-    return ["-preset", "ultrafast", "-threads", "2", "-x264-params", "rc-lookahead=10", "-crf", "28" if rascunho else "18"]
+        crf = {"padrao": "20", "alta": "18", "compacta": "26"}[qualidade]
+        return ["-preset", "veryfast", "-threads", "2", "-crf", crf]
+    if qualidade == "padrao":
+        return ["-preset", "ultrafast", "-threads", "2", "-x264-params", "rc-lookahead=10", "-crf", "18"]
+    crf = {"alta": "16", "compacta": "24"}[qualidade]
+    return ["-preset", "medium", "-threads", "2", "-crf", crf]
 
-
-def passada_unica(p, entradas, filtros, rascunho, tmp, saida):
+def passada_unica(p, entradas, filtros, rascunho, tmp, saida, qualidade="padrao"):
     """O grafo inteiro num ffmpeg só (projeto sem efeito de linha do tempo/transição)."""
     script = os.path.join(tmp, "grafo.txt")
     with open(script, "w", encoding="utf-8") as f:
@@ -1108,7 +1163,7 @@ def passada_unica(p, entradas, filtros, rascunho, tmp, saida):
     for e in entradas:
         cmd += e
     cmd += ["-filter_complex_script", script, "-map", "[vf]", "-map", "[af]"] + (["-map", "[efx]"] if p.get("_duck") else []) + [
-            "-c:v", "libx264", *encode_final(p, rascunho), "-pix_fmt", "yuv420p", "-r", str(F),
+            "-c:v", "libx264", *encode_final(p, rascunho, qualidade), "-pix_fmt", "yuv420p", "-r", str(F),
             "-c:a", "pcm_f32le", "-t", f"{p['_total']:.3f}", bruto.replace(".mp4", ".mkv")]
     bruto = bruto.replace(".mp4", ".mkv")
     r = subprocess.run(cmd)
@@ -1150,7 +1205,7 @@ def janelas_efeitos(p):
     return [(round(a * F) / F, round(b * F) / F) for a, b in out]
 
 
-def em_passadas(p, textos, rascunho, pre, tmp, janelas, saida):
+def em_passadas(p, textos, rascunho, pre, tmp, janelas, saida, qualidade="padrao"):
     """Render com efeitos em 3 passadas, pra memória não crescer com o número de efeitos (2 GB pra todos):
     1) vídeo base (trechos + clipes por cima) cortado em pedaços exatamente nas pontas das janelas;
     2) cada janela com efeito/transição renderizada sozinha a partir do pedaço dela;
@@ -1212,12 +1267,14 @@ def em_passadas(p, textos, rascunho, pre, tmp, janelas, saida):
         atual = "vt"
     fil.append(f"[{atual}]null[vf]")
     bruto = os.path.join(tmp, "sem_loudnorm.mkv")
-    rodar_grafo(ent, fil, ["-map", "[vf]", "-map", "1:a", "-c:v", "libx264", *encode_final(p, rascunho), "-pix_fmt", "yuv420p",
+    rodar_grafo(ent, fil, ["-map", "[vf]", "-map", "1:a", "-c:v", "libx264", *encode_final(p, rascunho, qualidade), "-pix_fmt", "yuv420p",
                            "-r", str(F), "-c:a", "copy", "-t", f"{total:.3f}", bruto], "passada 3 (junta e textos)")
     return bruto
 
 
-def render(p, saida, rascunho):
+def render(p, saida, rascunho, qualidade="padrao"):
+    if qualidade not in ("padrao", "alta", "compacta"):
+        raise ErroProjeto("Qualidade de exportação inválida.")
     t0 = time.time()
     tmp = tempfile.mkdtemp(prefix="render_")
     try:
@@ -1229,13 +1286,13 @@ def render(p, saida, rascunho):
             pre = pre_render_trechos(p, rascunho, tmp)
         janelas = janelas_efeitos(p)
         if janelas:
-            bruto = em_passadas(p, textos, rascunho, pre, tmp, janelas, saida)
+            bruto = em_passadas(p, textos, rascunho, pre, tmp, janelas, saida, qualidade)
             entradas = None
         else:
             entradas, filtros = montar(p, textos, rascunho, prontos=pre)
         F = p["formato"]["fps"]
         if entradas is not None:
-            bruto = passada_unica(p, entradas, filtros, rascunho, tmp, saida)
+            bruto = passada_unica(p, entradas, filtros, rascunho, tmp, saida, qualidade)
         log(f"vídeo montado ({time.time() - t0:.1f}s)")
 
         # volume final: ganho fixo + limitador de pico, medido e corrigido. O loudnorm "linear" do ffmpeg

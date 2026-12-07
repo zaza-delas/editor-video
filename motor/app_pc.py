@@ -59,16 +59,25 @@ def estado_exportacao(job_id, **campos):
             _EXPORTACOES[job_id].update(campos)
 
 
-def executar_exportacao(nome, job_id, rascunho=False):
-    """Renderiza sem bloquear as requisições do editor; o MP4 fica fora do repositório sincronizado."""
+def executar_exportacao(nome, job_id, rascunho=False, tipo="mp4", qualidade="padrao"):
+    """Renderiza a exportação escolhida em segundo plano, fora da pasta sincronizada."""
+    import shutil
+
     projeto = os.path.join(pasta_do(nome), "projeto.json")
     pasta_saida = os.path.join(PASTA_APP, "exportacoes")
-    sufixo = "_rascunho" if rascunho else ""
-    saida = os.path.join(pasta_saida, f"{nome}{sufixo}.mp4")
+    tipos = {"mp4", "video", "audio", "legendas"}
+    qualidades = {"padrao", "alta", "compacta"}
+    sufixo = {"mp4": ".mp4", "video": "_video.mp4", "audio": "_audio.m4a", "legendas": ".srt"}
+    pasta_tmp = None
     try:
+        if tipo not in tipos:
+            raise ValueError("Tipo de exportação inválido.")
+        if qualidade not in qualidades:
+            raise ValueError("Qualidade de exportação inválida.")
         if not os.path.isfile(projeto):
             raise FileNotFoundError("Projeto não encontrado.")
         os.makedirs(pasta_saida, exist_ok=True)
+        saida = os.path.join(pasta_saida, nome + sufixo[tipo])
         sys.path.insert(0, AQUI)
         spec = importlib.util.spec_from_file_location("zaza_render_" + job_id, os.path.join(AQUI, "render.py"))
         if not spec or not spec.loader:
@@ -80,15 +89,51 @@ def executar_exportacao(nome, job_id, rascunho=False):
             estado_exportacao(job_id, mensagem=" ".join(str(x) for x in args)[-300:])
 
         motor.log = registrar_progresso
-        estado_exportacao(job_id, status="renderizando", mensagem="Lendo o projeto e preparando o vídeo")
+        estado_exportacao(job_id, status="renderizando", mensagem="Lendo o projeto e preparando a exportação")
         p = motor.ler_projeto(projeto)
-        motor.render(p, saida, rascunho)
+
+        if tipo == "legendas":
+            estado_exportacao(job_id, mensagem="Gerando arquivo de legendas SRT")
+            quantidade = motor.gerar_legendas_srt(p, saida)
+            if quantidade == 0:
+                try:
+                    os.remove(saida)
+                except OSError:
+                    pass
+                raise RuntimeError("O projeto não tem legendas visíveis para exportar.")
+        else:
+            pasta_tmp = tempfile.mkdtemp(prefix="zaza_export_")
+            master = os.path.join(pasta_tmp, nome + "_master.mp4")
+            qualidade_video = qualidade if tipo in ("mp4", "video") else "padrao"
+            motor.render(p, master, rascunho, qualidade_video)
+
+            bitrate_audio = {"padrao": "192k", "alta": "256k", "compacta": "128k"}[qualidade]
+
+            if tipo == "audio":
+                estado_exportacao(job_id, mensagem="Extraindo áudio AAC")
+                cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", master,
+                       "-map", "0:a:0", "-vn", "-c:a", "aac", "-b:a", bitrate_audio,
+                       "-movflags", "+faststart", saida]
+                subprocess.run(cmd, check=True)
+            elif tipo == "video":
+                estado_exportacao(job_id, mensagem="Preparando vídeo sem áudio")
+                cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", master,
+                       "-map", "0:v:0", "-an", "-c:v", "copy", "-movflags", "+faststart", saida]
+                subprocess.run(cmd, check=True)
+            else:
+                # O motor já codificou o MP4 no CRF escolhido; copiar evita uma segunda perda por recompressão.
+                shutil.copy2(master, saida)
+
         if not os.path.isfile(saida) or os.path.getsize(saida) <= 0:
-            raise RuntimeError("O render terminou sem gerar um arquivo MP4.")
+            raise RuntimeError("A exportação terminou sem gerar um arquivo.")
         estado_exportacao(job_id, status="concluido", mensagem="Exportação pronta", arquivo=saida,
-                          nome_arquivo=os.path.basename(saida), tamanho=os.path.getsize(saida))
+                          nome_arquivo=os.path.basename(saida), tamanho=os.path.getsize(saida),
+                          tipo=tipo, qualidade=qualidade)
     except Exception as e:
         estado_exportacao(job_id, status="falhou", mensagem="Falha na exportação", erro=str(e)[-1800:])
+    finally:
+        if pasta_tmp:
+            shutil.rmtree(pasta_tmp, ignore_errors=True)
 
 
 # ------------------------------------------------------------------ nomes e pastas
@@ -1193,15 +1238,25 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             except Exception:
                 opcoes = {}
             rascunho = bool(opcoes.get("rascunho"))
+            tipo = opcoes.get("tipo", "mp4")
+            qualidade = opcoes.get("qualidade", "padrao")
+            if tipo not in ("mp4", "video", "audio", "legendas"):
+                return self._json(400, {"ok": False, "erro": "Tipo de exportação inválido."})
+            if qualidade not in ("padrao", "alta", "compacta"):
+                return self._json(400, {"ok": False, "erro": "Qualidade de exportação inválida."})
             with _TRAVA_EXPORTACOES:
                 ativos = [x for x in _EXPORTACOES.values() if x.get("nome") == nome and x.get("status") in ("na_fila", "renderizando")]
                 if ativos:
-                    return self._json(409, {"ok": False, "erro": "Já existe uma exportação deste projeto em andamento", "id": ativos[0].get("id")})
+                    ativo = ativos[0]
+                    mesma_opcao = ativo.get("tipo", "mp4") == tipo and ativo.get("qualidade", "padrao") == qualidade
+                    if mesma_opcao:
+                        return self._json(409, {"ok": False, "erro": "Já existe uma exportação com estas opções em andamento", "id": ativo.get("id")})
+                    return self._json(409, {"ok": False, "erro": "Já existe uma exportação deste projeto com outras opções. Aguarde ela terminar antes de iniciar outra."})
                 job_id = uuid.uuid4().hex
                 _EXPORTACOES[job_id] = {"id": job_id, "nome": nome, "status": "na_fila",
                                         "mensagem": "Exportação na fila", "rascunho": rascunho,
-                                        "criado": time.time()}
-            threading.Thread(target=executar_exportacao, args=(nome, job_id, rascunho), daemon=True).start()
+                                        "tipo": tipo, "qualidade": qualidade, "criado": time.time()}
+            threading.Thread(target=executar_exportacao, args=(nome, job_id, rascunho, tipo, qualidade), daemon=True).start()
             return self._json(202, {"ok": True, "id": job_id, "status": "na_fila"})
 
         if path.startswith("/api/salvar/"):
