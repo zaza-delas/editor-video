@@ -1867,17 +1867,18 @@ function desenharTimeline() {
   let corpo = '', cab = '<div style="height:26px"></div>';
   const tg = (t, on) => `<b class="tg${on ? ' on' : ''}">${t}</b>`; let nA = 2;
   const cabL = (cls, html, tit, extra = '') => `<div class="${cls}" style="margin-bottom:4px"${tit ? ` title="${tit}"` : ''}${extra}>${html}</div>`;
+  const cabP = (cls, html, tp, k, tit, opcoes, extra = '') => cabL(cls, html + controlesFaixa(tp, k, opcoes), tit, extra);
   corpo += zona('cima'); cab += '<div class="zona-cab"></div>';
   // de cima pra baixo, como o CapCut/Premiere: balão, textos, efeitos (camada), vídeos por cima, V1, A1, som dos V2+, áudios
-  if (b) { corpo += `<div class="pista h-balao" data-tp="balao">${b}</div>`; cab += cabL('h-balao', `${tg('B')}Balão`, 'Balão do topo'); }
-  for (const k of usadas('legenda').reverse()) { corpo += linhaP('legenda', k, 'h-leg'); cab += cabL('h-leg', `${tg('T' + (k + 1))}Texto`, 'Legendas e textos'); }
-  for (const k of usadas('efeito').reverse()) { corpo += linhaP('efeito', k, 'h-fx'); cab += cabL('h-fx clicavel', `${tg('fx')}Efeitos${k ? ' ' + (k + 1) : ''}`, 'Efeitos na camada (pegam a tela toda de/até): toque pra ver os efeitos', ' data-abrir-fx'); }
-  for (const k of usadas('sobre').reverse()) { corpo += linhaP('sobre', k, 'h-sobre'); cab += cabL('h-sobre', `${tg('V' + (k + 2))}Vídeo`, 'Clipe por cima'); }
+  if (b) { corpo += `<div class="pista h-balao" data-tp="balao">${b}</div>`; cab += cabP('h-balao', `${tg('B')}Balão`, 'balao', 0, 'Balão do topo', { olho: true, cadeado: true }); }
+  for (const k of usadas('legenda').reverse()) { corpo += linhaP('legenda', k, 'h-leg'); cab += cabP('h-leg', `${tg('T' + (k + 1))}Texto`, 'legenda', k, 'Legendas e textos', { olho: true, cadeado: true }); }
+  for (const k of usadas('efeito').reverse()) { corpo += linhaP('efeito', k, 'h-fx'); cab += cabP('h-fx clicavel', `${tg('fx')}Efeitos${k ? ' ' + (k + 1) : ''}`, 'efeito', k, 'Efeitos na camada (pegam a tela toda de/até): toque pra ver os efeitos', { olho: true, cadeado: true }, ' data-abrir-fx'); }
+  for (const k of usadas('sobre').reverse()) { corpo += linhaP('sobre', k, 'h-sobre'); cab += cabP('h-sobre', `${tg('V' + (k + 2))}Vídeo`, 'sobre', k, 'Clipe por cima', { olho: true, mudo: true, cadeado: true }); }
   const dicaV1 = L.tr.length ? '' : '<div class="dica-v1">Arraste um vídeo ou imagem da aba Mídia pra cá</div>';
-  corpo += `<div class="pista h-video${arr && arr.virar === 'trecho' ? ' alvo' : ''}" data-tp="video">${dicaV1}${v}</div>`; cab += cabL('h-video', `${tg('V1', 1)}Vídeo`);
-  corpo += `<div class="pista h-som" data-tp="a1">${a1}</div>`; cab += cabL('h-som', `${tg('A1', 1)}Som`, 'Som do vídeo (V1)');
-  Object.keys(asob).map(Number).sort((p1, p2) => p1 - p2).forEach((k) => { corpo += `<div class="pista h-som" data-tp="asob" data-pista="${k}">${asob[k]}</div>`; cab += cabL('h-som', `${tg('A' + nA++)}Som V${k + 2}`, `Som do clipe por cima V${k + 2}`); });
-  for (const k of usadas('sfx')) { corpo += linhaP('sfx', k, 'h-sfx'); cab += cabL('h-sfx', `${tg('A' + nA++)}Áudio`); }
+  corpo += `<div class="pista h-video${arr && arr.virar === 'trecho' ? ' alvo' : ''}" data-tp="video">${dicaV1}${v}</div>`; cab += cabP('h-video', `${tg('V1', 1)}Vídeo`, 'video', 0, 'Vídeo principal', { olho: true, cadeado: true });
+  corpo += `<div class="pista h-som" data-tp="a1">${a1}</div>`; cab += cabP('h-som', `${tg('A1', 1)}Som`, 'a1', 0, 'Som do vídeo (V1)', { mudo: true });
+  Object.keys(asob).map(Number).sort((p1, p2) => p1 - p2).forEach((k) => { corpo += `<div class="pista h-som" data-tp="asob" data-pista="${k}">${asob[k]}</div>`; cab += cabP('h-som', `${tg('A' + nA++)}Som V${k + 2}`, 'asob', k, `Som do clipe por cima V${k + 2}`, { mudo: true }); });
+  for (const k of usadas('sfx')) { corpo += linhaP('sfx', k, 'h-sfx'); cab += cabP('h-sfx', `${tg('A' + nA++)}Áudio`, 'sfx', k, 'Áudio independente', { mudo: true, cadeado: true }); }
   corpo += zona('baixo'); cab += '<div class="zona-cab baixo"></div>';
   $('cabecas').innerHTML = cab;
   $('regua').innerHTML = regua;
@@ -2055,6 +2056,12 @@ function abrirTransicao(i) { // marcador entre clipes: seleciona o trecho que en
   setTimeout(() => { const d = document.querySelector('[data-sec="trans"]'); if (d) d.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, 30);
 }
 $('cabecas').addEventListener('click', (e) => {
+  const ac = e.target.closest('[data-pista-acao]');
+  if (ac) {
+    e.preventDefault(); e.stopPropagation();
+    alterarPista(ac.dataset.pistaTipo, +ac.dataset.pistaNum, ac.dataset.pistaAcao);
+    return;
+  }
   if (!e.target.closest('[data-abrir-fx]')) return;
   abrirAbaE('efeitos');
 });
