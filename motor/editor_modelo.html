@@ -1983,15 +1983,38 @@ function aplicarArraste(dt) {
     } else { const d = Math.min(Math.max(comIma(s.em + durSfx(s) + dt) - s.em, 0.05), maxM - (s.inicio || 0)); s.duracao = r3(d); }
     sel = { tipo: 'sfx', i: arr.i };
   } else if (arr.tipo === 'sobre' && arr.modo === 'mover' && arr.virar === 'trecho') {
-    const o = P.sobre.splice(arr.i, 1)[0], d = durSobre(o), em = Math.max(0, o.em + dt);
-    const L0 = estrutura(B.trechos); let j = 0; L0.forEach((y) => { if (y.ini + y.dur / 2 < em + Math.min(d, 1) / 2) j++; });
-    const t = { midia: o.midia };
-    if ((M[o.midia] || {}).tipo === 'imagem') t.duracao = r3(d); else { t.de = r3(o.de || 0); t.ate = r3(o.ate); }
-    for (const k of ['volume', 'mudo', 'faixas', 'reduzir_ruido', 'realcar_voz', 'espelhar', 'cor', 'vinculo', 'fx']) if (o[k] != null) t[k] = clone(o[k]);
-    P.trechos.splice(j, 0, t);
-    remapear(B.trechos, P.trechos, (k) => (k < j ? k : k + 1));
-    guiaT = estrutura(P.trechos)[j].ini;
-    sel = { tipo: 'trecho', i: j };
+    const o = P.sobre[arr.i], d = durSobre(o), em = Math.max(0, q(o.em + dt));
+    const L0 = estrutura(B.trechos);
+    const conflita = L0.some((x) => em < x.ini + x.dur - 0.001 && em + d > x.ini + 0.001);
+    if (conflita) {
+      // V1 não aceita sobreposição. Se estiver ocupado, o clipe permanece na sua faixa de vídeo.
+      o.em = r3(em);
+      sel = { tipo: 'sobre', i: arr.i };
+      arr.virouConflito = true;
+    } else {
+      const t = { midia: o.midia };
+      if ((M[o.midia] || {}).tipo === 'imagem') t.duracao = r3(d);
+      else { t.de = r3(o.de || 0); t.ate = r3(o.ate); }
+      for (const k of ['volume', 'mudo', 'faixas', 'reduzir_ruido', 'realcar_voz', 'espelhar', 'cor', 'vinculo', 'fx']) {
+        if (o[k] != null) t[k] = clone(o[k]);
+      }
+      const indices = [...Array(B.trechos.length).keys()];
+      const itens = indices.map((k) => ({ k, ini: L0[k].ini, dur: L0[k].dur, t: clone(B.trechos[k]) }));
+      itens.push({ k: -1, ini: em, dur: d, t });
+      itens.sort((a, b) => a.ini - b.ini);
+      P.trechos = itens.map((x) => x.t);
+      let fim = 0, j = -1;
+      itens.forEach((x, pos) => {
+        const gap = Math.max(0, x.ini - fim);
+        if (gap > 0.0005) P.trechos[pos].antes = r3(gap);
+        else delete P.trechos[pos].antes;
+        fim = x.ini + x.dur;
+        if (x.k === -1) j = pos;
+      });
+      P.sobre.splice(arr.i, 1);
+      sel = j >= 0 ? { tipo: 'trecho', i: j } : { tipo: 'sobre', i: arr.i };
+      guiaT = em;
+    }
   } else if (arr.tipo === 'sobre') {
     const o = P.sobre[arr.i], m = M[o.midia] || {}, img = m.tipo === 'imagem';
     if (arr.pistaAlvo != null) { if (arr.pistaAlvo) o.pista = arr.pistaAlvo; else delete o.pista; }
