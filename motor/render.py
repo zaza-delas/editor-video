@@ -1138,22 +1138,18 @@ def encode_final(p, rascunho, qualidade="padrao"):
     """Codificação final. Padrão preserva o CRF histórico; Alta/Compacta mudam o CRF antes do mux."""
     if qualidade not in ("padrao", "alta", "compacta"):
         raise ErroProjeto("Qualidade de exportação inválida.")
+    # Rascunho mantém o comportamento rápido histórico, independentemente do preset escolhido.
+    if rascunho:
+        if tem_ruido(p):
+            return ["-preset", "veryfast", "-threads", "2", "-crf", "26"]
+        return ["-preset", "ultrafast", "-threads", "2", "-x264-params", "rc-lookahead=10", "-crf", "28"]
     if tem_ruido(p):
-        crf = {
-            "padrao": "26" if rascunho else "20",
-            "alta": "30" if rascunho else "18",
-            "compacta": "30" if rascunho else "26",
-        }[qualidade]
+        crf = {"padrao": "20", "alta": "18", "compacta": "26"}[qualidade]
         return ["-preset", "veryfast", "-threads", "2", "-crf", crf]
     if qualidade == "padrao":
-        return ["-preset", "ultrafast", "-threads", "2", "-x264-params", "rc-lookahead=10",
-                "-crf", "28" if rascunho else "18"]
-    crf = {
-        "alta": "24" if rascunho else "16",
-        "compacta": "30" if rascunho else "24",
-    }[qualidade]
+        return ["-preset", "ultrafast", "-threads", "2", "-x264-params", "rc-lookahead=10", "-crf", "18"]
+    crf = {"alta": "16", "compacta": "24"}[qualidade]
     return ["-preset", "medium", "-threads", "2", "-crf", crf]
-
 
 def passada_unica(p, entradas, filtros, rascunho, tmp, saida, qualidade="padrao"):
     """O grafo inteiro num ffmpeg só (projeto sem efeito de linha do tempo/transição)."""
