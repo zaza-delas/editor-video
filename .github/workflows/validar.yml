@@ -39,7 +39,7 @@ jobs:
               html_path = pathlib.Path(tmp) / "index.html"
               pagina_online.gerar(str(html_path))
               source = html_path.read_text(encoding="utf-8")
-              scripts = re.findall(r"<script(?:\\s[^>]*)?>([\\s\\S]*?)</script>", source, re.I)
+              scripts = re.findall(r"<script(?:\s[^>]*)?>([\s\S]*?)</script>", source, re.I)
               if len(scripts) < 2:
                   raise SystemExit(f"Expected editor and loader scripts, found {len(scripts)}")
               for i, script in enumerate(scripts):
