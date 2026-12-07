@@ -99,7 +99,9 @@ def chave_midia(p, folga):
     usos = [[t["midia"], t.get("de"), t.get("ate"), t.get("duracao")] for t in p["trechos"]]
     usos += [[o["midia"], o.get("de"), o.get("ate"), o.get("duracao")] for o in p.get("sobre", [])]
     extra = [[s["midia"]] for s in p.get("sfx", [])] + [[(p.get("musica") or {}).get("midia")]]
-    return hashlib.sha1(json.dumps([arqs, usos, extra, folga, p.get("midia")], sort_keys=True).encode()).hexdigest()
+    # Inclui a versão do gerador de mídia: força regenerar midias.json quando
+    # a codificação das imagens muda (ex.: JPEG -> PNG para preservar transparência).
+    return hashlib.sha1(json.dumps(["proxy-alpha-v2", arqs, usos, extra, folga, p.get("midia")], sort_keys=True).encode()).hexdigest()
 
 
 def agora():
