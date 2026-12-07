@@ -67,3 +67,17 @@ quando o trecho embaixo é empilhado; x, y continuam fração do quadro inteiro.
 
 - vira efeito nativo: `dissolver` (Cross Dissolve), `escurecer` (Dip to Black), `espelhar` (Horizontal Flip), `foco`+`zoom` (Escala/Centro).
 - o resto (movimento, balanço, cor, punch/crash/tremida/destaque/flash, chicote/zoom/glitch/desfoque/flash de transição, congelar, mola, tela dividida, palavra a palavra, granulado) vai listado no marcador "Leia" com o tempo de cada um; o vídeo final do render (trilha de referência) mostra como ficou.
+
+## Áudio desvinculado do vídeo (v7.25, pedido do Zaza 07/12/2026: "agrupar/desagrupar")
+Na página, o trecho aparece como 2 faixas ligadas (vídeo em V1, som em A1), como no Premiere. Desagrupar:
+- o trecho ganha `"mudo": true` e `"vinculo": "<id>"`;
+- entra em `sfx` um item `{"midia": <a do trecho>, "em": <início do trecho no vídeo final>, "inicio": <de do trecho>, "duracao": <ate - de>, "faixa": <faixa do trecho, padrão 0>, "volume": <volume do trecho x faixa>, "fala": true, "vinculo": "<mesmo id>"}` (reduzir_ruido/realcar_voz do trecho vão junto).
+- Daí o som anda/corta sozinho (é um sfx normal). Agrupar de novo: se o sfx com o mesmo `vinculo` ainda bate com o trecho (mesmo em/inicio/duracao, tolerância de 1 quadro), volta pro trecho (tira `mudo`/`vinculo`, apaga o sfx); se não bate, só tira o `vinculo` dos dois.
+- Render: sfx com `fala: true` entra junto da voz (não abaixa no ducking); `faixa` escolhe a faixa de áudio do arquivo. Testado: exemplos/teste_efeitos/projeto_desv.json.
+- Trecho com várias `faixas`: um sfx por faixa, todos com o mesmo `vinculo`, volume = volume do trecho × volume da faixa. Reagrupar só volta pro trecho se TODOS baterem (volta as faixas com o volume de cada sfx); senão tira o `vinculo` de todos.
+- Clipe por cima (`sobre`) com som: desagrupar = `sobre.mudo: true` + `vinculo`, e sfx SEM `fala` (continua abaixando no ducking, como o som do clipe por cima), com `faixa`, `inicio` (o `de` do clipe), `duracao`, `em`, `volume` e reduzir_ruido/realcar_voz se tiver. Reagrupar: mesma regra do trecho.
+
+## Vazio entre trechos (ímã desligado, v7.25, pedido do Zaza 07/12/2026)
+- Trecho com `"antes": <segundos>`: vazio preto e mudo antes dele (só gravar se > 0). O início do trecho no vídeo final = soma de (antes + duração) dos anteriores.
+- Trecho com `antes` > 0 não faz `transicao` (página e render ignoram; o campo fica guardado e volta a valer se o buraco fechar).
+- Render: buraco entra como preto + silêncio no concat (e no pré-render). Premiere: os clipes já caem no tempo certo, o buraco fica vazio na trilha. fazer.py conta o `antes` ao achar a fala dos sfx.

@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Editor de Vídeo</title>
+<title>Zaza Edit</title>
+<link rel="icon" href="/favicon.ico">
 <style>
 :root {
   color-scheme: dark;
@@ -19,6 +20,23 @@ button:hover:not(:disabled) { border-color: #4a4a58; }
 button:disabled { opacity: .5; cursor: default; }
 button.principal { background: var(--destaque); border-color: var(--destaque); color: #fff; font-weight: 600; }
 button.principal:hover:not(:disabled) { filter: brightness(1.1); }
+.logo { width: 26px; height: 26px; border-radius: 6px; }
+.proj { position: relative; }
+.proj .apagar { position: absolute; top: 6px; right: 6px; width: 30px; height: 30px; padding: 0; display: grid; place-items: center;
+  background: rgba(18,18,21,.85); border-color: var(--linha); opacity: 0; transition: opacity .12s; }
+.proj:hover .apagar, .proj:focus-within .apagar { opacity: 1; }
+@media (hover: none) { .proj .apagar { opacity: 1; } }
+.proj .apagar:hover { border-color: var(--erro); color: var(--erro); }
+.proj .apagar svg { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#menu-ctx { position: fixed; z-index: 50; background: var(--painel2); border: 1px solid var(--linha); border-radius: 6px; padding: 4px; min-width: 150px; box-shadow: 0 8px 24px rgba(0,0,0,.5); }
+#menu-ctx button { display: block; width: 100%; text-align: left; background: transparent; border: 0; padding: 7px 10px; border-radius: 4px; }
+#menu-ctx button:hover { background: #33333c; }
+#menu-ctx button.perigo { color: var(--erro); }
+#confirma { position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,.55); display: grid; place-items: center; }
+#confirma > div { background: var(--painel); border: 1px solid var(--linha); border-radius: 10px; padding: 20px; width: min(380px, 92vw); display: grid; gap: 14px; }
+#confirma p { margin: 0; color: var(--fraco); }
+#confirma .rodape { display: flex; justify-content: flex-end; gap: 8px; }
+button.perigo-forte { background: var(--erro); border-color: var(--erro); color: #1a0505; font-weight: 600; }
 .pr-badge { background: #00005b; color: #9999ff; border: 1px solid #3c3ca6; font-weight: 700; font-size: 12px; padding: 2px 6px; border-radius: 3px; letter-spacing: .04em; }
 
 header { display: flex; align-items: center; gap: 10px; padding: 14px 24px; border-bottom: 1px solid var(--linha); background: #18181c; }
@@ -86,8 +104,8 @@ main { flex: 1; overflow: auto; padding: 28px 24px 40px; }
 </head>
 <body>
 <header>
-  <span class="pr-badge">Pr</span>
-  <h1>Editor de Vídeo</h1>
+  <img class="logo" src="/logo.png" alt="">
+  <h1>Zaza Edit</h1>
   <span id="versao" class="versao"></span>
   <button id="bt-atualizar" title="Busca a versão nova no GitHub">Procurar atualizações</button>
 </header>
@@ -162,22 +180,65 @@ function desenhar() {
   const q = $('busca').value.trim().toLowerCase();
   const lista = projetos.filter((p) => p.nome.toLowerCase().replace(/_/g, ' ').includes(q.replace(/_/g, ' ')));
   $('grade').innerHTML = lista.map((p) => `
-    <button class="proj" data-nome="${esc(p.nome)}">
+    <div class="proj" role="button" tabindex="0" data-nome="${esc(p.nome)}">
+      <button class="apagar" type="button" title="Apagar projeto" data-apagar="${esc(p.nome)}"><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>
       <div class="capa"><span class="quadro ${p.formato}"></span></div>
       <div class="info">
         <div class="nome">${esc(p.nome.replace(/_/g, ' '))}</div>
         <div class="meta">${p.formato === 'horizontal' ? '16:9' : '9:16'} · ${p.trechos} trecho${p.trechos === 1 ? '' : 's'} · ${p.quando}</div>
       </div>
-    </button>`).join('');
+    </div>`).join('');
   $('vazio').hidden = projetos.length > 0;
   if (projetos.length && !lista.length) $('grade').innerHTML = '<div class="vazio" style="grid-column:1/-1">Nada com esse nome.</div>';
 }
 function abrir(nome) { location.href = '/?projeto=' + encodeURIComponent(nome); }
-$('grade').onclick = (e) => { const b = e.target.closest('.proj'); if (b) abrir(b.dataset.nome); };
+$('grade').onclick = (e) => {
+  const ap = e.target.closest('[data-apagar]');
+  if (ap) { e.stopPropagation(); return pedirApagar(ap.dataset.apagar); }
+  const b = e.target.closest('.proj'); if (b) abrir(b.dataset.nome);
+};
+$('grade').onkeydown = (e) => { const b = e.target.closest('.proj'); if (b && e.key === 'Enter' && e.target === b) abrir(b.dataset.nome); if (b && e.key === 'Delete') pedirApagar(b.dataset.nome); };
+
+// ---- apagar projeto (vai pra lixeira do Zaza Edit no PC; some do GitHub no próximo Sincronizar)
+function confirmar(titulo, texto, botao) {
+  return new Promise((ok) => {
+    const d = document.createElement('div'); d.id = 'confirma';
+    d.innerHTML = `<div role="dialog" aria-modal="true"><b>${esc(titulo)}</b><p>${esc(texto)}</p><div class="rodape"><button type="button" data-r="0">Cancelar</button><button type="button" class="perigo-forte" data-r="1">${esc(botao)}</button></div></div>`;
+    const fim = (r) => { d.remove(); document.removeEventListener('keydown', tecla); ok(r); };
+    const tecla = (e) => { if (e.key === 'Escape') fim(false); };
+    d.onclick = (e) => { const b = e.target.closest('[data-r]'); if (b) fim(b.dataset.r === '1'); else if (e.target === d) fim(false); };
+    document.addEventListener('keydown', tecla);
+    document.body.appendChild(d); d.querySelector('[data-r="0"]').focus();
+  });
+}
+async function pedirApagar(nome) {
+  if (!(await confirmar('Apagar "' + nome.replace(/_/g, ' ') + '"?', 'O projeto vai pra lixeira do Zaza Edit no teu PC e sai do GitHub quando tu sincronizar.', 'Apagar'))) return;
+  try {
+    const r = await (await fetch('/api/apagar/' + encodeURIComponent(nome), { method: 'POST' })).json();
+    if (!r.ok) return alert(r.erro || 'Não consegui apagar.');
+    projetos = projetos.filter((p) => p.nome !== nome); desenhar();
+  } catch (e) { alert('Não consegui apagar.'); }
+}
+
+// ---- botão direito: menu do Zaza Edit no lugar do menu do navegador
+function fecharMenu() { const m = document.getElementById('menu-ctx'); if (m) m.remove(); }
+document.addEventListener('contextmenu', (e) => {
+  if (e.target.closest('input, textarea')) return;  // copiar/colar no campo de texto continua
+  e.preventDefault(); fecharMenu();
+  const b = e.target.closest('.proj'); if (!b) return;
+  const m = document.createElement('div'); m.id = 'menu-ctx';
+  m.innerHTML = '<button type="button" data-a="abrir">Abrir</button><button type="button" class="perigo" data-a="apagar">Apagar projeto</button>';
+  m.style.left = Math.min(e.clientX, innerWidth - 170) + 'px'; m.style.top = Math.min(e.clientY, innerHeight - 90) + 'px';
+  m.onclick = (ev) => { const a = ev.target.closest('[data-a]'); fecharMenu(); if (!a) return; if (a.dataset.a === 'abrir') abrir(b.dataset.nome); else pedirApagar(b.dataset.nome); };
+  document.body.appendChild(m);
+});
+document.addEventListener('click', fecharMenu); window.addEventListener('blur', fecharMenu);
 $('busca').oninput = desenhar;
 $('bt-abrir').onclick = () => { $('busca').focus(); $('busca').scrollIntoView({ block: 'center' }); };
 fetch('/api/projetos').then((r) => r.json()).then((res) => { projetos = res.projetos || []; desenhar(); })
   .catch(() => { $('vazio').hidden = false; $('vazio').textContent = 'Não consegui ler a pasta de projetos.'; });
+// o app puxa do GitHub os projetos novos dos agentes ao abrir: olha a lista de novo depois
+setTimeout(() => fetch('/api/projetos').then((r) => r.json()).then((res) => { projetos = res.projetos || []; desenhar(); }).catch(() => {}), 12000);
 
 /* ---------- novo projeto ---------- */
 const slug = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40);
@@ -289,6 +350,7 @@ $('bt-criar').onclick = criar;
       setTimeout(espera, 1500);
     } catch (e) { setTimeout(() => location.reload(), 2500); }
   };
+  setInterval(() => fetch('/api/vivo').catch(() => {}), 20000);  // app fecha sozinho quando a janela fecha
   olhar(false);  // já olha ao abrir: o botão fica azul se tiver versão nova
 })();
 </script>

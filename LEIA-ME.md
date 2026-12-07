@@ -165,6 +165,11 @@ Contrato completo (campos, padrões, o que cada um faz): `ESPEC-EFEITOS.md`. Pes
 - Corrigido ao juntar (07/12): mídia do OmeTV (`{arquivo, empilhar}`) não aparecia no app e o salvar trocava o objeto por texto, perdendo o empilhar; arquivo cru do OmeTV agora é empilhado na prévia (antes só a cópia leve vinha empilhada); timeline do PC cortava as faixas de baixo (agora rola, com a barra de ferramentas fixa).
 - Site: Novo projeto também cria sem vídeo (projeto vazio, mídia entra depois pelo botão Mídia).
 
+## Zaza Edit v7.25 (07/12/2026): fase 1 do pedido "igual Premiere" + app do PC
+- Página: painel Mídia único (miniatura, tipo, duração; arrastar pra timeline: V1 entra no vídeo dividindo onde soltou, V2+ vira clipe por cima, faixa de áudio entra só o som; no celular toca na mídia e depois na faixa). Trecho em 2 faixas ligadas (V1 imagem, A1 som). Agrupar/desagrupar (Ctrl+L) no formato do ESPEC (sfx com `fala`/`faixa`/`vinculo`). Marcador de transição clicável (pílula azul com o nome quando tem). Ímã (S): desligado deixa vazio preto entre trechos (`antes` no trecho). Timeline ~10x mais rápida (miniaturas em CSS por mídia, sem medir layout a cada redesenho).
+- Render/XML: sfx `faixa` e `fala` (som desvinculado entra junto da voz, sem ducking); `antes` = preto e mudo antes do trecho (transição desse trecho é ignorada).
+- App do PC: nome Zaza Edit (ícone dele, sem o "Pr"); abre sem terminal pelo atalho "Zaza Edit" (pythonw; o app cria o atalho na área de trabalho e no menu Iniciar) e se fecha sozinho ~3 min depois que a janela fecha (páginas pingam /api/vivo); cópia leve automática de cada vídeo (960 px, GOP 0,5 s, em %LOCALAPPDATA%\ZazaEdit\leve, fora do repo) pra prévia; puxa os projetos do GitHub ao abrir; apagar projeto (vai pra %LOCALAPPDATA%\ZazaEdit\lixeira, sai do GitHub no Sincronizar); menu do navegador no botão direito desligado.
+
 ## Fontes
 
 Montserrat, Poppins, Oswald, Anton, Bebas Neue, Bangers, Luckiest Guy, Archivo Black, Lilita One, Permanent Marker. TTFs em `fontes/` (render) e as mesmas via Google Fonts na página. Fonte nova: pôr em `FONTES` do `motor/baixar_fontes.py`, rodar, e acrescentar no `<link>` e na lista `FONTES` do `editor_modelo.html`. Emoji: Noto Color Emoji nos dois (no Windows o Chrome não tem bandeira sem isso).

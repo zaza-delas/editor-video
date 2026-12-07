@@ -168,6 +168,8 @@ def validar(p):
         t["_dur"] = t["_src"] + t["_cong"]                  # o que ocupa no vídeo final
     total = 0.0
     for t in p["trechos"]:
+        t["_antes"] = round(max(0.0, float(t.get("antes", 0) or 0)) * F) / F  # vazio (preto e mudo) antes do trecho, v7.25
+        total += t["_antes"]
         t["_ini"] = total
         total += t["_dur"]
     p["_total"] = total
@@ -522,6 +524,8 @@ def janela_transicao(p, k):
         return None
     vertical = p["formato"]["altura"] > p["formato"]["largura"]
     dur = float(cfg.get("dur") or FX.DUR_TRANSICAO[tipo][1 if vertical else 0])
+    if t.get("_antes"):  # tem vazio antes: não há corte colado; a transição fica guardada e volta se o buraco fechar
+        return None
     if k == 0:
         if tipo != "escurecer":
             return None
@@ -710,6 +714,10 @@ def montar(p, textos, rascunho, so_trecho=None, prontos=None, base_so=False):
     for k, t in enumerate(p["trechos"]):
         if prontos or (so_trecho is not None and k != so_trecho):
             continue
+        if t.get("_antes") and so_trecho is None:  # buraco do ímã desligado: preto e mudo
+            filtros.append(f"color=c=black:s={W}x{H}:r={F}:d={t['_antes']:.4f},format=yuv420p,setsar=1[g{k}v]")
+            filtros.append(f"anullsrc=r=48000:cl=stereo,atrim=duration={t['_antes']:.4f},aformat=sample_fmts=fltp:channel_layouts=stereo[g{k}a]")
+            vs_as.append(f"[g{k}v][g{k}a]")
         cam = p["_midia"][t["midia"]]
         dur = t["_dur"]
         idx = len(entradas)
@@ -742,8 +750,7 @@ def montar(p, textos, rascunho, so_trecho=None, prontos=None, base_so=False):
         filtros.append(f"[a{so_trecho}]anull[af]")
         return entradas, filtros
     if not prontos:
-        n = len(p["trechos"])
-        filtros.append("".join(vs_as) + f"concat=n={n}:v=1:a=1[vc][ac]")
+        filtros.append("".join(vs_as) + f"concat=n={len(vs_as)}:v=1:a=1[vc][ac]")
 
     # transições entre trechos (v7.23), depois clipes por cima, efeitos da linha do tempo, granulado e textos
     # base_so: sem transições, efeitos, granulado e textos (render em passadas, v7.23)
@@ -829,22 +836,23 @@ def montar(p, textos, rascunho, so_trecho=None, prontos=None, base_so=False):
         atual = "vt"
     filtros.append(f"[{atual}]null[vf]")
 
-    # sfx e música
+    # sfx e música. sfx com "fala": true (áudio de vídeo desvinculado na página, v7.25) entra junto da fala:
+    # não abaixa no ducking e conta como voz. "faixa" escolhe a faixa de áudio do arquivo (OmeTV tem 2).
     mixes = ["[ac]"] + aud_sobre
+    falas = []
     for j, s in enumerate(x for x in p.get("sfx", []) if not x.get("desativado")):
         idx = len(entradas)
-        entradas.append(["-i", p["_midia"][s["midia"]]])
+        ini = float(s.get("inicio", 0) or 0)  # de onde o som começa no arquivo (aparado pela borda esquerda)
+        lim = ["-t", f"{float(s['duracao']):.3f}"] if s.get("duracao") else []
+        entradas.append((["-ss", f"{ini:.3f}"] if ini else []) + lim + ["-i", p["_midia"][s["midia"]]])
         ms = int(round(float(s["em"]) * 1000))
-        ini = float(s.get("inicio", 0) or 0)  # de onde o som começa (aparado pela borda esquerda)
-        if s.get("duracao"):
-            corte = f"atrim=start={ini:.3f}:end={ini + float(s['duracao']):.3f},asetpts=PTS-STARTPTS,"
-        elif ini:
-            corte = f"atrim=start={ini:.3f},asetpts=PTS-STARTPTS,"
-        else:
-            corte = ""
-        filtros.append(f"[{idx}:a]{corte}aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,"
-                       f"volume={s.get('volume', 1.0)},adelay={ms}:all=1[s{j}]")
-        mixes.append(f"[s{j}]")
+        fx = int(s.get("faixa", 0) or 0)
+        filtros.append(f"[{idx}:a:{fx}]asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,"
+                       f"{tratar_voz(s)}volume={s.get('volume', 1.0)},adelay={ms}:all=1[s{j}]")
+        (falas if s.get("fala") else mixes).append(f"[s{j}]")
+    if falas:
+        filtros.append("[ac]" + "".join(falas) + f"amix=inputs={len(falas) + 1}:normalize=0:duration=first[acf]")
+        mixes[0] = "[acf]"
     m = p.get("musica")
     if m:
         idx = len(entradas)
@@ -858,13 +866,13 @@ def montar(p, textos, rascunho, so_trecho=None, prontos=None, base_so=False):
         # ducking: efeito, música e som dos clipes por cima abaixam sozinhos quando tem fala no vídeo.
         # Aqui só separa: fala sai em [af] e efeitos em [efx]; o sidechain é feito depois, lendo do
         # arquivo (dentro deste grafo grande, com 20+ entradas, ele travava/estourava memória - 10/11).
-        filtros.append("[ac]anull[af]")
+        filtros.append(f"{mixes[0]}anull[af]")
         filtros.append("".join(mixes[1:]) + f"amix=inputs={len(mixes) - 1}:normalize=0:duration=longest,apad[efx]")
         p["_duck"] = True
     elif len(mixes) > 1:
         filtros.append("".join(mixes) + f"amix=inputs={len(mixes)}:normalize=0:duration=first[af]")
     else:
-        filtros.append("[ac]anull[af]")
+        filtros.append(f"{mixes[0]}anull[af]")
     return entradas, filtros
 
 
@@ -894,7 +902,20 @@ def pre_render_trechos(p, rascunho, tmp):
     F = p["formato"]["fps"]
     lista = ["ffconcat version 1.0"]
     t0 = time.time()
+    W, H = p["formato"]["largura"], p["formato"]["altura"]
+    if rascunho:
+        W, H = W // 2, H // 2
     for k, t in enumerate(p["trechos"]):
+        if t.get("_antes"):  # buraco: arquivo preto e mudo com o mesmo formato dos trechos
+            gap = os.path.join(tmp, f"vazio_{k:03d}.mkv")
+            r = subprocess.run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+                                "-f", "lavfi", "-i", f"color=c=black:s={W}x{H}:r={F}:d={t['_antes']:.4f}",
+                                "-f", "lavfi", "-i", f"anullsrc=r=48000:cl=stereo",
+                                "-c:v", "libx264", "-preset", "ultrafast", "-crf", "24" if rascunho else "12", "-pix_fmt", "yuv420p",
+                                "-r", str(F), "-g", str(F), "-c:a", "pcm_f32le", "-ar", "48000", "-ac", "2", "-t", f"{t['_antes']:.4f}", gap])
+            if r.returncode != 0:
+                raise ErroProjeto(f"ffmpeg falhou no vazio antes do trecho {k}")
+            lista += [f"file '{ff_caminho(gap)}'", f"duration {t['_antes']:.6f}"]
         entradas, filtros = montar(p, None, rascunho, so_trecho=k)
         script = os.path.join(tmp, f"trecho_{k:03d}.txt")
         with open(script, "w", encoding="utf-8") as f:

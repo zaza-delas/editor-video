@@ -12,12 +12,26 @@ import mimetypes
 import os
 import re
 import socketserver
+import hashlib
 import subprocess
+import tempfile
 import threading
 import time
 import unicodedata
 import urllib.parse
 import webbrowser
+
+if os.name == "nt":  # rodando pelo pythonw (sem console): git/ffmpeg/powershell não podem abrir janela preta
+    _Popen_orig = subprocess.Popen
+
+    class _PopenSemJanela(_Popen_orig):
+        def __init__(self, *a, **k):
+            if not k.get("creationflags"):
+                k["creationflags"] = 0x08000000  # CREATE_NO_WINDOW
+            k.setdefault("stdin", subprocess.DEVNULL)
+            super().__init__(*a, **k)
+
+    subprocess.Popen = _PopenSemJanela  # subprocess.run usa o Popen por baixo
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 RAIZ = os.path.dirname(AQUI)
@@ -79,16 +93,93 @@ def desmarcar_grandes(repo):
     return puladas
 
 
+# ------------------------------------------------------------------ cópia leve (v7.25: o app estava lento)
+# A página tocava o vídeo original (1080p, GOP longo): pular na timeline e o som (Web Audio baixa o arquivo
+# inteiro) pesavam. Igual ao site: a prévia usa uma cópia leve (lado maior 960, quadro-chave a cada 0,5 s,
+# som AAC com todas as faixas). Fica fora da pasta do projeto (não vai pro GitHub). O render usa o original.
+
+PASTA_LEVE = os.path.join(os.environ.get("LOCALAPPDATA") or tempfile.gettempdir(), "ZazaEdit", "leve")
+_fila_leve, _fazendo_leve = [], set()
+_cond_leve = threading.Condition()
+
+
+def chave_leve(cam):
+    st = os.stat(cam)
+    return hashlib.sha1(f"{os.path.abspath(cam)}|{st.st_size}|{st.st_mtime}".encode()).hexdigest()[:20]
+
+
+def leve_pronta(cam):
+    """(arquivo da cópia leve, escala em relação ao original) se já existe; senão None e põe na fila."""
+    try:
+        k = chave_leve(cam)
+    except OSError:
+        return None
+    mp4, info = os.path.join(PASTA_LEVE, k + ".mp4"), os.path.join(PASTA_LEVE, k + ".json")
+    if os.path.isfile(mp4) and os.path.isfile(info):
+        try:
+            with open(info, encoding="utf-8") as f:
+                return mp4, float(json.load(f).get("escala", 1))
+        except Exception:
+            pass
+    with _cond_leve:
+        if k not in _fazendo_leve:
+            _fazendo_leve.add(k)
+            _fila_leve.append((k, cam))
+            _cond_leve.notify()
+    return None
+
+
+def _trabalhador_leve():
+    while True:
+        with _cond_leve:
+            while not _fila_leve:
+                _cond_leve.wait()
+            k, cam = _fila_leve.pop(0)
+        try:
+            os.makedirs(PASTA_LEVE, exist_ok=True)
+            r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height",
+                                "-of", "csv=p=0", cam], capture_output=True, text=True, timeout=60)
+            w, h = (int(x) for x in r.stdout.strip().split(",")[:2])
+            esc = min(1.0, 960 / max(w, h))
+            nw, nh = max(2, int(w * esc) // 2 * 2), max(2, int(h * esc) // 2 * 2)
+            tmp = os.path.join(PASTA_LEVE, k + ".tmp.mp4")
+            r = subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", cam, "-map", "0:v:0", "-map", "0:a?",
+                                "-vf", f"scale={nw}:{nh}", "-c:v", "libx264", "-preset", "veryfast", "-crf", "27",
+                                "-g", "15", "-keyint_min", "15", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "96k",
+                                "-movflags", "+faststart", tmp], capture_output=True, timeout=6 * 3600)
+            if r.returncode == 0:
+                os.replace(tmp, os.path.join(PASTA_LEVE, k + ".mp4"))
+                with open(os.path.join(PASTA_LEVE, k + ".json"), "w", encoding="utf-8") as f:
+                    json.dump({"original": os.path.abspath(cam), "escala": nw / w}, f)
+        except Exception:
+            pass
+        finally:
+            with _cond_leve:
+                _fazendo_leve.discard(k)
+
+
+threading.Thread(target=_trabalhador_leve, daemon=True).start()
+
+
 def listar_midias(nome):
-    """Arquivos da pasta midia/ do projeto, pra página registrar na biblioteca."""
+    """Arquivos da pasta midia/ do projeto, pra página registrar na biblioteca. Vídeo com cópia leve pronta
+    vai pela cópia (/pl/), com a escala pro recorte do OmeTV; sem ela, pelo original e a cópia entra na fila."""
     pasta = os.path.join(pasta_do(nome), "midia")
     out = []
     if os.path.isdir(pasta):
         for arq in sorted(os.listdir(pasta)):
             t = tipo_da(os.path.splitext(arq)[1])
-            if t and os.path.isfile(os.path.join(pasta, arq)):
-                out.append({"arquivo": arq, "tipo": t,
-                            "url": "/pm/" + urllib.parse.quote(nome) + "/" + urllib.parse.quote(arq)})
+            cam = os.path.join(pasta, arq)
+            if t and os.path.isfile(cam):
+                it = {"arquivo": arq, "tipo": t,
+                      "url": "/pm/" + urllib.parse.quote(nome) + "/" + urllib.parse.quote(arq)}
+                if t == "video":
+                    lv = leve_pronta(cam)
+                    if lv:
+                        it["url"], it["escala"] = "/pl/" + os.path.basename(lv[0]), lv[1]
+                    else:
+                        it["preparando"] = True
+                out.append(it)
     return out
 
 
@@ -139,6 +230,30 @@ def criar_projeto(nome_bruto, formato):
     return 200, {"ok": True, "nome": nome}
 
 
+def apagar_projeto(nome):
+    """Move a pasta do projeto pra lixeira do Zaza Edit (fora do repo) e tira do índice do site.
+    No próximo Sincronizar a remoção vai pro GitHub. Dá pra recuperar copiando a pasta de volta."""
+    pasta = pasta_do(nome)
+    if not os.path.isfile(os.path.join(pasta, "projeto.json")):
+        return 404, {"ok": False, "erro": "Projeto não encontrado."}
+    lixeira = os.path.join(os.environ.get("LOCALAPPDATA") or tempfile.gettempdir(), "ZazaEdit", "lixeira")
+    os.makedirs(lixeira, exist_ok=True)
+    destino = os.path.join(lixeira, f"{nome}_{time.strftime('%Y%m%d-%H%M%S')}")
+    try:
+        import shutil
+        with _trava:
+            shutil.move(pasta, destino)
+            ind = os.path.join(PASTA_PROJETOS, "indice.json")
+            if os.path.isfile(ind):
+                with open(ind, encoding="utf-8") as f:
+                    lista = json.load(f)
+                with open(ind, "w", encoding="utf-8") as f:
+                    json.dump([x for x in lista if x.get("nome") != nome], f, ensure_ascii=False, indent=1)
+    except Exception as e:
+        return 500, {"ok": False, "erro": f"Não consegui apagar: {e}"}
+    return 200, {"ok": True, "lixeira": destino}
+
+
 def guardar_midia(nome, arquivo_original, leitor, tamanho):
     """Grava o arquivo em projetos/<nome>/midia/ (em pedaços, aguenta vídeo grande) e põe no projeto.json."""
     pasta = pasta_do(nome)
@@ -181,7 +296,38 @@ def guardar_midia(nome, arquivo_original, leitor, tamanho):
         p.setdefault("midia", {})[n] = "midia/" + arq
         with open(pj, "w", encoding="utf-8") as f:
             json.dump(p, f, ensure_ascii=False, indent=2)
+    if tipo_da(ext) == "video":
+        leve_pronta(destino)  # já começa a cópia leve
     return 200, {"ok": True, "nome": n, "arquivo": arq, "tipo": tipo_da(ext)}
+
+
+def faixa_de_audio(cam, faixa):
+    """WAV mono (22 kHz) só com a faixa de áudio N do arquivo, pra prévia tocar a faixa certa (OmeTV tem 2;
+    o navegador só lê a primeira). Fica guardado numa pasta temporária; volta None se o ffmpeg falhar."""
+    st = os.stat(cam)
+    chave = hashlib.sha1(f"{os.path.abspath(cam)}|{st.st_size}|{st.st_mtime}|{faixa}".encode()).hexdigest()[:16]
+    pasta = os.path.join(tempfile.gettempdir(), "editor_faixas")
+    os.makedirs(pasta, exist_ok=True)
+    out = os.path.join(pasta, chave + ".wav")
+    if os.path.isfile(out) and os.path.getsize(out) > 44:
+        return out
+    tmp = out + f".{threading.get_ident()}.tmp.wav"
+    try:
+        r = subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", cam, "-map", f"0:a:{faixa}", "-vn", "-ac", "1",
+                            "-ar", "22050", "-c:a", "pcm_s16le", tmp], capture_output=True, timeout=600,
+                           creationflags=SEM_JANELA)
+        if r.returncode != 0 or not os.path.isfile(tmp):
+            return None
+        os.replace(tmp, out)
+        return out
+    except Exception:
+        return None
+    finally:
+        if os.path.exists(tmp):
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
 
 
 # ------------------------------------------------------------------ git
@@ -295,6 +441,11 @@ EXTRA_EDITOR = """
 /* Tela inicial (app_pc): botão voltar + mídia da pasta do projeto. Não altera o editor_modelo.html. */
 (function () {
   const NOME = %(nome)s, ARQUIVOS = %(midias)s;
+  setInterval(() => fetch('/api/vivo').catch(() => {}), 20000);  // app fecha sozinho quando a janela fecha
+  const pr = document.querySelector('.pr-badge');  // Zaza Edit: o ícone dele no lugar do "Pr"
+  if (pr) { const im = document.createElement('img'); im.src = '/logo.png'; im.alt = 'Zaza Edit'; im.style.cssText = 'width:22px;height:22px;border-radius:5px'; pr.replaceWith(im); }
+  // botão direito: nada do menu do navegador (fora de campo de texto); o menu do Zaza Edit entra na fase 2
+  document.addEventListener('contextmenu', (e) => { if (!e.target.closest('input, textarea, [contenteditable]')) e.preventDefault(); });
   const voltar = document.getElementById('bt-menu');
   if (voltar) {
     voltar.hidden = false;
@@ -321,10 +472,12 @@ EXTRA_EDITOR = """
         if (nome && M[nome]) continue;
         if (!nome) nome = nomeLivre(it.arquivo);
         await registrarMidia(nome, it.url, it.tipo, 'midia/' + it.arquivo);
+        if (it.escala) for (const el of [els[nome], elsS[nome]]) if (el) el._empK = it.escala;  // cópia leve: recorte do OmeTV em escala
         novos++;
       } catch (e) { console.error('mídia', it.arquivo, e); }
     }
-    if (novos) { abaSons = ARQUIVOS.some(a => a.tipo !== 'audio') ? 'clipes' : 'sons'; tudo(); }
+    if (novos) { abaSons = 'midia'; tudo(); }
+    if (ARQUIVOS.some(a => a.preparando)) aviso('Preparando a cópia leve do vídeo (deixa a edição rápida). Na próxima vez que abrir já vem rápido.');
   })();
 })();
 </script>
@@ -428,7 +581,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             except Exception:
                 pass
         dados["pc_projeto"] = proj_nome
-        titulo = "Editor - " + proj_nome.replace("_", " ")
+        titulo = "Zaza Edit - " + proj_nome.replace("_", " ")
         html = html.replace("__TITULO__", titulo)
         html = html.replace("/*__CSS_QUADRO__*/", css).replace("/*ESTILO*/", css).replace("{{CSS}}", css)
         html = html.replace("/*__DADOS__*/null", js_seguro(dados))
@@ -453,6 +606,20 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
         if path == "/api/projetos":
             return self._json(200, {"ok": True, "projetos": listar_projetos()})
+
+        if path == "/logo.png":
+            png = os.path.join(RAIZ, "zaza_edit_B.png")
+            if os.path.isfile(png):
+                return self._arquivo(png)
+
+        if path == "/favicon.ico":  # ícone do Zaza Edit na janela e na barra de tarefas
+            ico = os.path.join(RAIZ, "zaza_edit_B.ico")
+            if os.path.isfile(ico):
+                return self._arquivo(ico)
+
+        if path == "/api/vivo":
+            ULTIMO_VIVO[0] = time.time()
+            return self._json(200, {"ok": True})
 
         if path == "/api/versao":
             return self._json(200, procurar_atualizacao())
@@ -481,6 +648,29 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                     if os.path.isfile(cam):
                         return self._arquivo(cam)
             return self._json(404, {"ok": False, "erro": "Mídia não encontrada"})
+
+        if path.startswith("/pl/"):  # /pl/<chave>.mp4: cópia leve pra prévia
+            arq = os.path.basename(urllib.parse.unquote(path[len("/pl/"):]))
+            cam = os.path.join(PASTA_LEVE, arq)
+            if re.fullmatch(r"[0-9a-f]{20}\.mp4", arq) and os.path.isfile(cam):
+                return self._arquivo(cam)
+            return self._json(404, {"ok": False, "erro": "Cópia leve não encontrada"})
+
+        if path.startswith("/pa/"):  # /pa/<projeto>/<arquivo>?faixa=N: só a faixa N de áudio (prévia do som separado)
+            partes = path[len("/pa/"):].split("/")
+            try:
+                faixa = int(qs.get("faixa", ["0"])[0])
+            except ValueError:
+                faixa = -1
+            if len(partes) == 2 and 0 <= faixa < 16:
+                nome, arq = (urllib.parse.unquote(x) for x in partes)
+                if nome_valido(nome) and nome_valido(arq):
+                    cam = os.path.join(pasta_do(nome), "midia", arq)
+                    if os.path.isfile(cam):
+                        wav = faixa_de_audio(cam, faixa)
+                        if wav:
+                            return self._arquivo(wav)
+            return self._json(404, {"ok": False, "erro": "Faixa não encontrada"})
 
         super().do_GET()
 
@@ -524,6 +714,11 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             except Exception as e:
                 return self._json(400, {"ok": False, "erro": str(e)})
 
+        if path.startswith("/api/apagar/"):
+            nome = urllib.parse.unquote(path[len("/api/apagar/"):]).strip("/")
+            code, obj = apagar_projeto(nome) if nome_valido(nome) else (400, {"ok": False, "erro": "Nome inválido"})
+            return self._json(code, obj)
+
         if path == "/api/sincronizar":
             return self._json(200, sincronizar_git())
 
@@ -557,6 +752,62 @@ def abrir_janela(url):
     webbrowser.open(url)
 
 
+# ------------------------------------------------------------------ programa normal no Windows (v7.25)
+# Pedido do Zaza: abrir como programa, sem terminal. O atalho "Zaza Edit" (área de trabalho e menu Iniciar)
+# roda o pythonw.exe (Python sem console). Sem console não tem como fechar o servidor junto da janela,
+# então as páginas avisam que estão vivas (/api/vivo) e o app se fecha sozinho quando ninguém avisa mais.
+
+ULTIMO_VIVO = [time.time()]
+SEM_AVISO_FECHA = 180  # s; aba minimizada só roda timer 1x por minuto no Chrome/Edge
+
+
+def log(*a):
+    if sys.stdout:  # pythonw.exe não tem stdout
+        try:
+            print(*a, flush=True)
+        except Exception:
+            pass
+
+
+def vigia_fechar():
+    while True:
+        time.sleep(15)
+        if time.time() - ULTIMO_VIVO[0] > SEM_AVISO_FECHA:
+            os._exit(0)
+
+
+def criar_atalhos():
+    """Cria/atualiza o atalho 'Zaza Edit' (pythonw, sem terminal, com o ícone) na área de trabalho e no menu Iniciar."""
+    if os.name != "nt":
+        return
+    exe = sys.executable
+    pw = os.path.join(os.path.dirname(exe), "pythonw.exe")
+    if os.path.isfile(pw):
+        exe = pw
+    ico = os.path.join(RAIZ, "zaza_edit_B.ico")
+    script = os.path.abspath(__file__)
+    ps = ("$s=New-Object -ComObject WScript.Shell;"
+          "foreach($d in @([Environment]::GetFolderPath('Desktop'),(Join-Path $env:APPDATA 'Microsoft\\Windows\\Start Menu\\Programs'))){"
+          "$l=$s.CreateShortcut((Join-Path $d 'Zaza Edit.lnk'));"
+          f"$l.TargetPath='{exe}';$l.Arguments='\"{script}\"';$l.WorkingDirectory='{RAIZ}';"
+          + (f"$l.IconLocation='{ico}';" if os.path.isfile(ico) else "")
+          + "$l.Description='Zaza Edit: editor de vídeo';$l.Save()}")
+    try:
+        subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps],
+                       capture_output=True, timeout=30, creationflags=SEM_JANELA)
+    except Exception:
+        pass
+
+
+def puxar_projetos():
+    """Ao abrir: traz do GitHub os projetos que os agentes do King Bot subiram (só puxa; enviar é no Sincronizar)."""
+    if os.path.isdir(os.path.join(REPO_PROJETOS, ".git")):
+        try:
+            git("pull", "-q", "--rebase", "--autostash", "origin", "main", timeout=120, repo=REPO_PROJETOS)
+        except Exception:
+            pass
+
+
 def main():
     porta = int(os.environ.get("EDITOR_PORTA") or 0)  # reinício depois de atualizar: mesma porta
     for _ in range(20):
@@ -570,9 +821,13 @@ def main():
     with httpd:
         port = httpd.server_address[1]
         url = f"http://127.0.0.1:{port}/"
-        print(f"Editor PC rodando em {url}", flush=True)
+        log(f"Editor PC rodando em {url}")
         if os.environ.get("EDITOR_SEM_JANELA") != "1":
             threading.Timer(0.5, abrir_janela, args=[url]).start()
+        threading.Thread(target=criar_atalhos, daemon=True).start()
+        threading.Thread(target=puxar_projetos, daemon=True).start()
+        if not os.environ.get("EDITOR_NAO_FECHA"):
+            threading.Thread(target=vigia_fechar, daemon=True).start()
         try:
             httpd.serve_forever()
         except KeyboardInterrupt:

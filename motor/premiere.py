@@ -389,6 +389,10 @@ def exportar(caminho_projeto, relativo=None, saida=None, zipar=None, referencia=
             if not o["_imagem"]:
                 de = float(o.get("de", 0))
                 usos.setdefault(p["_midia"][o["midia"]], []).append((de, de + o.get("_src", o["_dur"])))
+        for sx in p.get("sfx", []):  # áudio de vídeo desvinculado (v7.25) também usa pedaço do bruto
+            if sx.get("duracao") and not sx.get("desativado"):
+                a0 = float(sx.get("inicio", 0) or 0)
+                usos.setdefault(p["_midia"][sx["midia"]], []).append((a0, a0 + float(sx["duracao"])))
         for cam, rs in usos.items():
             if os.path.getsize(cam) < LEVE_MB * 1e6:
                 continue
@@ -522,16 +526,17 @@ def exportar(caminho_projeto, relativo=None, saida=None, zipar=None, referencia=
     # ---- efeitos sonoros
     a_sfx = Pistas()
     for s in (x for x in p.get("sfx", []) if not x.get("desativado")):
-        cam = p["_midia"][s["midia"]]
+        cam0 = p["_midia"][s["midia"]]
+        cam, ini_local = fonte(cam0, float(s.get("inicio", 0) or 0))  # áudio desvinculado de vídeo grande: pedaço
         _, dur_arq = info_arq(cam)
-        ent = fr(s.get("inicio", 0) or 0)
+        ent = fr(ini_local)
         n = fr(s["duracao"]) if s.get("duracao") else (dur_arq or 0) - ent
         ini = fr(s["em"])
         n = min(n, total - ini)
         if n <= 0:
             continue
-        a_sfx.por(ini, ini + n, S.clip("sfx: " + s["midia"], cam, ini, ini + n, ent, max(dur_arq or 0, ent + n), audios=1,
-                                       video=False, faixa_audio=0, filtros=f_volume(s.get("volume", 1.0))))
+        a_sfx.por(ini, ini + n, S.clip("sfx: " + s["midia"], cam, ini, ini + n, ent, max(dur_arq or 0, ent + n), audios=max(1, int(s.get("faixa", 0) or 0) + 1),
+                                       video=False, faixa_audio=int(s.get("faixa", 0) or 0), filtros=f_volume(s.get("volume", 1.0))))
     # ---- música (repete se acabar antes do vídeo, como o render; fade de 1 s no fim)
     t_mus = []
     m = p.get("musica")

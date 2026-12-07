@@ -76,6 +76,7 @@ def bruto_pra_final(t, trechos):
     """Tempo no bruto -> tempo no vídeo final (o 1º trecho do bruto que contém t), ou None."""
     ini = 0.0
     for tr in trechos:
+        ini += float(tr.get("antes", 0) or 0)  # vazio antes do trecho (ímã desligado, v7.25)
         if tr.get("midia") == "bruto" and tr["de"] - 0.05 <= t <= tr["ate"] + 0.05:
             return round(ini + min(max(t, tr["de"]), tr["ate"]) - tr["de"], 3)
         ini += tr["ate"] - tr["de"] + float((tr.get("congelar") or {}).get("dur", 0) or 0)
