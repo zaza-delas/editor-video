@@ -1,5 +1,9 @@
+import shutil
+import struct
 import sys
+import tempfile
 import unittest
+import zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -65,6 +69,43 @@ class TrackSettingsRegressionTests(unittest.TestCase):
         self.assertEqual(cleaned["sobre"][0]["durEntrada"], 0.45)
         self.assertEqual(cleaned["sobre"][0]["durSaida"], 0.8)
         self.assertNotIn("_runtime_cache", cleaned["sobre"][0])
+
+
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "FFmpeg is required for render smoke test")
+    def test_render_engine_exports_a_short_synthetic_project(self):
+        def chunk(kind, data):
+            return (struct.pack(">I", len(data)) + kind + data
+                    + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF))
+
+        width = height = 96
+        scanline = b"\\x00" + bytes([190, 40, 30]) * width
+        raw = scanline * height
+        png = (b"\\x89PNG\\r\\n\\x1a\\n"
+               + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+               + chunk(b"IDAT", zlib.compress(raw))
+               + chunk(b"IEND", b""))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            media = root / "midia"
+            media.mkdir()
+            (media / "still.png").write_bytes(png)
+            project_path = root / "projeto.json"
+            project_path.write_text(
+                __import__("json").dumps({
+                    "nome": "render_smoke",
+                    "formato": {"largura": 320, "altura": 320, "fps": 15, "lufs": -14},
+                    "midia": {"still": "midia/still.png"},
+                    "trechos": [{"midia": "still", "duracao": 1.0}],
+                    "legendas": [], "sfx": [], "sobre": [], "estilo": {},
+                }),
+                encoding="utf-8",
+            )
+            projeto = render.ler_projeto(str(project_path))
+            saida = root / "resultado.mp4"
+            render.render(projeto, str(saida), True)
+            self.assertTrue(saida.is_file())
+            self.assertGreater(saida.stat().st_size, 1000)
 
     def test_spring_transition_uses_custom_in_and_out_durations(self):
         default = efeitos.escala_mola("mola", "mola", 2.0, 30)
