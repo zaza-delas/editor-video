@@ -534,6 +534,7 @@ button.perigo:hover:not(:disabled) { color: #fff; border-color: #b45467; backgro
     <select id="pc-projetos" hidden style="width:auto;min-width:160px;max-width:240px"></select>
     <button id="pc-salvar" class="principal" hidden>Salvar</button>
     <button id="pc-sync" hidden>Sincronizar</button>
+    <button id="pc-exportar" class="principal" hidden>Exportar MP4</button>
     <button id="bt-midia" title="Adicionar mídia do computador (Ctrl+O)"><svg style="width:16px;height:16px;vertical-align:-3px;stroke:currentColor;fill:none;stroke-width:2"><use href="#i-midia"/></svg> Mídia</button>
     <input type="file" id="arq-midia" accept="video/*,audio/*,image/*" multiple hidden>
     <button id="bt-baixar" class="principal">Baixar projeto</button>
@@ -4100,8 +4101,8 @@ requestAnimationFrame(() => { const L = linha(); pxs = Math.min(300, Math.max(20
 
 // Modo PC: seletor de projetos, salvar direto e sync Git
 if (DADOS.pc_projeto !== undefined) {
-  const selProj = $('pc-projetos'), btSalvar = $('pc-salvar'), btSync = $('pc-sync'), btBaixar = $('bt-baixar');
-  selProj.hidden = false; btSalvar.hidden = false; btSync.hidden = false;
+  const selProj = $('pc-projetos'), btSalvar = $('pc-salvar'), btSync = $('pc-sync'), btExportar = $('pc-exportar'), btBaixar = $('bt-baixar');
+  selProj.hidden = false; btSalvar.hidden = false; btSync.hidden = false; btExportar.hidden = false;
   if (btBaixar) btBaixar.style.display = 'none';
 
   fetch('/api/projetos').then(r => r.json()).then(res => {
@@ -4141,6 +4142,54 @@ if (DADOS.pc_projeto !== undefined) {
       aviso(res.ok ? (res.pushed ? 'Sincronizado e enviado pro GitHub' : 'Sincronizado com o GitHub') : ('Erro no sync: ' + (res.erro || '')));
     } catch (e) { aviso('Erro ao sincronizar'); }
     btSync.disabled = false; btSync.textContent = 'Sincronizar';
+  };
+
+  // Exportação MP4: salva a edição antes de renderizar, acompanha o job e libera o download.
+  let exportacaoPronta = null;
+  btExportar.onclick = async () => {
+    const nome = selProj.value || DADOS.pc_projeto || (P.nome || 'projeto').replace(/\s+/g, '_');
+    if (exportacaoPronta) {
+      const a = document.createElement('a');
+      a.href = '/api/exportacao/' + encodeURIComponent(exportacaoPronta) + '/arquivo';
+      a.download = nome + '.mp4'; document.body.appendChild(a); a.click(); a.remove();
+      exportacaoPronta = null; btExportar.textContent = 'Exportar MP4'; aviso('Download do MP4 iniciado'); return;
+    }
+    btExportar.disabled = true; btExportar.textContent = 'Salvando...';
+    try {
+      fecharPendente();
+      const sr = await fetch('/api/salvar/' + encodeURIComponent(nome), {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(P)
+      });
+      const salvo = await sr.json();
+      if (!sr.ok || !salvo.ok) throw new Error(salvo.erro || 'Não consegui salvar o projeto');
+      ultimoBaixado = JSON.stringify(P);
+      btExportar.textContent = 'Preparando...';
+      const er = await fetch('/api/exportar/' + encodeURIComponent(nome), {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rascunho: false })
+      });
+      const inicio = await er.json();
+      if (!er.ok && !(er.status === 409 && inicio.id)) throw new Error(inicio.erro || 'Não consegui iniciar a exportação');
+      const job = inicio.id;
+      if (!job) throw new Error('O servidor não retornou o identificador da exportação');
+      btExportar.textContent = 'Exportando...';
+      let estado;
+      do {
+        await new Promise(ok => setTimeout(ok, 1500));
+        const pr = await fetch('/api/exportacao/' + encodeURIComponent(job));
+        estado = await pr.json();
+        if (!pr.ok) throw new Error(estado.erro || 'Perdi a conexão com a exportação');
+        btExportar.textContent = estado.mensagem ? estado.mensagem.slice(0, 36) : 'Exportando...';
+      } while (estado.status === 'na_fila' || estado.status === 'renderizando');
+      if (estado.status !== 'concluido') throw new Error(estado.erro || estado.mensagem || 'A exportação falhou');
+      exportacaoPronta = job;
+      btExportar.textContent = 'Baixar MP4';
+      aviso('MP4 pronto. Clique em Baixar MP4.');
+    } catch (e) {
+      aviso('Exportação: ' + (e.message || 'erro'));
+      btExportar.textContent = 'Exportar MP4';
+    } finally {
+      btExportar.disabled = false;
+    }
   };
 }
 </script>
