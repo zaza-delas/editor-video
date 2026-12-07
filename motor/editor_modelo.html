@@ -292,6 +292,12 @@ details.sec > div { display: grid; gap: 10px; margin-top: 8px; }
 .tela.marcar { touch-action: none; cursor: crosshair; }
 .tela.arrastar { touch-action: none; cursor: move; }
 .alvo-xy { position: absolute; left: 50%; top: 50%; width: 30px; height: 30px; transform: translate(-50%, -50%); border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px #000, inset 0 0 0 1px #000; pointer-events: none; display: none; z-index: 3; }
+.alvo-box { position: absolute; display: none; border: 1px dashed #fff; box-shadow: 0 0 0 1px #0008; pointer-events: none; z-index: 4; }
+.alvo-box [data-handle] { position: absolute; width: 12px; height: 12px; margin: -6px; border: 1px solid #15151a; border-radius: 2px; background: #fff; box-shadow: 0 0 0 1px #fff8; pointer-events: auto; touch-action: none; }
+.alvo-box [data-handle="nw"], .alvo-box [data-handle="se"] { cursor: nwse-resize; }
+.alvo-box [data-handle="ne"], .alvo-box [data-handle="sw"] { cursor: nesw-resize; }
+.alvo-box [data-handle="nw"] { left: 0; top: 0; } .alvo-box [data-handle="ne"] { right: 0; top: 0; }
+.alvo-box [data-handle="sw"] { left: 0; bottom: 0; } .alvo-box [data-handle="se"] { right: 0; bottom: 0; }
 .alvo-xy::before, .alvo-xy::after { content: ""; position: absolute; left: 50%; top: 50%; background: #fff; box-shadow: 0 0 0 1px #000; }
 .alvo-xy::before { width: 2px; height: 10px; margin: -5px 0 0 -1px; }
 .alvo-xy::after { width: 10px; height: 2px; margin: -1px 0 0 -5px; }
@@ -537,6 +543,9 @@ button.perigo:hover:not(:disabled) { color: #fff; border-color: #b45467; backgro
         <canvas id="cv" width="540" height="960"></canvas>
         <div class="camada"><div class="quadro" id="quadro"></div></div>
         <div class="alvo-xy" id="alvo-xy"></div>
+        <div class="alvo-box" id="alvo-box" aria-label="Redimensionar clipe selecionado">
+          <i data-handle="nw"></i><i data-handle="ne"></i><i data-handle="sw"></i><i data-handle="se"></i>
+        </div>
       </div>
     </div>
     <div class="transporte">
@@ -3119,8 +3128,8 @@ function telaMarca() {
   t.classList.toggle('arrastar', !!a && a.kind === 'sobre');
 }
 function marcadorXY() {
-  const m = $('alvo-xy'), a = alvoXY();
-  if (!a) { if (m.style.display !== 'none') m.style.display = 'none'; return; }
+  const m = $('alvo-xy'), box = $('alvo-box'), a = alvoXY();
+  if (!a) { m.style.display = 'none'; if (box) box.style.display = 'none'; return; }
   let p = { x: 0.5, y: 0.5 }, tam = 30;
   if (a.kind === 'efeito') {
     p = { x: fxv(a.o, 'x'), y: fxv(a.o, 'y') };
@@ -3140,11 +3149,28 @@ function marcadorXY() {
     p.y = (estilo.y ?? 40) / FH();
   }
   m.style.display = 'block'; m.style.left = (cl01(p.x) * 100) + '%'; m.style.top = (cl01(p.y) * 100) + '%'; m.style.width = m.style.height = tam + 'px';
+  if (box) {
+    if (a.kind === 'sobre') {
+      const w = a.o.largura || FW(), h = w * a.ih / a.iw, x = a.o.x || 0, y = a.o.y == null ? (FH() - h) / 2 : a.o.y;
+      box.style.display = 'block'; box.style.left = (x / FW() * 100) + '%'; box.style.top = (y / FH() * 100) + '%';
+      box.style.width = (w / FW() * 100) + '%'; box.style.height = (h / FH() * 100) + '%';
+    } else box.style.display = 'none';
+  }
 }
-let marcando = false;
+let marcando = false, arrXY = null;
 function moverXY(e) {
   const a = alvoXY(); if (!a) return;
   const r = $('tela').getBoundingClientRect(), x = r3(cl01((e.clientX - r.left) / r.width)), y = r3(cl01((e.clientY - r.top) / r.height));
+  if (arrXY && a.kind === 'sobre') {
+    const dx = e.clientX - arrXY.x0, dy = e.clientY - arrXY.y0;
+    const delta = (arrXY.sx * dx + arrXY.sy * arrXY.aspect * dy) / (1 + arrXY.aspect * arrXY.aspect);
+    const largura = r3(Math.min(FW() * 2, Math.max(50, arrXY.largura + delta * FW() / r.width)));
+    const altura = largura * arrXY.aspect;
+    a.o.largura = largura;
+    a.o.x = r3(arrXY.x + (arrXY.sx < 0 ? arrXY.largura - largura : 0));
+    a.o.y = r3(arrXY.y + (arrXY.sy < 0 ? arrXY.altura - altura : 0));
+    textoAtual = null; marcadorXY(); return;
+  }
   if (a.kind === 'efeito') {
     a.o.x = x; a.o.y = y;
     const L = linha(), xt = L.tr[trechoEm(a.o.de, L.tr, false)], n = xt ? nCam(xt.t.midia) : 1;
@@ -3163,11 +3189,18 @@ function moverXY(e) {
   textoAtual = null;
 }
 $('tela').addEventListener('pointerdown', (e) => {
-  if (!alvoXY() || e.button > 0) return;
-  e.preventDefault(); marcando = true; $('tela').setPointerCapture(e.pointerId); abrirPendente(); moverXY(e);
+  const a = alvoXY(); if (!a || e.button > 0) return;
+  const h = e.target.closest('[data-handle]');
+  e.preventDefault(); marcando = true; $('tela').setPointerCapture(e.pointerId); abrirPendente();
+  if (h && a.kind === 'sobre') {
+    const canto = h.dataset.handle, sx = canto.includes('e') ? 1 : -1, sy = canto.includes('s') ? 1 : -1;
+    const largura = a.o.largura || FW(), altura = largura * a.ih / a.iw;
+    arrXY = { x0: e.clientX, y0: e.clientY, sx, sy, aspect: a.ih / a.iw, largura, altura,
+      x: a.o.x || 0, y: a.o.y == null ? (FH() - altura) / 2 : a.o.y };
+  } else { arrXY = null; moverXY(e); }
 });
 $('tela').addEventListener('pointermove', (e) => { if (marcando) moverXY(e); });
-function soltarXY() { if (!marcando) return; marcando = false; fecharPendente(); tudo(); }
+function soltarXY() { if (!marcando) return; marcando = false; arrXY = null; fecharPendente(); tudo(); }
 $('tela').addEventListener('pointerup', soltarXY);
 $('tela').addEventListener('pointercancel', soltarXY);
 $('props').addEventListener('click', (e) => {
