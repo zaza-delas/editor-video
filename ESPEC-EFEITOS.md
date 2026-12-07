@@ -81,3 +81,8 @@ Na página, o trecho aparece como 2 faixas ligadas (vídeo em V1, som em A1), co
 - Trecho com `"antes": <segundos>`: vazio preto e mudo antes dele (só gravar se > 0). O início do trecho no vídeo final = soma de (antes + duração) dos anteriores.
 - Trecho com `antes` > 0 não faz `transicao` (página e render ignoram; o campo fica guardado e volta a valer se o buraco fechar).
 - Render: buraco entra como preto + silêncio no concat (e no pré-render). Premiere: os clipes já caem no tempo certo, o buraco fica vazio na trilha. fazer.py conta o `antes` ao achar a fala dos sfx.
+
+## Cor estilo Lumetri (v7.26)
+`cor` (trecho e clipe por cima) ganha, além de brilho/contraste/saturacao/temperatura: `exposicao, tonalidade, realces, sombras, brancos, pretos, vibracao, nitidez` (-1 a 1, 0 = normal), `desbotado` e `vinheta` (0 a 1). Só grava o que sai do normal. Fórmulas (página e render iguais), x = canal 0..1:
+1) x1 = clip(x·2^(1,5·exposicao)); 2) x2 = x1 + 0,15·pretos·(1-x1)^4 + 0,14·sombras·6,75·x1·(1-x1)^2 + 0,14·realces·6,75·x1^2·(1-x1) + 0,15·brancos·x1^4; 3) x3 = 0,2·d + x2·(1-0,28·d) (d = desbotado); 4) tonalidade t: R += 0,05t, G -= 0,10t, B += 0,05t.
+Depois eq (contraste, saturação × (1+0,6·vibracao), brilho), temperatura, nitidez (n>0 unsharp 5x5 amount 1,0n; n<0 desfoque sigma 3|n|) e por último vinheta: pixel × (1 - 0,8v·smoothstep(0,4; 1; distância do centro / meia diagonal)). No clipe por cima o render aproxima a vinheta com o filtro vignette.

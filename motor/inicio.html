@@ -22,12 +22,17 @@ button.principal { background: var(--destaque); border-color: var(--destaque); c
 button.principal:hover:not(:disabled) { filter: brightness(1.1); }
 .logo { width: 26px; height: 26px; border-radius: 6px; }
 .proj { position: relative; }
-.proj .apagar { position: absolute; top: 6px; right: 6px; width: 30px; height: 30px; padding: 0; display: grid; place-items: center;
+.proj .renomear { right: 42px !important; }
+.proj .apagar, .proj .renomear { position: absolute; top: 6px; right: 6px; width: 30px; height: 30px; padding: 0; display: grid; place-items: center;
   background: rgba(18,18,21,.85); border-color: var(--linha); opacity: 0; transition: opacity .12s; }
-.proj:hover .apagar, .proj:focus-within .apagar { opacity: 1; }
-@media (hover: none) { .proj .apagar { opacity: 1; } }
+.proj:hover .apagar, .proj:focus-within .apagar, .proj:hover .renomear, .proj:focus-within .renomear { opacity: 1; }
+@media (hover: none) { .proj .apagar, .proj .renomear { opacity: 1; } }
+.proj .renomear:hover { border-color: var(--destaque); color: var(--texto); }
+#confirma input { background: var(--fundo); border: 1px solid var(--linha); border-radius: 6px; padding: 8px 10px; }
+#confirma input:focus { outline: none; border-color: var(--destaque); }
+#confirma .erro-nome { color: var(--erro); font-size: 13px; min-height: 1em; }
 .proj .apagar:hover { border-color: var(--erro); color: var(--erro); }
-.proj .apagar svg { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.proj .apagar svg, .proj .renomear svg { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 #menu-ctx { position: fixed; z-index: 50; background: var(--painel2); border: 1px solid var(--linha); border-radius: 6px; padding: 4px; min-width: 150px; box-shadow: 0 8px 24px rgba(0,0,0,.5); }
 #menu-ctx button { display: block; width: 100%; text-align: left; background: transparent; border: 0; padding: 7px 10px; border-radius: 4px; }
 #menu-ctx button:hover { background: #33333c; }
@@ -61,7 +66,8 @@ main { flex: 1; overflow: auto; padding: 28px 24px 40px; }
 .grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
 .proj { background: var(--painel); border: 1px solid var(--linha); border-radius: 10px; padding: 0; overflow: hidden; text-align: left; }
 .proj:hover { border-color: var(--destaque); }
-.proj .capa { height: 96px; display: grid; place-items: center; background: linear-gradient(135deg, #22222a, #17171c); }
+.proj .capa { aspect-ratio: 16 / 9; display: grid; place-items: center; background: linear-gradient(135deg, #22222a, #17171c); overflow: hidden; }
+.proj .capa img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .quadro { background: #0b0b0d; border: 1px solid #3a3a46; border-radius: 3px; }
 .quadro.vertical { width: 36px; height: 64px; }
 .quadro.horizontal { width: 84px; height: 47px; }
@@ -181,8 +187,9 @@ function desenhar() {
   const lista = projetos.filter((p) => p.nome.toLowerCase().replace(/_/g, ' ').includes(q.replace(/_/g, ' ')));
   $('grade').innerHTML = lista.map((p) => `
     <div class="proj" role="button" tabindex="0" data-nome="${esc(p.nome)}">
+      <button class="renomear" type="button" title="Renomear" data-renomear="${esc(p.nome)}"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4"/></svg></button>
       <button class="apagar" type="button" title="Apagar projeto" data-apagar="${esc(p.nome)}"><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>
-      <div class="capa"><span class="quadro ${p.formato}"></span></div>
+      <div class="capa"><span class="quadro ${p.formato}"></span><img alt="" loading="lazy" src="/api/capa/${encodeURIComponent(p.nome)}?t=${p.mtime}" onload="this.previousElementSibling.remove()" onerror="this.remove()"></div>
       <div class="info">
         <div class="nome">${esc(p.nome.replace(/_/g, ' '))}</div>
         <div class="meta">${p.formato === 'horizontal' ? '16:9' : '9:16'} · ${p.trechos} trecho${p.trechos === 1 ? '' : 's'} · ${p.quando}</div>
@@ -193,6 +200,8 @@ function desenhar() {
 }
 function abrir(nome) { location.href = '/?projeto=' + encodeURIComponent(nome); }
 $('grade').onclick = (e) => {
+  const rn = e.target.closest('[data-renomear]');
+  if (rn) { e.stopPropagation(); return pedirRenomear(rn.dataset.renomear); }
   const ap = e.target.closest('[data-apagar]');
   if (ap) { e.stopPropagation(); return pedirApagar(ap.dataset.apagar); }
   const b = e.target.closest('.proj'); if (b) abrir(b.dataset.nome);
@@ -211,6 +220,27 @@ function confirmar(titulo, texto, botao) {
     document.body.appendChild(d); d.querySelector('[data-r="0"]').focus();
   });
 }
+// ---- renomear projeto (pasta, projeto.json e índice; sobe pro GitHub no Sincronizar)
+function pedirRenomear(nome) {
+  const d = document.createElement('div'); d.id = 'confirma';
+  d.innerHTML = `<div role="dialog" aria-modal="true"><b>Renomear projeto</b><input id="rn-nome" type="text" maxlength="60" autocomplete="off"><div class="erro-nome" id="rn-erro"></div><div class="rodape"><button type="button" data-r="0">Cancelar</button><button type="button" class="principal" data-r="1">Renomear</button></div></div>`;
+  document.body.appendChild(d);
+  const inp = d.querySelector('#rn-nome'); inp.value = nome.replace(/_/g, ' '); inp.focus(); inp.select();
+  const fim = () => { d.remove(); document.removeEventListener('keydown', tecla); };
+  const ir = async () => {
+    const novo = inp.value.trim();
+    if (!novo) { d.querySelector('#rn-erro').textContent = 'Dá um nome pro projeto.'; return; }
+    try {
+      const r = await (await fetch('/api/renomear/' + encodeURIComponent(nome), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nome: novo }) })).json();
+      if (!r.ok) { d.querySelector('#rn-erro').textContent = r.erro || 'Não consegui renomear.'; return; }
+      fim();
+      const res = await (await fetch('/api/projetos')).json(); projetos = res.projetos || []; desenhar();
+    } catch (e) { d.querySelector('#rn-erro').textContent = 'Não consegui renomear.'; }
+  };
+  const tecla = (e) => { if (e.key === 'Escape') fim(); if (e.key === 'Enter') ir(); };
+  document.addEventListener('keydown', tecla);
+  d.onclick = (e) => { const b = e.target.closest('[data-r]'); if (b) { if (b.dataset.r === '1') ir(); else fim(); } else if (e.target === d) fim(); };
+}
 async function pedirApagar(nome) {
   if (!(await confirmar('Apagar "' + nome.replace(/_/g, ' ') + '"?', 'O projeto vai pra lixeira do Zaza Edit no teu PC e sai do GitHub quando tu sincronizar.', 'Apagar'))) return;
   try {
@@ -227,9 +257,9 @@ document.addEventListener('contextmenu', (e) => {
   e.preventDefault(); fecharMenu();
   const b = e.target.closest('.proj'); if (!b) return;
   const m = document.createElement('div'); m.id = 'menu-ctx';
-  m.innerHTML = '<button type="button" data-a="abrir">Abrir</button><button type="button" class="perigo" data-a="apagar">Apagar projeto</button>';
+  m.innerHTML = '<button type="button" data-a="abrir">Abrir</button><button type="button" data-a="renomear">Renomear</button><button type="button" class="perigo" data-a="apagar">Apagar projeto</button>';
   m.style.left = Math.min(e.clientX, innerWidth - 170) + 'px'; m.style.top = Math.min(e.clientY, innerHeight - 90) + 'px';
-  m.onclick = (ev) => { const a = ev.target.closest('[data-a]'); fecharMenu(); if (!a) return; if (a.dataset.a === 'abrir') abrir(b.dataset.nome); else pedirApagar(b.dataset.nome); };
+  m.onclick = (ev) => { const a = ev.target.closest('[data-a]'); fecharMenu(); if (!a) return; if (a.dataset.a === 'abrir') abrir(b.dataset.nome); else if (a.dataset.a === 'renomear') pedirRenomear(b.dataset.nome); else pedirApagar(b.dataset.nome); };
   document.body.appendChild(m);
 });
 document.addEventListener('click', fecharMenu); window.addEventListener('blur', fecharMenu);

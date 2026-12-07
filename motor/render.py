@@ -484,6 +484,9 @@ def video_trecho(p, t, entrada, out, W, H, F, rascunho, dur, rot, extras=True, z
                 passos.append((lambda a, b, px, py, ap=ap: FX.movimento(a, b, F, src, dur, 1.0, 1 + ap, px, py), True))
             if cg.get("flash"):
                 passos.append((lambda a, b, px, py: FX.lampejo(a, b, F, W, H, src, 0.0, 0.25, 0.9), False))
+    vin = float((t.get("cor") or {}).get("vinheta") or 0)
+    if vin > 1e-3:  # vinheta (v7.26) por último, no quadro inteiro do trecho
+        passos.append((lambda a, b, px, py, v=vin: FX.vinheta(a, b, F, W, H, dur, v), False))
     bs = bandas(p, t, H)
     for j, (fn, por_cam) in enumerate(passos):
         prox = f"{out}_p{j}"
@@ -773,7 +776,7 @@ def montar(p, textos, rascunho, so_trecho=None, prontos=None, base_so=False):
         if o["midia"] in p["_layout"]:
             filtros.append(f"{pre},{empilhar_filtro(p['_layout'][o['midia']], W, H, f'so{j}')}[soe{j}]")
             pre = f"[soe{j}]null"
-        acab = FX.filtro_cor(o.get("cor")) + ("hflip," if o.get("espelhar") else "")
+        acab = FX.filtro_cor(o.get("cor"), sobre=True) + ("hflip," if o.get("espelhar") else "")
         fades = []
         if o.get("entrada") == "surgir":
             fades.append(f"fade=t=in:st=0:d={min(0.2, dur / 3):.3f}:alpha=1")

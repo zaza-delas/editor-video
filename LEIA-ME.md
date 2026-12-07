@@ -170,6 +170,16 @@ Contrato completo (campos, padrões, o que cada um faz): `ESPEC-EFEITOS.md`. Pes
 - Render/XML: sfx `faixa` e `fala` (som desvinculado entra junto da voz, sem ducking); `antes` = preto e mudo antes do trecho (transição desse trecho é ignorada).
 - App do PC: nome Zaza Edit (ícone dele, sem o "Pr"); abre sem terminal pelo atalho "Zaza Edit" (pythonw; o app cria o atalho na área de trabalho e no menu Iniciar) e se fecha sozinho ~3 min depois que a janela fecha (páginas pingam /api/vivo); cópia leve automática de cada vídeo (960 px, GOP 0,5 s, em %LOCALAPPDATA%\ZazaEdit\leve, fora do repo) pra prévia; puxa os projetos do GitHub ao abrir; apagar projeto (vai pra %LOCALAPPDATA%\ZazaEdit\lixeira, sai do GitHub no Sincronizar); menu do navegador no botão direito desligado.
 
+## Zaza Edit v7.26 (07/12/2026): fase 2 do pedido "igual Premiere"
+- Barra de menus (Arquivo, Editar, Clipe, Sequência, Exibir, Ajuda; ☰ no celular), Ajuda > Atalhos (F1 ou Ctrl+Alt+K, com busca). Atalhos do Premiere: Ctrl+K cortar (Ctrl+B continua), Q/W aparar até a agulha (ripple), Shift+Delete apaga fechando o vazio, J/K/L, setas (Shift = 5 quadros), ↑/↓ ponto de edição, Home/End, =/-, \, V seleção, C navalha, Ctrl+C/X/V, Ctrl+D transição padrão (dissolver). Duplicar mudou pra Ctrl+Shift+D. Ctrl+S salva no disco no app do PC.
+- Painéis redimensionáveis (3 divisórias, guardado no navegador, 2 cliques volta), cabeçalhos com abas, tempo 00:00:00:00, etiquetas V1/A1.
+- Lumetri (aba nas propriedades): Básico, Criativo, Vinheta, 8 filtros prontos; campos novos em `cor` (ESPEC "Cor estilo Lumetri"), render com as mesmas fórmulas (lutrgb + eq + temperatura + unsharp/gblur + máscara de vinheta).
+- Navegador de efeitos tipo CapCut (aba Efeitos): Transições, Efeitos, Filtros, Texto, com miniatura; arrastar pro clipe/corte ou tocar.
+- Botão direito próprio no clipe, no vazio, na mídia e no player.
+- Pack de fontes: +15 (Playfair Display, Merriweather, Lora, DM Serif Display, Cormorant, Roboto Condensed, Barlow Condensed, Teko, Rubik, Nunito, Kanit, Caveat, Pacifico, Archivo Narrow...). O repo agora leva fontes/ (o render do PC usa).
+- App do PC: capa de cada projeto (quadro do meio do 1º trecho, /api/capa), renomear projeto (lápis ou botão direito).
+- Corrigido: imagem (meme, foto) sumia da prévia desde a 7.24 (else pendurado no prepararMidia).
+
 ## Fontes
 
 Montserrat, Poppins, Oswald, Anton, Bebas Neue, Bangers, Luckiest Guy, Archivo Black, Lilita One, Permanent Marker. TTFs em `fontes/` (render) e as mesmas via Google Fonts na página. Fonte nova: pôr em `FONTES` do `motor/baixar_fontes.py`, rodar, e acrescentar no `<link>` e na lista `FONTES` do `editor_modelo.html`. Emoji: Noto Color Emoji nos dois (no Windows o Chrome não tem bandeira sem isso).

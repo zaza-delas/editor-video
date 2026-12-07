@@ -288,6 +288,10 @@ def publicar_site():
     os.makedirs(os.path.join(repo, "exemplos"), exist_ok=True)
     shutil.copy(os.path.join(RAIZ, "exemplos", "roteiro_modelo.json"), os.path.join(repo, "exemplos"))
     # app do PC (v7.24): o PC do Zaza é um clone deste repo e se atualiza pelo botão "Procurar atualizações"
+    # fontes (v7.26): o render do PC desenha a legenda com os TTF daqui (pack de fontes)
+    if os.path.isdir(os.path.join(RAIZ, "fontes")):
+        shutil.rmtree(os.path.join(repo, "fontes"), ignore_errors=True)
+        shutil.copytree(os.path.join(RAIZ, "fontes"), os.path.join(repo, "fontes"))
     for n in ("ESPEC-EFEITOS.md", "iniciar_pc.bat", "zaza_edit_B.ico", "zaza_edit_B.png"):
         if os.path.exists(os.path.join(RAIZ, n)):
             shutil.copy(os.path.join(RAIZ, n), repo)

@@ -9,6 +9,11 @@ FONTES = {  # nome: pesos ("" = só o peso único da fonte)
     "Montserrat": "600;700;900", "Poppins": "600;700;900", "Oswald": "600;700",
     "Anton": "", "Bebas Neue": "", "Bangers": "", "Luckiest Guy": "",
     "Archivo Black": "", "Lilita One": "", "Permanent Marker": "",
+    # v7.26: pack de fontes pra vídeo (serifa de vídeo-ensaio, condensadas, arredondadas, manuscritas)
+    "Playfair Display": "700;900", "DM Serif Display": "", "Abril Fatface": "", "Merriweather": "700;900",
+    "Lora": "700", "Cormorant": "700", "Roboto Condensed": "700;900", "Barlow Condensed": "700;900",
+    "Archivo Narrow": "700", "Teko": "600;700", "Rubik": "700;900", "Nunito": "800;900",
+    "Kanit": "700;900", "Caveat": "700", "Pacifico": "",
 }
 def url_css():
     fam = "&".join("family=" + n.replace(" ", "+") + (f":wght@{w}" if w else "") for n, w in FONTES.items())

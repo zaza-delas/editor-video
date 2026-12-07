@@ -230,6 +230,103 @@ def criar_projeto(nome_bruto, formato):
     return 200, {"ok": True, "nome": nome}
 
 
+PASTA_CAPAS = os.path.join(os.environ.get("LOCALAPPDATA") or tempfile.gettempdir(), "ZazaEdit", "capas")
+
+
+def capa_projeto(nome):
+    """JPG 320x180 com um quadro do projeto (meio do 1º trecho de vídeo/imagem), já recortado do jeito do
+    projeto (OmeTV empilhado; vertical vai em cima de um fundo borrado). Guardado até o projeto.json mudar."""
+    pasta = pasta_do(nome)
+    pj = os.path.join(pasta, "projeto.json")
+    try:
+        with open(pj, encoding="utf-8") as f:
+            p = json.load(f)
+    except Exception:
+        return None
+    fm = p.get("formato") or {}
+    W, H = int(fm.get("largura") or 1080), int(fm.get("altura") or 1920)
+    w, h = (180, 320) if H > W else (320, 180)
+    for t in p.get("trechos") or []:
+        md = (p.get("midia") or {}).get(t.get("midia"))
+        rel = md.get("arquivo") if isinstance(md, dict) else md
+        if not rel:
+            continue
+        cam = rel if os.path.isabs(rel) else os.path.join(pasta, rel)
+        if not os.path.isfile(cam):
+            continue
+        img = tipo_da(os.path.splitext(cam)[1]) == "imagem"
+        dur = float(t.get("ate", 0) or 0) - float(t.get("de", 0) or 0)
+        quando = 0 if img else float(t.get("de", 0) or 0) + max(0.0, min(dur / 2, 2.0))
+        st = os.stat(pj)
+        chave = hashlib.sha1(f"{pj}|{st.st_mtime}|{cam}|{quando}".encode()).hexdigest()[:20]
+        out = os.path.join(PASTA_CAPAS, chave + ".jpg")
+        if os.path.isfile(out):
+            return out
+        emp = md.get("empilhar") if isinstance(md, dict) else None
+        if emp and len(emp) > 1:  # recorta as câmeras e empilha, como o render
+            n = len(emp)
+            alts = [h // n] * (n - 1) + [h - (h // n) * (n - 1)]
+            partes = [f"[0:v]split={n}" + "".join(f"[s{i}]" for i in range(n))]
+            for i, c in enumerate(emp):
+                partes.append(f"[s{i}]crop={c['w']}:{c['h']}:{c['x']}:{c['y']},scale={w}:{alts[i]}:force_original_aspect_ratio=increase,crop={w}:{alts[i]}[c{i}]")
+            partes.append("".join(f"[c{i}]" for i in range(n)) + f"vstack={n}[q]")
+        else:
+            partes = [f"[0:v]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h}[q]"]
+        if H > W:  # cartão é 16:9: o quadro em pé no meio, com o próprio quadro borrado atrás
+            partes.append("[q]split[q1][q2];[q1]scale=320:180:force_original_aspect_ratio=increase,crop=320:180,gblur=sigma=12,eq=brightness=-0.15[bg];"
+                          "[q2]scale=-2:180[fg];[bg][fg]overlay=(W-w)/2:0[o]")
+        else:
+            partes.append("[q]null[o]")
+        os.makedirs(PASTA_CAPAS, exist_ok=True)
+        tmp = out + ".tmp.jpg"
+        try:
+            r = subprocess.run(["ffmpeg", "-y", "-v", "error"] + ([] if img else ["-ss", f"{quando:.3f}"]) + ["-i", cam,
+                               "-filter_complex", ";".join(partes), "-map", "[o]", "-frames:v", "1", "-q:v", "4", tmp],
+                               capture_output=True, timeout=60)
+            if r.returncode == 0 and os.path.isfile(tmp):
+                os.replace(tmp, out)
+                return out
+        except Exception:
+            pass
+        return None
+    return None
+
+
+def renomear_projeto(nome, novo_bruto):
+    """Troca o nome da pasta, o "nome" dentro do projeto.json e a entrada do índice do site."""
+    novo = nome_seguro(novo_bruto)
+    if not novo:
+        return 400, {"ok": False, "erro": "Dá um nome (letras e números)."}
+    if novo == nome:
+        return 200, {"ok": True, "nome": nome}
+    velha, nova = pasta_do(nome), pasta_do(novo)
+    if not os.path.isfile(os.path.join(velha, "projeto.json")):
+        return 404, {"ok": False, "erro": "Projeto não encontrado."}
+    if os.path.exists(nova):
+        return 409, {"ok": False, "erro": f"Já existe um projeto chamado {novo}."}
+    try:
+        with _trava:
+            os.rename(velha, nova)
+            pj = os.path.join(nova, "projeto.json")
+            with open(pj, encoding="utf-8") as f:
+                p = json.load(f)
+            p["nome"] = novo
+            with open(pj, "w", encoding="utf-8") as f:
+                json.dump(p, f, ensure_ascii=False, indent=2)
+            ind = os.path.join(PASTA_PROJETOS, "indice.json")
+            if os.path.isfile(ind):
+                with open(ind, encoding="utf-8") as f:
+                    lista = json.load(f)
+                for x in lista:
+                    if x.get("nome") == nome:
+                        x["nome"] = novo
+                with open(ind, "w", encoding="utf-8") as f:
+                    json.dump(lista, f, ensure_ascii=False, indent=1)
+    except Exception as e:
+        return 500, {"ok": False, "erro": f"Não consegui renomear: {e}"}
+    return 200, {"ok": True, "nome": novo}
+
+
 def apagar_projeto(nome):
     """Move a pasta do projeto pra lixeira do Zaza Edit (fora do repo) e tira do índice do site.
     No próximo Sincronizar a remoção vai pro GitHub. Dá pra recuperar copiando a pasta de volta."""
@@ -604,6 +701,13 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if path == "/inicio":
             return self._menu()
 
+        if path.startswith("/api/capa/"):  # miniatura do projeto na tela inicial
+            nome = urllib.parse.unquote(path[len("/api/capa/"):]).strip("/")
+            jpg = capa_projeto(nome) if nome_valido(nome) else None
+            if jpg:
+                return self._arquivo(jpg)
+            return self._json(404, {"ok": False})
+
         if path == "/api/projetos":
             return self._json(200, {"ok": True, "projetos": listar_projetos()})
 
@@ -713,6 +817,15 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 return self._json(200, {"ok": True})
             except Exception as e:
                 return self._json(400, {"ok": False, "erro": str(e)})
+
+        if path.startswith("/api/renomear/"):
+            nome = urllib.parse.unquote(path[len("/api/renomear/"):]).strip("/")
+            try:
+                novo = json.loads(raw.decode("utf-8")).get("nome", "")
+            except Exception:
+                novo = ""
+            code, obj = renomear_projeto(nome, novo) if nome_valido(nome) else (400, {"ok": False, "erro": "Nome inválido"})
+            return self._json(code, obj)
 
         if path.startswith("/api/apagar/"):
             nome = urllib.parse.unquote(path[len("/api/apagar/"):]).strip("/")

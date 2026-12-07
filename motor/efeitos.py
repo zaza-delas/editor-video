@@ -260,21 +260,61 @@ def destaque(rin, rout, F, W, H, a, b, entrada, x=0.5, y=0.45, zoom=1.15):
 
 # ---------------------------------------------------------------- cor, espelho, granulado
 
-def filtro_cor(cor):
-    """'eq=...,colortemperature=...,' (com vírgula no fim) ou ''."""
+def _c(cor, k, padrao=0.0):
+    v = cor.get(k)
+    return float(padrao if v is None else v)
+
+
+def filtro_cor(cor, sobre=False):
+    """Cor estilo Lumetri (v7.26), mesma ordem e fórmulas da prévia (editor_modelo.html), com vírgula no fim ou ''.
+    1) lutrgb: exposição, tons (pretos/sombras/realces/brancos), desbotado, tonalidade;
+    2) eq: contraste, saturação (x vibração), brilho; 3) temperatura; 4) nitidez/desfoque.
+    A vinheta do trecho é feita à parte (vinheta()); no clipe por cima vai aproximada aqui (filtro vignette)."""
     if not cor:
         return ""
     f = []
-    br = float(cor.get("brilho", 0) or 0)
-    ct = float(cor.get("contraste", 1) if cor.get("contraste") is not None else 1)
-    sa = float(cor.get("saturacao", 1) if cor.get("saturacao") is not None else 1)
+    e, pr, so, re_, br_ = (_c(cor, k) for k in ("exposicao", "pretos", "sombras", "realces", "brancos"))
+    d, t = min(1.0, max(0.0, _c(cor, "desbotado"))), _c(cor, "tonalidade")
+    if any(abs(x) > 1e-4 for x in (e, pr, so, re_, br_, d, t)):
+        x1 = f"clip(val/255*{2 ** (1.5 * e):.6f},0,1)" if abs(e) > 1e-4 else "(val/255)"
+        x2 = (f"({x1}+{0.15 * pr:.5f}*pow(1-{x1},4)+{0.14 * 6.75 * so:.5f}*{x1}*pow(1-{x1},2)"
+              f"+{0.14 * 6.75 * re_:.5f}*pow({x1},2)*(1-{x1})+{0.15 * br_:.5f}*pow({x1},4))")
+        x3 = f"({0.2 * d:.5f}+{x2}*{1 - 0.28 * d:.5f})"
+        ch = {"r": 0.05 * t, "g": -0.10 * t, "b": 0.05 * t}
+        f.append("lutrgb=" + ":".join(f"{c}='clip(({x3}+{dt:.5f})*255,0,255)'" for c, dt in ch.items()))
+    br = _c(cor, "brilho")
+    ct = _c(cor, "contraste", 1)
+    sa = _c(cor, "saturacao", 1) * (1 + 0.6 * _c(cor, "vibracao"))
     if abs(br) > 1e-3 or abs(ct - 1) > 1e-3 or abs(sa - 1) > 1e-3:
-        f.append(f"eq=brightness={br:.3f}:contrast={ct:.3f}:saturation={sa:.3f}")
-    te = float(cor.get("temperatura", 0) or 0)
+        f.append(f"eq=brightness={br:.3f}:contrast={ct:.3f}:saturation={max(0.0, sa):.3f}")
+    te = _c(cor, "temperatura")
     if abs(te) > 1e-3:
         kelvin = 6500 - 3000 * te if te > 0 else 6500 - 9000 * te  # quente = luz mais baixa em K
         f.append(f"colortemperature=temperature={kelvin:.0f}:pl=0.5")
+    n = _c(cor, "nitidez")
+    if n > 1e-3:
+        f.append(f"unsharp=5:5:{min(1.5, 1.0 * n):.3f}:5:5:0")
+    elif n < -1e-3:
+        f.append(f"gblur=sigma={3 * abs(n):.2f}")
+    v = min(1.0, max(0.0, _c(cor, "vinheta")))
+    if sobre and v > 1e-3:
+        f.append(f"vignette=angle={0.25 + 0.75 * v:.3f}")
     return ",".join(f) + "," if f else ""
+
+
+def vinheta(rin, rout, F, W, H, dur, v):
+    """Escurece as bordas: pixel *= 1 - 0.8 v smoothstep(0.4, 1, d), d = distância do centro / meia diagonal.
+    A máscara (preta com alfa) é calculada UMA vez (1 quadro + loop) e posta por cima."""
+    v = min(1.0, max(0.0, float(v or 0)))
+    if v <= 1e-3:
+        return [f"[{rin}]null[{rout}]"]
+    mid = _id("vi")
+    dd = f"(hypot(X-{W / 2:.1f},Y-{H / 2:.1f})/{(W * W + H * H) ** 0.5 / 2:.3f})"
+    u = f"clip(({dd}-0.4)/0.6,0,1)"
+    a = f"255*{0.8 * v:.4f}*{u}*{u}*(3-2*{u})"
+    return [f"color=c=black:s={W}x{H}:r={F}:d={1 / F:.5f},format=rgba,geq=r='0':g='0':b='0':a='{a}',"
+            f"loop=loop=-1:size=1,trim=duration={dur:.4f},setpts=N/{F}/TB,format=yuva420p[{mid}]",
+            f"[{rin}][{mid}]overlay=eof_action=pass:repeatlast=0,format=yuv420p[{rout}]"]
 
 
 def granulado(rin, rout, g, W, H, F):

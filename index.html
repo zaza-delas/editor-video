@@ -5,19 +5,19 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Editor do Zaza</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@400;500;600&family=Montserrat:wght@600;700;900&family=Poppins:wght@600;700;900&family=Oswald:wght@600;700&family=Anton&family=Bebas+Neue&family=Bangers&family=Luckiest+Guy&family=Archivo+Black&family=Lilita+One&family=Permanent+Marker&family=Noto+Color+Emoji&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@400;500;600&family=Montserrat:wght@600;700;900&family=Poppins:wght@600;700;900&family=Oswald:wght@600;700&family=Anton&family=Bebas+Neue&family=Bangers&family=Luckiest+Guy&family=Archivo+Black&family=Lilita+One&family=Permanent+Marker&family=Playfair+Display:wght@700;900&family=DM+Serif+Display&family=Abril+Fatface&family=Merriweather:wght@700;900&family=Lora:wght@700&family=Cormorant:wght@700&family=Roboto+Condensed:wght@700;900&family=Barlow+Condensed:wght@700;900&family=Archivo+Narrow:wght@700&family=Teko:wght@600;700&family=Rubik:wght@700;900&family=Nunito:wght@800;900&family=Kanit:wght@700;900&family=Caveat:wght@700&family=Pacifico&family=Noto+Color+Emoji&display=swap">
 <style>
 :root {
   color-scheme: dark;
-  /* estilo Premiere Pro: grafite profundo, bordas finas, azul Premiere (#3b82f6 / #2d7ff9) */
-  --fundo: #121215;
-  --painel: #1d1d21;
-  --painel2: #26262c;
-  --painel-hdr: #18181c;
-  --linha: #2e2e36;
-  --texto: #e8e8ed;
-  --fraco: #8c8c98;
-  --destaque: #2d7ff9;
+  /* estilo Premiere Pro: cinza neutro, frestas pretas entre os painéis, azul Premiere */
+  --fundo: #0c0c0d;
+  --painel: #1e1e1f;
+  --painel2: #2a2a2c;
+  --painel-hdr: #1e1e1f;
+  --linha: #303033;
+  --texto: #e6e6e8;
+  --fraco: #9a9aa2;
+  --destaque: #2d8ceb;
   /* cores das faixas: texto laranja, áudio verde, adesivo roxo */
   --c-texto: #8c5a1e; --c-texto-t: #ffd59a;
   --c-audio: #17594a; --c-audio-t: #8be8cc;
@@ -44,14 +44,26 @@ textarea { resize: vertical; min-height: 48px; }
 input[type=range] { accent-color: var(--destaque); padding: 0; border: 0; background: transparent; min-height: 22px; }
 label { display: grid; gap: 3px; color: var(--fraco); font-size: 12px; min-width: 0; }
 
+/* v7.26: painéis redimensionáveis (divisórias arrastáveis; tamanhos em --ce, --cd, --lt, guardados no navegador) */
 .app {
-  display: grid; gap: 4px; height: 100%;
-  grid-template-columns: 270px minmax(0, 1fr) 320px;
-  grid-template-rows: 38px minmax(0, 1fr) minmax(240px, 38%);
-  grid-template-areas: "topo topo topo" "sons player props" "tl tl tl";
+  display: grid; gap: 0; height: 100%;
+  grid-template-columns: var(--ce, 270px) 5px minmax(0, 1fr) 5px var(--cd, 320px);
+  grid-template-rows: 34px 4px minmax(0, 1fr) 5px var(--lt, minmax(240px, 38%));
+  grid-template-areas: "topo topo topo topo topo" ". . . . ." "sons de player dd props" "dh dh dh dh dh" "tl tl tl tl tl";
 }
+.divisoria { position: relative; touch-action: none; z-index: 4; }
+.divisoria.v { cursor: col-resize; } .divisoria.h { cursor: row-resize; }
+.divisoria::after { content: ""; position: absolute; border-radius: 2px; background: transparent; transition: background .12s; }
+.divisoria.v::after { left: 1px; right: 1px; top: 30%; bottom: 30%; }
+.divisoria.h::after { top: 1px; bottom: 1px; left: 40%; right: 40%; }
+.divisoria:hover::after, .divisoria.ativa::after { background: var(--destaque); }
+.divisoria.ativa.v::after { top: 0; bottom: 0; } .divisoria.ativa.h::after { left: 0; right: 0; }
+body.arrastando-div, body.arrastando-div * { user-select: none !important; }
+body.arrastando-div.col, body.arrastando-div.col * { cursor: col-resize !important; }
+body.arrastando-div.lin, body.arrastando-div.lin * { cursor: row-resize !important; }
 @media (max-width: 1100px) {
-  .app { height: auto; grid-template-rows: auto; grid-template-columns: minmax(0, 1fr) minmax(260px, 1fr); grid-template-areas: "topo topo" "player props" "player sons" "tl tl"; }
+  .divisoria { display: none; }
+  .app { gap: 4px; height: auto; grid-template-rows: auto; grid-template-columns: minmax(0, 1fr) minmax(260px, 1fr); grid-template-areas: "topo topo" "player props" "player sons" "tl tl"; }
 }
 @media (max-width: 640px) {
   .app .tela { max-width: max(180px, calc(48vh * var(--arn, 0.5625))); }
@@ -59,19 +71,57 @@ label { display: grid; gap: 3px; color: var(--fraco); font-size: 12px; min-width
 }
 .caixa { background: var(--painel); border: 1px solid var(--linha); border-radius: 4px; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 .caixa.tl { overflow-y: auto; } /* timeline mais alta que o painel (tela de PC baixa): rola em vez de cortar Áudio/Balão */
+/* cabeçalho de painel com abas, como o Premiere: aba ativa em branco sublinhada + ≡ */
+.caixa.ativo { border-color: #2d8ceb88; }
 .painel-hdr {
-  display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 10px;
+  display: flex; align-items: stretch; gap: 0; height: 30px; padding: 0 4px; min-width: 0;
   background: var(--painel-hdr); border-bottom: 1px solid var(--linha);
-  font-size: 12px; font-weight: 600; color: var(--fraco); letter-spacing: .03em; text-transform: uppercase; flex-shrink: 0;
+  font-size: 13px; font-weight: 500; color: var(--fraco); flex-shrink: 0; overflow: hidden;
 }
-.painel-hdr .aba-ativa {
-  color: var(--texto); border-top: 2px solid var(--destaque); height: 100%;
-  display: inline-flex; align-items: center; padding: 0 8px; background: var(--painel); margin-left: -10px;
+.painel-hdr .aba, .painel-hdr .aba-ativa {
+  display: inline-flex; align-items: center; gap: 6px; padding: 0 9px; min-width: 0; white-space: nowrap; flex-shrink: 1;
+  background: transparent; border: 0; border-radius: 0; min-height: 0; color: var(--fraco); font-size: 13px; cursor: pointer; position: relative;
 }
+.painel-hdr .aba span, .painel-hdr .aba-ativa span { overflow: hidden; text-overflow: ellipsis; }
+.painel-hdr .aba:hover { color: var(--texto); background: transparent; }
+.painel-hdr .aba.on, .painel-hdr .aba-ativa { color: var(--texto); }
+.painel-hdr .aba.on::after, .painel-hdr .aba-ativa::after { content: ""; position: absolute; left: 9px; right: 9px; bottom: 5px; height: 1px; background: var(--texto); }
+.painel-hdr .ham { color: var(--fraco); font-size: 12px; flex-shrink: 0; }
 
-.topo { grid-area: topo; display: flex; align-items: center; gap: 8px; padding: 0 10px; background: var(--painel-hdr); border: 1px solid var(--linha); border-radius: 4px; }
+.topo { grid-area: topo; display: flex; align-items: center; gap: 6px; padding: 0 8px; background: var(--painel-hdr); border: 1px solid var(--linha); border-radius: 4px; min-width: 0; }
 .topo .logo { width: 22px; height: 22px; border-radius: 5px; flex-shrink: 0; display: block; }
-.topo h1 { font-size: 14px; font-weight: 600; margin: 0; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--texto); }
+.topo h1 { font-size: 13px; font-weight: 500; margin: 0; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--fraco); text-align: center; }
+.topo > button:not(.icone), .topo > select { min-height: 26px; padding: 2px 10px; }
+/* barra de menus (Arquivo, Editar...) como o Premiere; no celular vira o botão ☰ */
+.menubar { display: flex; align-items: center; gap: 0; flex-shrink: 0; }
+.menubar button { background: transparent; border: 0; border-radius: 3px; padding: 3px 9px; min-height: 26px; font-size: 13px; color: #d4d4d8; }
+.menubar button:hover, .menubar button.on { background: var(--painel2); color: #fff; }
+#bt-hamb { display: none; }
+@media (max-width: 820px) { .menubar { display: none; } #bt-hamb { display: inline-grid; } .topo h1 { text-align: left; } }
+.menu-pop { position: fixed; z-index: 60; min-width: 220px; max-width: min(340px, calc(100vw - 12px)); max-height: calc(100vh - 12px); overflow-y: auto; background: #252527; border: 1px solid #3c3c40; border-radius: 4px; box-shadow: 0 10px 30px rgba(0,0,0,.6); padding: 4px 0; display: grid; }
+.menu-pop .mi { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto 12px; align-items: center; gap: 6px; width: 100%; text-align: left; background: transparent; border: 0; border-radius: 0; padding: 4px 10px 4px 8px; min-height: 26px; font-size: 13px; color: #e2e2e6; }
+.menu-pop .mi:hover:not(:disabled), .menu-pop .mi.aberto, .menu-pop .mi:focus-visible { background: var(--destaque); color: #fff; outline: none; }
+.menu-pop .mi:hover:not(:disabled) .tc2, .menu-pop .mi.aberto .tc2 { color: #e8f1ff; }
+.menu-pop .mi:disabled { opacity: .4; }
+.menu-pop .mi .rt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.menu-pop .mi .tc2 { color: var(--fraco); font-size: 12px; white-space: nowrap; }
+.menu-pop .mi .ck { font-size: 12px; text-align: center; }
+.menu-pop .sep { height: 1px; background: #3a3a3e; margin: 4px 0; }
+.menu-pop .tit { padding: 4px 12px 2px; font-size: 11px; color: var(--fraco); text-transform: uppercase; letter-spacing: .04em; }
+@media (pointer: coarse) { .menu-pop .mi { min-height: 38px; font-size: 15px; } }
+/* janela (atalhos do teclado) */
+.janela-fundo { position: fixed; inset: 0; z-index: 70; background: rgba(0,0,0,.55); display: grid; place-items: center; padding: 12px; }
+.janela { width: min(860px, 100%); max-height: calc(100vh - 24px); display: flex; flex-direction: column; background: var(--painel); border: 1px solid #3c3c40; border-radius: 6px; box-shadow: 0 20px 60px rgba(0,0,0,.7); }
+.janela header { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--linha); }
+.janela header h2 { margin: 0; font-size: 16px; font-weight: 600; flex: 1; }
+.janela header input { width: 200px; }
+.janela .corpo { overflow-y: auto; padding: 10px 14px 16px; columns: 2 320px; column-gap: 24px; }
+.janela section { break-inside: avoid; margin-bottom: 12px; }
+.janela h3 { margin: 4px 0 6px; font-size: 12px; color: var(--destaque); text-transform: uppercase; letter-spacing: .04em; }
+.janela .at { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; border-bottom: 1px solid #2a2a2d; font-size: 13px; }
+.janela .at span:first-child { color: var(--texto); }
+.janela kbd { display: inline-block; font: 600 11px/1 var(--ui); padding: 3px 6px; border-radius: 3px; background: #333337; border: 1px solid #45454a; border-bottom-width: 2px; color: #f0f0f2; margin-left: 3px; white-space: nowrap; }
+.janela .nota { color: var(--fraco); font-size: 12px; margin: 0 14px 12px; }
 
 .sons { grid-area: sons; padding: 8px; display: grid; gap: 8px; align-content: start; overflow-y: auto; }
 .abas { display: flex; gap: 4px; }
@@ -83,10 +133,8 @@ label { display: grid; gap: 3px; color: var(--fraco); font-size: 12px; min-width
 .item-som small { color: var(--fraco); font-variant-numeric: tabular-nums; }
 .item-som .add { min-height: 30px; padding: 2px 10px; }
 .sons { padding: 0; gap: 0; }
-.sons .abas { padding: 6px 8px 0; border-bottom: 1px solid var(--linha); background: var(--painel-hdr); gap: 0; }
-.sons .abas button { border-radius: 0; border: 0; border-bottom: 2px solid transparent; padding: 6px 4px 7px; }
-.sons .abas button.on { background: transparent; color: var(--texto); border-bottom-color: var(--destaque); }
 .sons .corpo-aba { padding: 8px; display: grid; gap: 8px; align-content: start; }
+.sons > .painel-hdr { position: sticky; top: 0; z-index: 2; }
 .midia-topo { display: flex; align-items: center; gap: 8px; color: var(--fraco); font-size: 12px; }
 .midia-topo span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lista-midia { display: grid; gap: 3px; }
@@ -111,11 +159,16 @@ label { display: grid; gap: 3px; color: var(--fraco); font-size: 12px; min-width
 .tela { position: relative; width: 100%; max-height: 100%; max-width: max(200px, calc(46vh * var(--arn, 0.5625))); aspect-ratio: var(--ar, 9 / 16); background: #000; overflow: hidden; box-shadow: 0 8px 28px rgba(0,0,0,.6); }
 .tela canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .tela .camada { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; transform-origin: 0 0; pointer-events: none; }
-.transporte { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; width: 100%; padding: 4px 10px; background: var(--painel-hdr); border-top: 1px solid var(--linha); }
-.tc { font-variant-numeric: tabular-nums; color: var(--fraco); font-size: 13px; font-family: monospace; }
-.tc b { color: var(--destaque); font-weight: 600; }
+.transporte { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; width: 100%; padding: 3px 10px; background: var(--painel-hdr); border-top: 1px solid var(--linha); }
+.transporte .botoes { display: flex; align-items: center; gap: 2px; }
+.transporte .dir { justify-self: end; display: flex; align-items: center; gap: 6px; }
+.tc { font-variant-numeric: tabular-nums; color: var(--fraco); font-size: 13px; font-family: Consolas, "DejaVu Sans Mono", monospace; letter-spacing: .02em; }
+.tc b, .tc-azul { color: #3d9bff; font-weight: 600; font-variant-numeric: tabular-nums; font-family: Consolas, "DejaVu Sans Mono", monospace; }
+.tc-total { color: #d8d8dc; }
+@media (max-width: 480px) { .transporte .so-largo { display: none; } .tc { font-size: 12px; } }
 
-.props { grid-area: props; padding: 10px; display: grid; gap: 10px; align-content: start; overflow-y: auto; }
+.lado-d { grid-area: props; }
+.props { flex: 1; min-height: 0; padding: 10px; display: grid; gap: 10px; align-content: start; overflow-y: auto; }
 .props h2 { margin: 0; font-size: 16px; font-weight: 600; }
 .vazio { color: var(--fraco); margin: 0; }
 .barra { display: grid; grid-template-columns: 74px minmax(0, 1fr) 52px; align-items: center; gap: 8px; font-size: 14px; }
@@ -127,14 +180,23 @@ label { display: grid; gap: 3px; color: var(--fraco); font-size: 12px; min-width
 .alternar input { width: auto; min-height: 0; accent-color: var(--destaque); }
 
 .tl { grid-area: tl; padding: 4px 0 8px; user-select: none; -webkit-user-select: none; }
-.ferramentas { display: flex; align-items: center; gap: 2px; padding: 4px 8px; border-bottom: 1px solid var(--linha); position: sticky; top: 0; z-index: 6; background: var(--painel); }
+.ferramentas { display: flex; align-items: center; gap: 2px; padding: 3px 8px; border-bottom: 1px solid var(--linha); position: sticky; top: 0; z-index: 6; background: var(--painel); }
+.ferramentas .seq { display: flex; align-items: center; gap: 10px; margin-right: 6px; min-width: 0; }
+.ferramentas .seq .aba-ativa { font-size: 13px; color: var(--texto); white-space: nowrap; max-width: 200px; overflow: hidden; text-overflow: ellipsis; }
+.ferramentas .seq .tc-azul { font-size: 17px; }
+@media (max-width: 760px) { .ferramentas .seq { display: none; } }
+@media (max-width: 640px) { .ferramentas { overflow-x: auto; scrollbar-width: none; } .ferramentas::-webkit-scrollbar { display: none; } .ferramentas > * { flex-shrink: 0; } }
+.tl.navalha .bloco, .tl.navalha .pista { cursor: crosshair; }
 .ferramentas .sep { width: 1px; height: 20px; background: var(--linha); margin: 0 6px; }
 .ferramentas .zoom { margin-left: auto; display: flex; align-items: center; gap: 4px; color: var(--fraco); }
 .ferramentas .zoom input { width: 120px; }
 @media (max-width: 420px) { .ferramentas .zoom input { width: 56px; } .ferramentas .sep { margin: 0 2px; } } /* 390 px: a barra cabia 27 px a mais que a tela */
-.tl-corpo { display: grid; grid-template-columns: 64px minmax(0, 1fr); }
-.cabecas { border-right: 1px solid var(--linha); }
-.cabecas div { display: flex; align-items: center; padding-left: 8px; font-size: 12px; color: var(--fraco); border-bottom: 1px solid transparent; }
+.tl-corpo { display: grid; grid-template-columns: 92px minmax(0, 1fr); }
+.cabecas { border-right: 1px solid var(--linha); background: #1a1a1b; }
+.cabecas div { display: flex; align-items: center; gap: 6px; padding-left: 6px; font-size: 12px; color: var(--fraco); border-bottom: 1px solid transparent; white-space: nowrap; overflow: hidden; }
+.cabecas .tg { display: inline-grid; place-items: center; min-width: 26px; height: 19px; padding: 0 3px; border-radius: 3px; background: #2c2c2f; color: #cfcfd4; font-size: 11px; font-weight: 600; flex-shrink: 0; }
+.cabecas .tg.on { background: #2d6fd6; color: #fff; }
+@media (max-width: 640px) { .tl-corpo { grid-template-columns: 70px minmax(0, 1fr); } .cabecas div { gap: 4px; padding-left: 4px; font-size: 11px; } .cabecas .tg { min-width: 22px; } }
 .rolagem { overflow-x: auto; overflow-y: hidden; position: relative; touch-action: pan-x; }
 .trilho { position: relative; }
 .regua { position: relative; height: 26px; cursor: ew-resize; color: var(--fraco); font-size: 11px; font-variant-numeric: tabular-nums; touch-action: none; }
@@ -145,27 +207,27 @@ label { display: grid; gap: 3px; color: var(--fraco); font-size: 12px; min-width
 .h-video { height: 50px; } .h-som { height: 34px; } .h-leg { height: 30px; } .h-sfx { height: 34px; } .h-balao { height: 26px; } .h-sobre { height: 40px; }
 .pista.alvo { outline: 1px dashed #ffffff55; outline-offset: -1px; border-radius: 5px; }
 .pista.vazia { background: repeating-linear-gradient(90deg, #ffffff08 0 12px, transparent 12px 24px); border-radius: 5px; }
-.b-sobre { background: #3a6fd8; }
+.b-sobre { background: #5a52c8; }
 .b-sobre .minis { position: absolute; inset: 0; display: flex; overflow: hidden; opacity: .6; pointer-events: none; }
 .b-sobre .minis div { flex: 0 0 auto; width: 25px; height: 44px; background-repeat: no-repeat; }
-.bloco.b-sobre .rot { background: rgba(20, 45, 100, .75); left: 2px; right: auto; max-width: calc(100% - 4px); padding: 0 4px; border-radius: 3px; }
+.bloco.b-sobre .rot { background: rgba(30, 24, 80, .75); left: 2px; right: auto; max-width: calc(100% - 4px); padding: 0 4px; border-radius: 3px; }
 .bloco { position: absolute; top: 0; bottom: 0; border-radius: 5px; overflow: hidden; cursor: grab; touch-action: none; font-size: 12px; border: 2px solid transparent; }
 .bloco.sel { border-color: #fff; z-index: 3; } /* acima do marcador de transição: a alça do selecionado ganha */
 .bloco .rot { position: absolute; left: 4px; top: 2px; right: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
-.b-video { background: #203a44; }
+.b-video { background: #5b3fc4; }
 .b-video .minis { position: absolute; left: 0; right: 0; top: 0; height: 46px; display: flex; overflow: hidden; pointer-events: none; }
 .b-video .minis div { flex: 0 0 auto; width: 25px; height: 46px; background-repeat: no-repeat; }
 .b-video .rot { background: rgba(0, 0, 0, .55); left: 2px; right: auto; max-width: calc(100% - 4px); padding: 0 4px; border-radius: 3px; }
 .b-video svg.onda { position: absolute; left: 0; bottom: 0; height: 18px; width: 100%; pointer-events: none; }
-.b-video svg.onda path { stroke: #7fc6d6; stroke-width: 1; }
+.b-video svg.onda path { stroke: #c9b8ff; stroke-width: 1; }
 .b-leg { background: var(--c-texto); color: var(--c-texto-t); }
 .b-leg .rot { top: 5px; }
-.b-sfx { background: var(--c-audio); color: var(--c-audio-t); }
-.b-som { background: #1b4f3f; color: var(--c-audio-t); }
+.b-sfx { background: #1d5a45; color: var(--c-audio-t); }
+.b-som { background: #2f6326; color: #c4f2b0; }
 .b-som svg.onda { position: absolute; inset: 13px 0 0 0; width: 100%; height: 17px; pointer-events: none; }
-.b-som svg.onda path { stroke: var(--c-audio-t); stroke-width: 1; opacity: .8; }
+.b-som svg.onda path { stroke: #93e07a; stroke-width: 1; opacity: .9; }
 .b-som .rot, .b-sfx .rot { top: 1px; font-size: 11px; }
-.b-sfx.fala { background: #1b4f3f; box-shadow: inset 3px 0 0 #ffb547; } /* som separado de um vídeo */
+.b-sfx.fala { background: #2f6326; box-shadow: inset 3px 0 0 #ffb547; } /* som separado de um vídeo */
 .bloco .elo { display: inline-block; font-size: 10px; padding: 0 4px; border-radius: 3px; background: #ffb547; color: #2a1a00; font-weight: 600; margin-right: 4px; }
 .pista.solta { outline: 2px dashed #2d7ff9; outline-offset: -2px; border-radius: 5px; background-color: #2d7ff91a; }
 .b-sfx svg.onda { position: absolute; inset: 14px 0 0 0; width: 100%; height: 18px; pointer-events: none; }
@@ -190,7 +252,7 @@ button.icone.on { color: var(--destaque); background: var(--painel2); }
 .aviso.on { opacity: 1; }
 /* v7.23: efeitos e transições */
 .h-fx { height: 28px; }
-.b-fx { background: #5b3480; color: #ecd5ff; }
+.b-fx { background: #8a3a86; color: #ffe0fb; }
 .b-fx .rot { top: 4px; }
 .cabecas div.clicavel { cursor: pointer; color: var(--destaque); }
 .trans { position: absolute; top: 21px; height: 22px; min-width: 22px; transform: translateX(-50%); z-index: 2; border-radius: 6px; background: #2a2a31; border: 2px solid #0f0f12; display: flex; align-items: center; justify-content: center; gap: 3px; padding: 0 2px; cursor: pointer; touch-action: none; }
@@ -228,6 +290,37 @@ details.sec > div { display: grid; gap: 10px; margin-top: 8px; }
 .alvo-xy::after { width: 10px; height: 2px; margin: -1px 0 0 -5px; }
 .lista-fx button { text-align: left; display: grid; gap: 2px; padding: 8px 10px; }
 .lista-fx button small { color: var(--fraco); font-size: 12px; }
+/* v7.26: navegador de efeitos tipo CapCut (Transições, Efeitos, Filtros, Texto) */
+.fx-cats { display: flex; gap: 4px; flex-wrap: wrap; }
+.fx-cats button { flex: 1; min-width: 0; padding: 4px 6px; border-radius: 14px; font-size: 12px; background: var(--painel2); border-color: transparent; color: var(--fraco); }
+.fx-cats button.on { background: #e6e6e8; color: #111; }
+.fx-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 8px 6px; }
+.fx-card { display: grid; gap: 4px; justify-items: center; text-align: center; font-size: 12px; color: #d8d8dc; cursor: grab; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; padding: 3px; border-radius: 5px; border: 1px solid transparent; }
+.fx-card:hover { background: #ffffff0d; }
+.fx-card.on { border-color: var(--destaque); background: #2d8ceb1a; }
+.fx-card span { line-height: 1.15; }
+.fx-mini { position: relative; width: 100%; aspect-ratio: 16 / 10; border-radius: 4px; overflow: hidden; background: #2a2a2e center / cover no-repeat; display: grid; place-items: center; color: #fff; font-weight: 700; font-size: 15px; box-shadow: inset 0 0 0 1px #ffffff14; touch-action: pan-y; }
+.fx-mini svg { width: 26px; height: 26px; stroke: #fff; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 1px 2px #0008); }
+.fx-mini .vin { position: absolute; inset: 0; background: radial-gradient(ellipse at center, transparent 35%, #000 100%); pointer-events: none; }
+.fx-mini .ab { position: absolute; inset: 0; display: flex; }
+.fx-mini .ab i { flex: 1; }
+.fx-mini b { position: relative; z-index: 1; text-shadow: 0 1px 3px #000a; }
+.fx-mini.t-palavra b { font-family: "Montserrat"; font-weight: 900; font-size: 13px; }
+.fx-mini.t-palavra b em { font-style: normal; opacity: .35; filter: blur(1.5px); }
+.bloco.solta, .trans.solta { outline: 2px solid #fff; outline-offset: -2px; box-shadow: 0 0 0 3px var(--destaque); }
+/* v7.26: Lumetri */
+.lum-alvo { display: flex; align-items: center; gap: 8px; color: var(--fraco); font-size: 13px; }
+.lum-alvo b { color: var(--texto); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.barra.lum { grid-template-columns: 86px minmax(0, 1fr) 44px; font-size: 13px; gap: 6px; }
+.barra.lum output { color: #3d9bff; }
+input[type=range].trilha { -webkit-appearance: none; appearance: none; height: 18px; background: transparent; }
+input[type=range].trilha::-webkit-slider-runnable-track { height: 3px; border-radius: 2px; background: var(--g, #555); }
+input[type=range].trilha::-moz-range-track { height: 3px; border-radius: 2px; background: var(--g, #555); }
+input[type=range].trilha::-webkit-slider-thumb { -webkit-appearance: none; width: 11px; height: 11px; margin-top: -4px; border-radius: 50%; background: #e8e8ea; border: 1px solid #111; }
+input[type=range].trilha::-moz-range-thumb { width: 11px; height: 11px; border-radius: 50%; background: #e8e8ea; border: 1px solid #111; }
+/* seletor de fonte com o nome na própria fonte */
+.sel-fonte { display: flex; justify-content: space-between; align-items: center; width: 100%; text-align: left; font-size: 16px; min-height: 32px; background: #141416; }
+.sel-fonte::after { content: "▾"; color: var(--fraco); font-family: var(--ui); font-size: 12px; margin-left: 6px; }
 @media (prefers-reduced-motion: reduce) { .aviso { transition: none; } }
 
 /* ===== quadro do vídeo: mesmo CSS do render ===== */
@@ -318,13 +411,26 @@ details.sec > div { display: grid; gap: 10px; margin-top: 8px; }
   <symbol id="i-trans" viewBox="0 0 24 24"><path d="M4 5l8 7-8 7z"/><path d="M20 5l-8 7 8 7z"/></symbol>
   <symbol id="i-ima" viewBox="0 0 24 24"><path d="M6 3v8a6 6 0 0 0 12 0V3"/><path d="M6 3h4v8a2 2 0 0 0 4 0V3h4"/><path d="M6 7h4M14 7h4"/></symbol>
   <symbol id="i-elo" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></symbol>
+  <symbol id="i-ini" viewBox="0 0 24 24"><path d="M6 5v14"/><path d="M18 6l-8 6 8 6z" fill="currentColor"/></symbol>
+  <symbol id="i-fim" viewBox="0 0 24 24"><path d="M18 5v14"/><path d="M6 6l8 6-8 6z" fill="currentColor"/></symbol>
+  <symbol id="i-qant" viewBox="0 0 24 24"><path d="M8 6v12"/><path d="M18 7l-7 5 7 5z" fill="currentColor"/></symbol>
+  <symbol id="i-qprox" viewBox="0 0 24 24"><path d="M16 6v12"/><path d="M6 7l7 5-7 5z" fill="currentColor"/></symbol>
+  <symbol id="i-seta" viewBox="0 0 24 24"><path d="M6 3l12 9-5.5 1.2L15.5 20l-2.6 1.2-3-6.6L6 18z" fill="currentColor" stroke-width="1.2"/></symbol>
+  <symbol id="i-navalha" viewBox="0 0 24 24"><path d="M4 20l9-9"/><path d="M13 11l3-8 5 5-8 3z" fill="currentColor"/><path d="M3 21l2-2"/></symbol>
+  <symbol id="i-ham" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
   <symbol id="i-elo-solto" viewBox="0 0 24 24"><path d="M9 3v3M3 9h3M15 21v-3M21 15h-3"/><path d="M13.5 6.5l.8-.8a4 4 0 0 1 5.7 5.7l-1.6 1.6"/><path d="M10.5 17.5l-.8.8a4 4 0 0 1-5.7-5.7l1.6-1.6"/></symbol>
 </svg>
+<!-- filtros SVG da cor tipo Lumetri (curvas por canal e nitidez), criados pelo script e usados no ctx.filter -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs id="defs-cor"></defs></svg>
 
-<div class="app">
+<div class="app" id="app">
   <div class="topo">
     <button class="icone" id="bt-menu" title="Projetos" hidden><svg><use href="#i-voltar"/></svg></button>
     <img class="logo" alt="Zaza Edit" width="22" height="22" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAODUlEQVR42uWbe4xc1X3HP+ece+fO3Jm1Z3ex1zZQbMdFuCQmIkZQCRJs4rQppU3EH/0rj0b5o0XEPFslTZD6T9Q/Uh6CxKCgPAgvIaAlrfpIUskQkAtURODgGNEYF2ywd9fjnd2dx32dc/rHvXc8+/LMrLF55Egjre7M3nN+v/P7fb+/xzmCxYcAJKABVq8+e4uU9s+AbcAFwCrA5f01YmASeA3YbYz4l4mJt/dm3ynAAHYxQecPmf2YsbGztwnBTWB3CCGKANZa3s9DiFQka20A4hfWcuf4+Nu758u2lAIUoIeHh1d6XvEOIeRXhBAYY8isQXR93o/Ddn2UlBJrLdaaH4ZhcPPU1NR0LuNiClCAXrXqnE1KmX+WUn7UpJLb7LsP4tCAkFJKY8yrWsvPT04e/m23EkS3aaxade5HlDK7hRDnWmvi96GfLxsfhJCutfaQ1nLb5OShA7nMHZMeHR0tO473gpRis7U2ARw+XCMRQjjG2P1JEl5aq9WagJW5Jly3cLdScrO1Nv4QCg/gWGtjpeRm1y3cnYGhFABr1669HOSzy9n5LtR9r9B+WZYA5oojR4485wAYI76plLDW2oHQ3VqL1rqzmDMO+dYipUAIOaDuhNVafBP4rBgbG7tQCPWrLsATvTRvjMFaS7FYpFTycd0CUsozKrwxhjiOabdbBEE7pTGl+rGI/AextfpiRwh1rRCiYK3VvehOCIHWCZ5XZHh4FNctYIzBGP2uuoDKLEoAxoJZGMChlMJ1XSqVIZIkZmqqRhC0UcrptRYBaCFEAdS1Dtht2aaLfoQfGlrJyMgoURR1NJ9+f+oRjEBgrOW4ORGsuUJQkRJjbdccoktIi+O4jI2tpV6fYnp6ql8lAHabA+KC7MeiP+HPotVqzgGid2NIILGWUUfxteow2oIUgv+LIp6aaeAJMccOTswtSJKEJEmoVocB+lGCSL8TFzjAWb183xiD5xUZGRk9LcLnFuAIwXiiucjz+MOVK8AYrj98hMRaivMUsBgjNJtNqtVhwjAkCNonw6V88WfJXrQnRGpuw8Op2QshUEotqgAhBFLKU/sIyd9M1JiJYx6fmuap2SYrHQey73vNG4Yhw8OjfccGTj9oWywWcd0CQdBG69TcHMfFcdw5GabWmjiOT4HWwBWwv6l5dnqWf52qkwQBLSU7KZzjOCil5mxmHMckSYxSDo7jUCwWKJV82u1WT3ZyegOfplTy84yQRqNBGLYpFn2q1WFyNzPGUKlUGBtbjbV22S4iLawxhrIjWT80xIXaUBESQ/rOycljzMzMdAQTAlqtJu12k0LBo1odwRiN7/u0Ws2OBS9LAfkEKd3pzsuEkHNeqpRidnaWHTuu4s47b0drg1LLjAuMBSkQd93Fldu2YS+6CGEsibUoJbnttr/nwQcfYnh4GK11JyBK15RbosF1Cz2F76mADCnJ8+rcBLVOcJbwHiEEQpwCSAo7h1OFECBsmrEt8U7HcYhjieM4mdBmSbwY2ALmY/XQ0AoqlaGTaveUosL8f4WALl/Pw+7FNqlcruD75WUpfeCsL0fctNJiFwBmGIZorecB1UAxLtJ1UVrTnJqibG36rA8WWGxN77ICBFEUEscxrlvAdQtAujOVSoU9e57n6qv/vBPXDWpdUiqktRyemeEfykXO37iR87Sm6DhorfnRjx7g5z//BZVKpQPKKQtERFGE47gUCoXTawGNRoMoCigWS1SrIx3gEULQbreZnW0gBPS/EbYTWzQaDdCaz33xC2zFsPbjHwfH4YXnX+A7/3gHL774P1QqFRznRJSXskCLdruJ63qMjIwOpPxlFT66EXe+73veYKbvOA5RFDE7O8snPnExN924kys+eQXc/30Ov/46ux5+lCd+/BMMMDo6itYLE6+cBZZVJRn0H1zXxRiN67onYY5+sC5dcK12nFWrRtm583q+9KUv4HkegdY033mHb+36Pv9en2bd0BBWpDH/UmtKkrhrTf274MAsUKkMUalU5mVkg4Fobu7GGK699vPs3Hk969efB8CLL7zIbd+5nb+eGKdQKDA0NIS1FrPEXNZafL+M7/vLqtYviwXyQGhQBSiliOOYer3Oli1buPnmG9i+fRsAR4+Os2vXvTzx2ONMRhHe738Ewiilvh60eiprGpgFwjDosIDneX1NmJt7vV5nZGSE66+/ji9/+YuUSiW0Njz22GN873v3cejQYUarK6kUCl0o33tDoijssIDneafXAprNJlEU4HmlnpPl5t5sNkmShGuu+VNuuukGNm7cAMBLL/2K22+/k+ee20O57DM6OoJNErQ2A62p1WoRBC1c18vWdJpZoJ8JlFIkSUK9XudjH/soN954Azt2XAXAxMQk9957H48++hhxHDM6OozWhiRJTqEFJc4MCxQKBaw1SwYcabSWmnu1WuXWW2/hq1/9ywyk4PHHn+Duu7/Lm2++RbVapVgskiT6lIophUIBrXXXmk4jC5TLFcrlyqKUJ6Wk3W6TJAlXX/0n3HLLjWzcuBGAvXt/zR133MUvf/ksvu+zevXqDq11h80KUIhOeKuUQknZESevSHezQKnkUyr5Z8YCUsQVCxBXSkEQBGzYsJ5bbrmJz3xmBwAHDx7kvvvu56GHHiYMI1asWEGj0WR2dnZx1wGOa0M0spJGo8Hx+jRGSgwCsJRKpcwKbc81nRYWCII2URRRKHgUi8WsOSFpNptccslWfvCD+/H9UidzGx+fYPPmC9i167tIKTHm5OYujCUUsPXZZ1m9aROfW7sWNyuNSyl58smn2LNnD+VyGWMMQgjCMCQMA1y3QLFYPL0W0Gq1iKIArXVnMiHSstTZZ6/D90uZglJ/vOyyS7nssksHt83Dhzjnqu1w/vlzHr/88l6efvrpLBhLR94ccd04W9N7wAIpH0cdv84tIG2cmP4XZQxIgRuG6OlpTBiCsWhrUUoRhuG7WpEeWAE598+PAay1eJ63oFK07LqA5yGrVZg3T+5289dkrcnS8/eABXLh33jjIA899DDGpE3L5VXELIEVbH/9f3kjjHhz9RgeNm2USMH+/a/NiUDns8CgICjWrFlne5XF16xZl/2t56Sd85E4iiJarVam/eX1ChVQ04afbNrA47Xj/Ft9mqo8URYvlUoLQvBul8gr0lJKjh59p6e7DMwC7XaLKIrwPI9isbTACspln0GTxDkVZkDoNNBasWIFZymHlV0KOIEpJ4QPgiBjAXfgeGBgDGi320RRmDVMSgssoNGIMiuxfQBpSm0pbqR+q4BQ6077OwwDQqnSQ34Z5c4vugZBmyBokySFTAGnnQUWMkAYhmzcuIGvf/1vs5p8710XQvDAAw/y1ltvs379BqIoQgGzUrJqpsaF55xH2ytRNgabvXDfvr3U6/U5ZbEzygLFYhEpBZ5XXBACX3TRFj71qU8O9L7jx6f46U//k/XrNxAEIQpouQ7l34aMjaxmw/AoRa0xNm3Qjo8foVarzWGbdC32zLBAWn0pz2MBQ6lUYt++3/D8889npSnRsQJrT9BhCpJ0orgnn/wnDhx4kzgOOxYwIxUzwQxvtQJ+c3Scsk2PSAghOHZsEsdR83KBEqVSaVks8K64gDEWzytw4MAb3Hrr3+G6TqerlJe7Z2amAcsll2ztxO6QAueWLX+QKauItOBaS8G0GSr7jBY8fCGwAuI4IQiCBa25M+gCglarSRSFeF56Pij35SiKOPfc3+Pyy68kSeIuE7QUCh4HD77B1q1buO66v+pvqnvuYeunPw2bN895/I1vfItHHnm00xvMy/Fh2MZ1Cx3r7LsR1U/Ia63p8GkQBJ3PXCBM4wSdIfhinyiKBuoQsUjilCTJAm4PwxNryjek38ywR3s89akoivF9d8mytLXpOZ3JyUmeeea/kHKuj0opaTQa7Nv3Cnv3/vqkwYkCZo3la60G//3Sy7zkOJSFwGT5xSuv7KVSqSzaJzwByoownKuMZSkgf0G73aJSGepEYkqpReuB1lomJiaWbHsBPP30Mz0jwWOJ4Sub1rPv+BQ/m5pmuHNAQuD7pQUKLBbTZ3kGqpSi3W711R7vGQqDwBjN2rVnk/Yp9UkbkUvtbq7M/PuljEBYCCxc6Rc5GCe8lSQUMm9M5zdLzCk6bTYpJUeOvN1X1ijWrFnX82xwfkxmbGxtduri9B6KFEDTGApC4J7kcNRi6yyXy0xOjtNqtfpp0ycSONYVPSxZ4W2329TrU/h+eVmlp8GiDahI2bfw1lqMMfh+mZmZaZrNZq80PH/tMQn2tcxU7MkmcByH6empTAk+SqlOgfJ0KMP0zCZsR3ClFOVymdnZaaamav0cmbVZHPKaA2I3cGWv+ay1KOVQr08RRelRtFLJz2hPvwenxSVSKpRSaJ0wOTme7bzTTyqeN/V3L+uwdBqAQLHo4/t+50DSmRzW2s5h6Xa7lW3Q4IelBcDY2Lr/UEr+UXZHqO8aVu4C3eh+JhXQXfwYYGgppdTa/Gx8/J3POmngYL9trf3jQcs4+Zmd9+IqXXcvYHDdWSGl/XanEdNoNN6sVCrrpVQXZ1dmPqi3xHqNWErpWmt+fPTokXsAlV8klHEc7dTa7BdCuEDyIRQ+EUK4Wpv9cRztzPIg06ld1Wq1WWPUNdZySAjpkF5F/dDsvBDSsZZDxqhrarVa3pezsot21eTkoQNai+3WmlellG72XH+ABdeAycz+Va3F9uzOYH6XeI6vW0C1WjM113UeUUqtFkJeLKWUGdDoBXny+2/k12ZNitFSpq0G88MwDP6iVps4wkmuznbXCH5nL093P/+duD7//w9qc6We2OL0AAAAAElFTkSuQmCC">
+    <nav class="menubar" id="menubar" aria-label="Menus">
+      <button data-menu="arquivo">Arquivo</button><button data-menu="editar">Editar</button><button data-menu="clipe">Clipe</button><button data-menu="sequencia">Sequência</button><button data-menu="exibir">Exibir</button><button data-menu="ajuda">Ajuda</button>
+    </nav>
+    <button class="icone" id="bt-hamb" title="Menu" aria-label="Menu"><svg><use href="#i-ham"/></svg></button>
     <h1 id="titulo">Zaza Edit</h1>
     <select id="pc-projetos" hidden style="width:auto;min-width:160px;max-width:240px"></select>
     <button id="pc-salvar" class="principal" hidden>Salvar</button>
@@ -335,10 +441,11 @@ details.sec > div { display: grid; gap: 10px; margin-top: 8px; }
   </div>
 
   <div class="caixa sons" id="sons"></div>
+  <div class="divisoria v" data-div="ce" style="grid-area:de" title="Arraste pra mudar o tamanho (2 cliques volta ao padrão)"></div>
 
   <div class="caixa player">
-    <div class="painel-hdr" style="width:100%"><span class="aba-ativa">Programa: Sequência</span></div>
-    <div class="player-palco">
+    <div class="painel-hdr" style="width:100%"><span class="aba-ativa"><span id="nome-prog">Programa: Sequência</span></span><span class="ham" style="align-self:center">≡</span></div>
+    <div class="player-palco" id="palco">
       <div class="tela" id="tela">
         <canvas id="cv" width="540" height="960"></canvas>
         <div class="camada"><div class="quadro" id="quadro"></div></div>
@@ -346,21 +453,36 @@ details.sec > div { display: grid; gap: 10px; margin-top: 8px; }
       </div>
     </div>
     <div class="transporte">
-      <span class="tc" id="tc"></span>
-      <button id="bt-play" class="icone" title="Tocar (espaço)" style="width:36px;height:36px"><svg><use href="#i-play"/></svg></button>
-      <span style="justify-self:end"><button class="icone" id="bt-cheia" title="Tela cheia (F)"><svg><use href="#i-cheia"/></svg></button></span>
+      <span class="tc tc-azul" id="tc"></span>
+      <span class="botoes">
+        <button class="icone so-largo" id="bt-ini" title="Ir pro início (Home)"><svg><use href="#i-ini"/></svg></button>
+        <button class="icone" id="bt-qant" title="Voltar 1 quadro (←)"><svg><use href="#i-qant"/></svg></button>
+        <button id="bt-play" class="icone" title="Tocar / pausar (Espaço)" style="width:36px;height:32px"><svg><use href="#i-play"/></svg></button>
+        <button class="icone" id="bt-qprox" title="Avançar 1 quadro (→)"><svg><use href="#i-qprox"/></svg></button>
+        <button class="icone so-largo" id="bt-fim" title="Ir pro fim (End)"><svg><use href="#i-fim"/></svg></button>
+      </span>
+      <span class="dir"><span class="tc tc-total" id="tc-total"></span><button class="icone" id="bt-cheia" title="Tela cheia (F)"><svg><use href="#i-cheia"/></svg></button></span>
     </div>
   </div>
+  <div class="divisoria v" data-div="cd" style="grid-area:dd" title="Arraste pra mudar o tamanho (2 cliques volta ao padrão)"></div>
 
-  <div class="caixa props" id="props"></div>
+  <div class="caixa lado-d" id="lado-d">
+    <div class="painel-hdr" id="abas-props"></div>
+    <div class="props" id="props"></div>
+  </div>
+  <div class="divisoria h" data-div="lt" style="grid-area:dh" title="Arraste pra mudar a altura da linha do tempo (2 cliques volta ao padrão)"></div>
 
   <div class="caixa tl">
     <div class="ferramentas">
+      <span class="seq"><span class="aba-ativa" id="nome-seq">Sequência</span><span class="tc-azul" id="tc-tl"></span></span>
+      <button class="icone" id="bt-fsel" title="Ferramenta seleção (V)"><svg><use href="#i-seta"/></svg></button>
+      <button class="icone" id="bt-fnav" title="Ferramenta navalha (C): clique no clipe pra cortar ali"><svg><use href="#i-navalha"/></svg></button>
+      <span class="sep"></span>
       <button class="icone" id="bt-desfazer" title="Desfazer (Ctrl+Z)"><svg><use href="#i-desfazer"/></svg></button>
       <button class="icone" id="bt-refazer" title="Refazer (Ctrl+Shift+Z ou Ctrl+Y)"><svg><use href="#i-refazer"/></svg></button>
       <span class="sep"></span>
-      <button class="icone" id="bt-split" title="Dividir na agulha (Ctrl+B)"><svg><use href="#i-split"/></svg></button>
-      <button class="icone" id="bt-duplicar" title="Duplicar (Ctrl+D)"><svg><use href="#i-duplicar"/></svg></button>
+      <button class="icone" id="bt-split" title="Cortar na agulha (Ctrl+K)"><svg><use href="#i-split"/></svg></button>
+      <button class="icone" id="bt-duplicar" title="Duplicar (Ctrl+Shift+D)"><svg><use href="#i-duplicar"/></svg></button>
       <button class="icone" id="bt-apagar" title="Apagar selecionado (Delete)"><svg><use href="#i-lixo"/></svg></button>
       <button class="icone" id="bt-olho" title="Desativar / ativar (H)"><svg><use href="#i-olho"/></svg></button>
       <button class="icone" id="bt-elo" title="Desagrupar / agrupar vídeo e som (Ctrl+L)"><svg><use href="#i-elo"/></svg></button>
@@ -368,9 +490,9 @@ details.sec > div { display: grid; gap: 10px; margin-top: 8px; }
       <button class="icone" id="bt-ima" title="Ímã (S): ligado = tudo grudado; desligado = arrastar deixa vazio"><svg><use href="#i-ima"/></svg></button>
       <button class="icone" id="bt-varios" title="Selecionar vários (ou Ctrl/Shift + clique)"><svg><use href="#i-varios"/></svg></button>
       <div class="zoom">
-        <button class="icone" id="bt-zmenos" title="Afastar"><svg><use href="#i-menos"/></svg></button>
+        <button class="icone" id="bt-zmenos" title="Afastar (-)"><svg><use href="#i-menos"/></svg></button>
         <input type="range" id="zoom" min="20" max="300" value="90" aria-label="Zoom da linha do tempo">
-        <button class="icone" id="bt-zmais" title="Aproximar"><svg><use href="#i-mais"/></svg></button>
+        <button class="icone" id="bt-zmais" title="Aproximar (=)"><svg><use href="#i-mais"/></svg></button>
       </div>
     </div>
     <div class="tl-corpo">
@@ -407,7 +529,7 @@ const r3 = (s) => Math.round(s * 1000) / 1000;
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const clone = (o) => JSON.parse(JSON.stringify(o));
 const pad = (n) => String(n).padStart(2, '0');
-function tc(s) { const f = Math.round(s * FPS); const seg = Math.floor(f / FPS); return `${pad(Math.floor(seg / 60))}:${pad(seg % 60)}:${pad(f % FPS)}`; }
+function tc(s) { const f = Math.round(Math.max(0, s) * FPS); const seg = Math.floor(f / FPS); return `${pad(Math.floor(seg / 3600))}:${pad(Math.floor(seg / 60) % 60)}:${pad(seg % 60)}:${pad(f % FPS)}`; } // 00:00:00:00 como o Premiere
 function curto(s) { return (Math.round(s * 10) / 10).toFixed(1).replace('.', ',') + 's'; }
 function aviso(txt) { const a = $('aviso'); a.textContent = txt; a.classList.add('on'); clearTimeout(aviso.t); aviso.t = setTimeout(() => a.classList.remove('on'), 1600); }
 
@@ -512,10 +634,10 @@ async function miniLocal(nome) { // tira de miniaturas pra vídeo que veio do co
 function prepararMidia(nome) { // elementos de imagem/vídeo (um pro vídeo principal, outro pro clipe por cima) e o som
   const m = M[nome];
   if (m.tipo === 'video') { els[nome] = novoVideo(m.src); elsS[nome] = novoVideo(m.src); }
+  else if (m.tipo === 'imagem') { const im = new Image(); im.src = m.src; els[nome] = im; elsS[nome] = im; } // (v7.24-7.25: um "else" solto pendurado no for abaixo deixava imagem sem elemento: foto não aparecia na prévia)
   // arquivo cru do OmeTV (não a cópia leve, que já vem empilhada): a prévia recorta e empilha as câmeras
   const md = (P.midia || {})[nome];
-  if (m.local && md && typeof md === 'object' && Array.isArray(md.empilhar) && md.empilhar.length) for (const el of [els[nome], elsS[nome]]) if (el) el._emp = md.empilhar;
-  else if (m.tipo === 'imagem') { const im = new Image(); im.src = m.src; els[nome] = im; elsS[nome] = im; }
+  if (m.local && md && typeof md === 'object' && Array.isArray(md.empilhar) && md.empilhar.length) { for (const el of [els[nome], elsS[nome]]) if (el) el._emp = md.empilhar; }
   if (actx && (m.tipo === 'audio' || m.tipo === 'video')) carregarSom(nome);
   if (m.tipo === 'video' && !m.mini) setTimeout(() => miniLocal(nome), 300);
 }
@@ -687,7 +809,7 @@ function aplicarFormato() {
   cv.width = Math.round(W / 2); cv.height = Math.round(H / 2);
   const cm = document.querySelector('.camada'); cm.style.width = W + 'px'; cm.style.height = H + 'px';
   $('quadro').style.width = W + 'px'; $('quadro').style.height = H + 'px';
-  textoAtual = null; requestAnimationFrame(() => escalar());
+  textoAtual = null; requestAnimationFrame(() => { encaixarTela(); escalar(); });
 }
 function trocarFormato(nome) { // muda o quadro e põe a legenda num lugar que faz sentido no formato novo
   const f = FORMATOS[nome]; if (!f || nome === formatoAtual()) return;
@@ -717,7 +839,7 @@ function desenharMidia(g, el, encaixe, zoom, foco) { // foco (v7.23): ponto que 
   const z = zoom || 1, fx = foco ? foco.x * W : W / 2, fy = foco ? foco.y * H : H / 2;
   const cobrir = Math.max(W / iw, H / ih), conter = Math.min(W / iw, H / ih);
   const pinta = (s, zz) => { const w = iw * s, h = ih * s; g.drawImage(el, fx + zz * ((W - w) / 2 - fx), fy + zz * ((H - h) / 2 - fy), w * zz, h * zz); };
-  if (encaixe === 'borrado') { g.save(); if (FILTRO_OK) g.filter = 'blur(20px) brightness(0.92)'; pinta(cobrir * 1.05, 1); g.restore(); pinta(conter, z); }
+  if (encaixe === 'borrado') { g.save(); if (FILTRO_OK) g.filter = (g.filter && g.filter !== 'none' ? g.filter + ' ' : '') + 'blur(20px) brightness(0.92)'; pinta(cobrir * 1.05, 1); g.restore(); pinta(conter, z); }
   else if (encaixe === 'conter') pinta(conter, z); else pinta(cobrir, z);
 }
 function foraDaCopia(g = cx) {
@@ -788,8 +910,72 @@ function geoTrecho(x, u, W, H, cy) { // movimento + congelar(aproximar) + balan�
   }
   return out;
 }
-const COR0 = { brilho: 0, contraste: 1, saturacao: 1, temperatura: 0 };
+const COR0 = { brilho: 0, contraste: 1, saturacao: 1, temperatura: 0, // v7.23
+  tonalidade: 0, exposicao: 0, realces: 0, sombras: 0, brancos: 0, pretos: 0, vibracao: 0, nitidez: 0, desbotado: 0, vinheta: 0 }; // v7.26 (Lumetri)
 function corDe(o) { return o && o.cor ? { ...COR0, ...o.cor } : null; }
+/* ---------- cor tipo Lumetri (v7.26) ----------
+   Mesmas fórmulas do render (combinadas com o code guide em 07/12): curva por canal (exposição, pretos/sombras/
+   realces/brancos, desbotado, tonalidade) ANTES do contraste/saturação; vibração = saturação x (1 + 0.6v);
+   nitidez 3x3 (n > 0) ou desfoque (n < 0); vinheta por último. A curva vira um filtro SVG (feComponentTransfer)
+   usado no ctx.filter: a placa de vídeo faz, sem ler pixel. */
+const LUM_K = ['exposicao', 'pretos', 'sombras', 'realces', 'brancos', 'desbotado', 'tonalidade'];
+function curvaLumetri(x, c, canal, extra) { // x 0..1 de um canal (0 R, 1 G, 2 B)
+  let y = Math.min(1, Math.max(0, x * Math.pow(2, 1.5 * (c.exposicao || 0))));
+  const u = 1 - y;
+  y = y + 0.15 * (c.pretos || 0) * u * u * u * u + 0.14 * (c.sombras || 0) * 6.75 * y * u * u + 0.14 * (c.realces || 0) * 6.75 * y * y * u + 0.15 * (c.brancos || 0) * y * y * y * y;
+  const d = Math.max(0, c.desbotado || 0); y = 0.2 * d + y * (1 - 0.28 * d);
+  const t = c.tonalidade || 0; y += canal === 1 ? -0.10 * t : 0.05 * t;
+  if (extra) { // miniaturas (CSS): brilho e temperatura entram na mesma curva, aproximado
+    y += c.brilho || 0; const te = c.temperatura || 0;
+    if (te > 0) y += canal === 0 ? 34 / 255 * te : canal === 1 ? 8 / 255 * te : -34 / 255 * te;
+    else if (te < 0) y += canal === 0 ? 34 / 255 * te : canal === 1 ? -8 / 255 * te : -34 / 255 * te;
+  }
+  return Math.min(1, Math.max(0, y));
+}
+const NS_SVG = 'http://www.w3.org/2000/svg', filtrosCor = new Map(); let nFiltro = 0;
+function filtroSvg(chave, corpo) { // cria (ou reaproveita) um <filter> e devolve o id
+  let id = filtrosCor.get(chave); if (id) return id;
+  id = 'fc' + (++nFiltro);
+  const f = document.createElementNS(NS_SVG, 'filter'); f.id = id; f.setAttribute('color-interpolation-filters', 'sRGB');
+  f.innerHTML = corpo; $('defs-cor').appendChild(f); filtrosCor.set(chave, id);
+  if (filtrosCor.size > 60) { const [k0, id0] = filtrosCor.entries().next().value; filtrosCor.delete(k0); const v = document.getElementById(id0); if (v) v.remove(); }
+  return id;
+}
+function idCurva(c, extra) {
+  if (!LUM_K.some((k) => Math.abs(+c[k] || 0) > 1e-4) && !(extra && (Math.abs(c.brilho || 0) > 1e-4 || Math.abs(c.temperatura || 0) > 1e-4))) return null;
+  const chave = (extra ? 'x' : 'c') + LUM_K.concat(extra ? ['brilho', 'temperatura'] : []).map((k) => (+c[k] || 0).toFixed(3)).join(',');
+  const N = 33, tab = (k) => Array.from({ length: N }, (_, i) => curvaLumetri(i / (N - 1), c, k, extra).toFixed(4)).join(' ');
+  return filtroSvg(chave, `<feComponentTransfer><feFuncR type="table" tableValues="${tab(0)}"/><feFuncG type="table" tableValues="${tab(1)}"/><feFuncB type="table" tableValues="${tab(2)}"/></feComponentTransfer>`);
+}
+function idNitidez(n) { const a = +(0.5 * n).toFixed(3); return filtroSvg('n' + a, `<feConvolveMatrix order="3" preserveAlpha="true" edgeMode="duplicate" kernelMatrix="0 ${-a} 0 ${-a} ${1 + 4 * a} ${-a} 0 ${-a} 0"/>`); }
+function filtroCanvas(cor, extra) { // string pro ctx.filter (ou CSS, extra = miniatura) ou ''
+  if (!cor || !FILTRO_OK && !extra) return '';
+  const f = [], cv_ = idCurva(cor, extra); if (cv_) f.push(`url(#${cv_})`);
+  if (Math.abs(cor.contraste - 1) > 1e-4) f.push(`contrast(${cor.contraste})`);
+  const s = cor.saturacao * (1 + 0.6 * (cor.vibracao || 0)); if (Math.abs(s - 1) > 1e-4) f.push(`saturate(${Math.max(0, s).toFixed(3)})`);
+  const n = +cor.nitidez || 0;
+  if (n > 0.01 && extra) f.push(`url(#${idNitidez(n)})`); else if (n < -0.01) f.push(`blur(${(1.5 * -n * (extra ? 0.5 : cv.width / 540)).toFixed(2)}px)`);
+  return f.join(' ');
+}
+function inverterCanvas(g) { g.globalCompositeOperation = 'difference'; g.globalAlpha = 1; g.fillStyle = '#fff'; g.fillRect(0, 0, g.canvas.width, g.canvas.height); }
+function nitidezCanvas(g, n) { // nitidez (n > 0) = máscara de nitidez: x + n (x - borrado). Só composição de canvas (a placa de vídeo faz);
+  if (!(n > 0.01) || !FILTRO_OK) return; //   o feConvolveMatrix do SVG custava ~180 ms por quadro
+  const W = g.canvas.width, H = g.canvas.height, a = Math.min(1, n), o = aux(4), bz = aux(5), d = aux(6);
+  o.g.clearRect(0, 0, W, H); o.g.drawImage(g.canvas, 0, 0);
+  bz.g.clearRect(0, 0, W, H); bz.g.filter = 'blur(1px)'; bz.g.drawImage(o.c, 0, 0); bz.g.filter = 'none';
+  const dif = (p, m) => { d.g.globalCompositeOperation = 'source-over'; d.g.globalAlpha = 1; d.g.clearRect(0, 0, W, H); d.g.drawImage(p.c, 0, 0); inverterCanvas(d.g); d.g.globalCompositeOperation = 'lighter'; d.g.drawImage(m.c, 0, 0); inverterCanvas(d.g); }; // max(0, p - m)
+  g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.filter = 'none';
+  dif(o, bz); g.globalCompositeOperation = 'lighter'; g.globalAlpha = a; g.drawImage(d.c, 0, 0);
+  dif(bz, o); inverterCanvas(g); g.globalCompositeOperation = 'lighter'; g.globalAlpha = a; g.drawImage(d.c, 0, 0); inverterCanvas(g);
+  g.restore();
+}
+function vinheta(g, x, y, w, h, v) { // pixel *= 1 - 0.8 v smoothstep(0.4, 1, d), d = distância do centro / meia diagonal
+  if (!(v > 0.001)) return;
+  const cx0 = x + w / 2, cy0 = y + h / 2, R = Math.hypot(w, h) / 2, gr = g.createRadialGradient(cx0, cy0, 0, cx0, cy0, R);
+  for (let i = 0; i <= 12; i++) { const d = i / 12, u = cl01((d - 0.4) / 0.6); gr.addColorStop(d, `rgba(0,0,0,${(0.8 * Math.min(v, 1) * u * u * (3 - 2 * u)).toFixed(4)})`); }
+  g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; g.filter = 'none';
+  g.beginPath(); g.rect(x, y, w, h); g.clip(); g.fillStyle = gr; g.fillRect(x, y, w, h); g.restore();
+}
 function somar(g, r, gg, b) { g.globalCompositeOperation = 'lighter'; g.fillStyle = `rgb(${r},${gg},${b})`; g.fillRect(-4 * cv.width, -4 * cv.height, 9 * cv.width, 9 * cv.height); }
 function subtrair(g, r, gg, b) { // x - c = 1 - ((1 - x) + c): inverte, soma, inverte (canvas não tem "subtrair")
   const cheio = (st) => { g.fillStyle = st; g.fillRect(-4 * cv.width, -4 * cv.height, 9 * cv.width, 9 * cv.height); };
@@ -798,7 +984,7 @@ function subtrair(g, r, gg, b) { // x - c = 1 - ((1 - x) + c): inverte, soma, in
 function pintaComCor(g, el, o, encaixe, zoom, foco) { // espelhar + cor (eq + temperatura como no render) + encaixe
   const cor = corDe(o);
   g.save();
-  if (cor && FILTRO_OK && (cor.contraste !== 1 || cor.saturacao !== 1)) g.filter = `contrast(${cor.contraste}) saturate(${cor.saturacao})`;
+  const fc = filtroCanvas(cor); if (fc) g.filter = fc;
   if (o.espelhar) { g.translate(cv.width, 0); g.scale(-1, 1); if (foco) foco = { x: 1 - foco.x, y: foco.y }; }
   desenharMidia(g, el, encaixe, zoom, foco);
   g.restore();
@@ -844,6 +1030,8 @@ function pintarTrecho(g, x, u, el, tempo) { // um trecho no tempo local u (u < 0
     g.restore();
   }
   g.restore();
+  if (t.cor && t.cor.nitidez > 0) nitidezCanvas(g, t.cor.nitidez);
+  if (t.cor && t.cor.vinheta > 0) vinheta(g, 0, 0, W, H, t.cor.vinheta); // v7.26: vinheta do Lumetri (antes dos efeitos por cima, como o render)
   for (const f of fx) { // camadas por cima: destaque (escurece em volta + anel) e flash
     if (f.tipo !== 'destaque' && f.tipo !== 'flash') continue;
     g.save();
@@ -970,7 +1158,9 @@ function granulado() { // ruído por cima do vídeo e embaixo dos textos, muda a
 }
 const VL = { y: '--leg-y', largura: '--leg-largura', tam_en: '--tam-en', tam_pt: '--tam-pt', cor_en: '--cor-en', cor_pt: '--cor-pt', contorno_en: '--contorno-en', contorno_pt: '--contorno-pt', espaco: '--leg-espaco', fonte_en: '--fonte-en', fonte_pt: '--fonte-pt' };
 const VB = { y: '--balao-y', largura: '--balao-largura', tam: '--balao-tam', fundo: '--balao-fundo', cor: '--balao-cor', fonte: '--balao-fonte' };
-const FONTES = ['Montserrat', 'Poppins', 'Oswald', 'Anton', 'Bebas Neue', 'Bangers', 'Luckiest Guy', 'Archivo Black', 'Lilita One', 'Permanent Marker'];
+const FONTES = ['Montserrat', 'Poppins', 'Oswald', 'Anton', 'Bebas Neue', 'Bangers', 'Luckiest Guy', 'Archivo Black', 'Lilita One', 'Permanent Marker',
+  // v7.26: pack de fontes (serifa de vídeo-ensaio, condensadas, arredondadas, manuscritas)
+  'Playfair Display', 'DM Serif Display', 'Abril Fatface', 'Merriweather', 'Lora', 'Cormorant', 'Roboto Condensed', 'Barlow Condensed', 'Archivo Narrow', 'Teko', 'Rubik', 'Nunito', 'Kanit', 'Caveat', 'Pacifico'];
 function cssVars(est, mapa) { return Object.entries(est || {}).filter(([k]) => mapa[k]).map(([k, v]) => `${mapa[k]}:${k.startsWith('fonte') ? `'${String(v).replace(/['"]/g, '')}'` : typeof v === 'number' ? v + 'px' : v}`).join(';'); }
 let textoAtual = null;
 /* palavra a palavra (v7.23): cada palavra aparece com fade + desfoque de 0,12 s, espalhadas nos primeiros
@@ -1010,6 +1200,10 @@ function quadro() {
     if (T >= L.total) { T = L.total; parar(); }
     else if (comSom && JSON.stringify([P.trechos, P.sfx, P.sobre]) !== chaveSom) { clearTimeout(quadro.re); quadro.re = setTimeout(() => { if (tocando) agendarTudo(); }, 60); chaveSom = JSON.stringify([P.trechos, P.sfx, P.sobre]); }
   }
+  // J (Premiere): toca pra trás, sem som (cada J dobra a velocidade)
+  const agQ = performance.now();
+  if (reverso && !tocando) { T = Math.max(0, T - Math.min(0.1, (agQ - (quadro.tr || agQ)) / 1000) * reverso); if (T <= 0) reverso = 0; }
+  quadro.tr = agQ;
   Tant = T;
   usados = new Set();
   cx.setTransform(1, 0, 0, 1, 0, 0); cx.globalAlpha = 1; cx.globalCompositeOperation = 'source-over'; cx.filter = 'none';
@@ -1019,9 +1213,11 @@ function quadro() {
   for (const e of [...Object.values(els), ...Object.values(elsS), ...Object.values(elsT)]) if (e instanceof HTMLVideoElement && !usados.has(e) && !e.paused) e.pause();
   desenharTextos(T);
   marcadorXY();
-  $('tc').innerHTML = `<b>${tc(T)}</b> / ${tc(L.total)}`;
+  const ta = tc(T), tt = tc(L.total);
+  if (ta !== quadro.ta) { quadro.ta = ta; $('tc').textContent = ta; $('tc-tl').textContent = ta; }
+  if (tt !== quadro.tt) { quadro.tt = tt; $('tc-total').textContent = tt; }
   const cab = $('cabeca'); if (cab) cab.style.left = (T * pxs) + 'px';
-  if (tocando) { const r = $('rolagem'), px = T * pxs; if (px < r.scrollLeft || px > r.scrollLeft + r.clientWidth - 40) r.scrollLeft = px - 40; }
+  if (tocando || reverso) { const r = $('rolagem'), px = T * pxs; if (px < r.scrollLeft || px > r.scrollLeft + r.clientWidth - 40) r.scrollLeft = px - 40; }
   requestAnimationFrame(quadro);
 }
 function envSobre(o, tempo) { // entrada/saída do clipe por cima: escala (mola) e opacidade (surgir/sumir)
@@ -1068,7 +1264,7 @@ function desenharSobre() {
     cx.globalAlpha = e.a; cx.drawImage(tmp.c, 0, 0); cx.globalAlpha = 1;
   }
 }
-function filtroCor(o) { const c = corDe(o); return c && FILTRO_OK && (c.contraste !== 1 || c.saturacao !== 1) ? `contrast(${c.contraste}) saturate(${c.saturacao})` : ''; }
+function filtroCor(o) { return filtroCanvas(corDe(o)); }
 function corPorCima(g, o, x, y, w, h, pinta) { // brilho e temperatura do clipe por cima, só dentro do retângulo dele
   const cor = corDe(o); if (!cor) return;
   g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip();
@@ -1078,15 +1274,18 @@ function corPorCima(g, o, x, y, w, h, pinta) { // brilho e temperatura do clipe 
   const te = cor.temperatura;
   if (te) { const a = Math.round(Math.abs(te) * 34), c = Math.round(Math.abs(te) * 8); if (te > 0) { somar(g, a, c, 0); subtrair(g, 0, 0, a); } else { somar(g, 0, c, a); subtrair(g, a, 0, 0); } }
   g.restore();
+  nitidezCanvas(g, cor.nitidez);
+  vinheta(g, x, y, w, h, cor.vinheta);
   if (pinta) { g.save(); g.globalCompositeOperation = 'destination-in'; pinta(g, ''); g.restore(); } // devolve a transparência (PNG)
 }
+let reverso = 0; // J: velocidade pra trás (0 = parado)
 function tocar() {
-  garantirAudio(); const L = linha(); if (T >= L.total - 0.05) T = 0;
+  reverso = 0; garantirAudio(); const L = linha(); if (T >= L.total - 0.05) T = 0;
   tocando = true; T0 = T; Tant = T; relogio0 = performance.now();
   agendarTudo();
   $('bt-play').innerHTML = '<svg><use href="#i-pausa"/></svg>';
 }
-function parar() { tocando = false; pararSons(); Object.values(els).concat(Object.values(elsS), Object.values(elsT)).forEach((e) => e.pause && e.pause()); $('bt-play').innerHTML = '<svg><use href="#i-play"/></svg>'; }
+function parar() { reverso = 0; tocando = false; pararSons(); Object.values(els).concat(Object.values(elsS), Object.values(elsT)).forEach((e) => e.pause && e.pause()); $('bt-play').innerHTML = '<svg><use href="#i-play"/></svg>'; }
 function irPara(t) { const L = linha(); T = Math.min(Math.max(0, t), L.total); if (tocando) { T0 = T; relogio0 = performance.now(); agendarTudo(); } }
 function escalar() { document.querySelector('.camada').style.transform = `scale(${$('tela').clientWidth / FW()})`; }
 new ResizeObserver(escalar).observe($('tela'));
@@ -1135,7 +1334,7 @@ function desenharTimeline() {
   for (let i = 0; i * passo <= L.total + 1e-6; i++) {
     const s = i * passo, grande = Math.abs(s - Math.round(s)) < 1e-6 && (Math.round(s) % (passo >= 2 ? passo : 1) === 0);
     regua += `<i class="${grande ? 'g' : ''}" style="left:${s * pxs}px"></i>`;
-    if (grande && (Math.round(s) % Math.max(1, passo * 2) === 0 || passo < 1)) regua += `<span style="left:${s * pxs}px">${pad(Math.floor(s / 60))}:${pad(Math.round(s) % 60)}</span>`;
+    if (grande && (Math.round(s) % Math.max(1, passo * 2) === 0 || passo < 1)) regua += `<span style="left:${s * pxs}px">${pad(Math.floor(Math.round(s) / 3600))}:${pad(Math.floor(Math.round(s) / 60) % 60)}:${pad(Math.round(s) % 60)}:00</span>`;
   }
   const selAgora = selecionados(); const S = (tipo, i) => (selAgora.some((x) => x.tipo === tipo && x.i === i) ? ' sel' : '');
   const OFF = (o) => (o && o.desativado ? ' off' : '');
@@ -1196,16 +1395,19 @@ function desenharTimeline() {
   }
   const alvoP = arr && arr.pistaAlvo != null ? (arr.tipo === 'trecho' ? (arr.virar === 'sobre' ? 'sobre' : '-') : arr.tipo) + ':' + arr.pistaAlvo : '';
   const linhaP = (tp, k, cls) => `<div class="pista ${cls}${rows[tp][k] ? '' : ' vazia'}${alvoP === tp + ':' + k ? ' alvo' : ''}" data-tp="${tp}" data-pista="${k}">${rows[tp][k]}</div>`;
-  const NOMES = { legenda: 'Texto', sfx: 'Áudio' }, CLS = { legenda: 'h-leg', sfx: 'h-sfx' };
+  const CLS = { legenda: 'h-leg', sfx: 'h-sfx' };
   let corpo = '', cab = '<div style="height:26px"></div>';
   // nomes como no Premiere: V1 = vídeo principal, V2+ = por cima; A1 = som do V1, depois o som dos V2+, depois os áudios soltos
-  for (let k = rows.sobre.length - 1; k >= 0; k--) { corpo += linhaP('sobre', k, 'h-sobre'); cab += `<div class="h-sobre" style="margin-bottom:4px" title="Clipe por cima">${rows.sobre[k] ? 'V' + (k + 2) + ' Por cima' : '+ V' + (k + 2)}</div>`; }
-  for (let k = rows.efeito.length - 1; k >= 0; k--) { corpo += linhaP('efeito', k, 'h-fx'); cab += `<div class="h-fx clicavel" data-abrir-fx style="margin-bottom:4px">${rows.efeito[k] ? 'Efeitos' + (k ? ' ' + (k + 1) : '') : '+ efeito'}</div>`; }
-  corpo += `<div class="pista h-video${arr && arr.virar === 'trecho' ? ' alvo' : ''}" data-tp="video">${v}</div>`; cab += '<div class="h-video" style="margin-bottom:4px">V1 Vídeo</div>';
-  corpo += `<div class="pista h-som${a1 ? '' : ' vazia'}" data-tp="a1">${a1}</div>`; cab += '<div class="h-som" style="margin-bottom:4px" title="Som do vídeo (V1)">A1 Som</div>';
-  Object.keys(asob).map(Number).sort((p1, p2) => p1 - p2).forEach((k) => { corpo += `<div class="pista h-som" data-tp="asob" data-pista="${k}">${asob[k]}</div>`; cab += `<div class="h-som" style="margin-bottom:4px" title="Som do clipe por cima V${k + 2}">Som V${k + 2}</div>`; });
-  for (const tp of ['sfx', 'legenda']) rows[tp].forEach((r, k) => { corpo += linhaP(tp, k, CLS[tp]); cab += `<div class="${CLS[tp]}" style="margin-bottom:4px">${r || !k ? NOMES[tp] + (k ? ' ' + (k + 1) : '') : '+ ' + NOMES[tp].toLowerCase()}</div>`; });
-  corpo += `<div class="pista h-balao" data-tp="balao">${b}</div>`; cab += '<div class="h-balao">Balão</div>';
+  // cabeças como no Premiere: etiqueta da faixa (V1/A1 azuis = vídeo principal) + nome
+  const tg = (t, on) => `<b class="tg${on ? ' on' : ''}">${t}</b>`; let nA = 2;
+  for (let k = rows.sobre.length - 1; k >= 0; k--) { corpo += linhaP('sobre', k, 'h-sobre'); cab += `<div class="h-sobre" style="margin-bottom:4px" title="Clipe por cima">${tg('V' + (k + 2))}${rows.sobre[k] ? 'Por cima' : '+'}</div>`; }
+  for (let k = rows.efeito.length - 1; k >= 0; k--) { corpo += linhaP('efeito', k, 'h-fx'); cab += `<div class="h-fx clicavel" data-abrir-fx style="margin-bottom:4px">${tg('fx')}${rows.efeito[k] ? 'Efeitos' + (k ? ' ' + (k + 1) : '') : '+ efeito'}</div>`; }
+  corpo += `<div class="pista h-video${arr && arr.virar === 'trecho' ? ' alvo' : ''}" data-tp="video">${v}</div>`; cab += `<div class="h-video" style="margin-bottom:4px">${tg('V1', 1)}Vídeo</div>`;
+  corpo += `<div class="pista h-som${a1 ? '' : ' vazia'}" data-tp="a1">${a1}</div>`; cab += `<div class="h-som" style="margin-bottom:4px" title="Som do vídeo (V1)">${tg('A1', 1)}Som</div>`;
+  Object.keys(asob).map(Number).sort((p1, p2) => p1 - p2).forEach((k) => { corpo += `<div class="pista h-som" data-tp="asob" data-pista="${k}">${asob[k]}</div>`; cab += `<div class="h-som" style="margin-bottom:4px" title="Som do clipe por cima V${k + 2}">${tg('A' + nA++)}Som V${k + 2}</div>`; });
+  rows.sfx.forEach((r, k) => { corpo += linhaP('sfx', k, CLS.sfx); cab += `<div class="${CLS.sfx}" style="margin-bottom:4px">${tg('A' + nA++)}${r || !k ? 'Áudio' : '+'}</div>`; });
+  rows.legenda.forEach((r, k) => { corpo += linhaP('legenda', k, CLS.legenda); cab += `<div class="${CLS.legenda}" style="margin-bottom:4px">${tg('T' + (k + 1))}${r || !k ? 'Texto' : '+'}</div>`; });
+  corpo += `<div class="pista h-balao" data-tp="balao">${b}</div>`; cab += `<div class="h-balao">${tg('B')}Balão</div>`;
   $('cabecas').innerHTML = cab;
   tr.innerHTML = `<div class="regua" id="regua">${regua}</div>${corpo}
     <div class="guia" id="guia"></div><div class="cabeca" id="cabeca" style="left:${T * pxs}px"></div>`;
@@ -1226,12 +1428,18 @@ function pontosIma(excluir) {
 }
 function ima(t, pts) { const lim = 8 / pxs; let melhor = null; for (const p of pts) if (Math.abs(p - t) < lim && (melhor == null || Math.abs(p - t) < Math.abs(melhor - t))) melhor = p; return melhor; }
 function tempoDoPonteiro(e) { return (e.clientX - $('trilho').getBoundingClientRect().left) / pxs; }
+let ferramenta = 'selecao'; // V seleção, C navalha
+function tempoNavalha(e) { const t = Math.max(0, tempoDoPonteiro(e)); return imaLigado && Math.abs(t - T) < 8 / pxs ? T : q(t); } // com ímã, gruda na agulha
+$('trilho').addEventListener('pointerleave', () => { if (ferramenta === 'navalha' && !arr) { const g = $('guia'); if (g && guiaT == null) g.style.display = 'none'; } });
 
 $('trilho').addEventListener('pointerdown', (e) => {
   if (e.button > 0) return;
   if (e.target.closest('#regua')) { arr = { modo: 'agulha' }; parar(); irPara(tempoDoPonteiro(e)); $('trilho').setPointerCapture(e.pointerId); return; }
   // mídia escolhida no painel (toque na mídia e depois na faixa): solta onde tocou, se não virar rolagem
   if (armado) { arr = { modo: 'colocar', x0: e.clientX, y0: e.clientY, alvo: alvoNaTimeline(e.clientX, e.clientY), mexeu: false }; return; }
+  if (ferramenta === 'navalha') { // C (Premiere): clique no clipe corta ali
+    const bn = e.target.closest('.bloco'); if (bn) { e.preventDefault(); dividir(tempoNavalha(e), { tipo: bn.dataset.tipo, i: +bn.dataset.i }); return; }
+  }
   const mt = e.target.closest('.trans');
   if (mt) { e.preventDefault(); abrirMenuTrans(+mt.dataset.trans, mt); return; }
   const bl = e.target.closest('.bloco');
@@ -1241,7 +1449,7 @@ $('trilho').addEventListener('pointerdown', (e) => {
   $('trilho').setPointerCapture(e.pointerId);
 });
 $('trilho').addEventListener('pointermove', (e) => {
-  if (!arr) return;
+  if (!arr) { if (ferramenta === 'navalha' && e.pointerType === 'mouse') { const g = $('guia'); if (g) { g.style.display = 'block'; g.style.left = tempoNavalha(e) * pxs + 'px'; } } return; }
   if (arr.modo === 'agulha') { irPara(tempoDoPonteiro(e)); return; }
   if (arr.modo === 'colocar') { if (Math.hypot(e.clientX - arr.x0, e.clientY - arr.y0) > 8) arr.mexeu = true; return; }
   if (!arr.mexeu && Math.abs(e.clientX - arr.x0) < 4) return;
@@ -1433,33 +1641,44 @@ function aplicarArraste(dt) {
 }
 
 // ---------- ações ----------
-function dividir() {
-  const tq = r3(q(T));
-  if (sel && sel.tipo === 'legenda') {
-    const g = P.legendas[sel.i]; if (!(g.de + 0.05 < tq && tq < g.ate - 0.05)) return aviso('Ponha a agulha dentro da legenda');
-    return mudar(() => { const b = clone(g); g.ate = tq; b.de = tq; P.legendas.splice(sel.i + 1, 0, b); sel = { tipo: 'legenda', i: sel.i + 1 }; tudo(); });
+function dividir(tempo = T, alvoD = sel) { // corta no tempo (agulha, navalha ou botão direito) o item alvo; fora dele, corta o V1
+  if (typeof tempo !== 'number') tempo = T;
+  const tq = r3(q(tempo)), tipo = alvoD ? alvoD.tipo : 'trecho', it = alvoD && tipo !== 'trecho' ? intervalo(alvoD) : null;
+  const dentro = it && it[0] + 0.05 < tq && tq < it[1] - 0.05;
+  if (tipo === 'balao' && dentro) return aviso('O balão não divide');
+  if ((tipo === 'legenda' || tipo === 'efeito') && dentro) {
+    const lista = LISTA[tipo](), g = lista[alvoD.i];
+    mudar(() => { const b = clone(g); g.ate = tq; b.de = tq; lista.splice(alvoD.i + 1, 0, b); sel = { tipo, i: alvoD.i + 1 }; multi = []; textoAtual = null; tudo(); });
+    return aviso(tipo === 'legenda' ? 'Texto dividido' : 'Efeito dividido');
   }
-  if (sel && sel.tipo === 'balao') return aviso('O balão não divide');
-  if (sel && sel.tipo === 'sfx') { // som solto (ou separado do vídeo): corta só ele
-    const s0 = P.sfx[sel.i], d = durSfx(s0), c = tq - s0.em; if (!(c > 0.05 && c < d - 0.05)) return aviso('Ponha a agulha dentro do áudio');
+  if (tipo === 'sfx' && dentro) { // som solto (ou separado do vídeo): corta só ele
+    const s0 = P.sfx[alvoD.i], d = durSfx(s0), c = tq - s0.em;
     mudar(() => { const b = clone(s0); s0.duracao = r3(c); b.em = tq; b.inicio = r3((s0.inicio || 0) + c); b.duracao = r3(d - c); P.sfx.push(b); P.sfx.sort((x, y) => x.em - y.em); sel = { tipo: 'sfx', i: P.sfx.indexOf(b) }; multi = []; tudo(); });
     return aviso('Áudio dividido');
   }
-  const L = linha(), k = trechoEm(T, L.tr, false), x = L.tr[k];
+  if (tipo === 'sobre' && dentro) { // clipe por cima: os dois pedaços ficam na mesma pista
+    const o = P.sobre[alvoD.i], d = durSobre(o), c = tq - o.em, img = (M[o.midia] || {}).tipo === 'imagem';
+    mudar(() => { const b = clone(o); b.em = tq; if (img) { o.duracao = r3(c); b.duracao = r3(d - c); } else { o.ate = r3((o.de || 0) + c); b.de = r3((o.de || 0) + c); } delete o.saida; delete b.entrada; P.sobre.push(b); sel = { tipo: 'sobre', i: P.sobre.length - 1 }; multi = []; tudo(); });
+    return aviso('Clipe dividido');
+  }
+  const L = linha(), k = trechoEm(tempo, L.tr, false), x = L.tr[k];
   if (!x || (M[x.t.midia] || {}).tipo === 'imagem') return aviso('Não dá pra dividir aqui');
-  if (x.dur > x.base && T - x.ini > x.base - 0.05) return aviso('O congelado não divide: diminua ou tire o congelar');
-  if (T - x.ini < 0.05 || x.ini + x.dur - T < 0.05) return aviso('Ponha a agulha mais pro meio do trecho');
-  mudar(() => { const t = P.trechos[k], b = partir(t, r3(x.de + (T - x.ini))); P.trechos.splice(k + 1, 0, b); sel = { tipo: 'trecho', i: k + 1 }; tudo(); });
+  if (tempo < x.ini - 1e-6) return aviso('Aqui é vazio: nada pra cortar');
+  if (x.dur > x.base && tempo - x.ini > x.base - 0.05) return aviso('O congelado não divide: diminua ou tire o congelar');
+  if (tempo - x.ini < 0.05 || x.ini + x.dur - tempo < 0.05) return aviso('Ponha a agulha mais pro meio do trecho');
+  mudar(() => { const t = P.trechos[k], b = partir(t, r3(x.de + (tempo - x.ini))); P.trechos.splice(k + 1, 0, b); sel = { tipo: 'trecho', i: k + 1 }; multi = []; tudo(); });
   aviso('Dividido');
 }
 function partir(t, c) { // divide o trecho no segundo c do original: transição fica no 1º pedaço, congelar no 2º
   const b = clone(t); t.ate = c; b.de = c; delete t.congelar; delete b.transicao; delete b.antes; return b;
 }
-function deixarVazio(k) { // ímã desligado: o trecho apagado vira vazio no próximo (o resto não anda)
+function deixarVazio0(k) { // ímã desligado: o trecho apagado vira vazio no próximo (o resto não anda)
   const t = P.trechos[k], prox = P.trechos[k + 1]; if (imaLigado || !t || !prox) return;
   prox.antes = r3(vazioAntes(prox) + vazioAntes(t) + durTrecho(t));
 }
-function apagar() {
+function apagar(ripple) { // ripple (Shift+Delete, como o Premiere): o trecho some sem deixar vazio, mesmo com o ímã desligado
+  if (ripple !== true) ripple = false;
+  const deixarVazio = ripple ? () => {} : deixarVazio0;
   if (!sel) return aviso('Selecione algo na linha do tempo');
   if (multi.length > 1) {
     const tipo = sel.tipo, idx = [...multi].sort((a, b) => b - a);
@@ -1523,9 +1742,9 @@ function telaCheia(ligar) {
     if (on && pl.requestFullscreen && !document.fullscreenElement) pl.requestFullscreen().catch(() => {});
     if (!on && document.fullscreenElement) document.exitFullscreen().catch(() => {});
   } catch (e) { }
-  requestAnimationFrame(escalar);
+  requestAnimationFrame(() => { encaixarTela(); escalar(); });
 }
-document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) { document.querySelector('.player').classList.remove('cheia'); requestAnimationFrame(escalar); } });
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) { document.querySelector('.player').classList.remove('cheia'); requestAnimationFrame(() => { encaixarTela(); escalar(); }); } });
 
 // ---------- mídia do computador (Ctrl+O) ----------
 function nomeLivre(arquivo) {
@@ -1572,8 +1791,8 @@ $('arq-midia').onchange = (e) => { const fs = [...e.target.files]; e.target.valu
 document.addEventListener('dragover', (e) => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) e.preventDefault(); });
 document.addEventListener('drop', (e) => { if (e.dataTransfer && e.dataTransfer.files.length) { e.preventDefault(); importarArquivos([...e.dataTransfer.files]); } });
 function inserirNoVideo(nome) { return inserirNoVideoEm(nome, T); }
-function inserirNoVideoEm(nome, T) { // no tempo T (agulha ou onde soltou): se cair no meio de um trecho, divide ele e entra entre os dois
-  const m = M[nome] || {};
+function inserirNoVideoEm(nome, T, prontos) { // no tempo T (agulha ou onde soltou): se cair no meio de um trecho, divide ele e entra entre os dois
+  const m = prontos ? {} : M[nome] || {}; // prontos: trechos copiados (Ctrl+V)
   mudar(() => {
     let L = linha(), k = trechoEm(T, L.tr, false), x = L.tr[k], j, antesNovo = 0;
     if (!x) j = 0;
@@ -1584,18 +1803,19 @@ function inserirNoVideoEm(nome, T) { // no tempo T (agulha ou onde soltou): se c
     else if ((M[x.t.midia] || {}).tipo === 'imagem') j = k + 1;
     else if (T - x.ini > x.base - 0.05) j = k + 1; // agulha no congelado: entra depois
     else { const b = partir(P.trechos[k], r3(x.de + (T - x.ini))); P.trechos.splice(k + 1, 0, b); j = k + 1; }
-    const t = { midia: nome };
-    if (m.tipo === 'imagem') t.duracao = 2; else { const seg = (m.mapa || [])[0] || { a: 0, b: 3 }; t.de = r3(seg.a); t.ate = r3(seg.b); }
+    let novos;
+    if (prontos) novos = prontos.map((p) => { const c = clone(p); delete c.antes; delete c.vinculo; return c; });
+    else { const t = { midia: nome }; if (m.tipo === 'imagem') t.duracao = 2; else { const seg = (m.mapa || [])[0] || { a: 0, b: 3 }; t.de = r3(seg.a); t.ate = r3(seg.b); } novos = [t]; }
     const velho = clone(P.trechos);
     if (antesNovo > 0.0005) { // o vazio onde entrou diminui (o de depois só anda se o clipe não couber)
-      t.antes = r3(antesNovo); const kk = P.trechos[j];
-      if (kk) { const a = r3(Math.max(0, vazioAntes(kk) - antesNovo - durTrecho(t))); if (a > 0.0005) kk.antes = a; else delete kk.antes; }
+      novos[0].antes = r3(antesNovo); const kk = P.trechos[j];
+      if (kk) { const a = r3(Math.max(0, vazioAntes(kk) - antesNovo - novos.reduce((s, t) => s + durTrecho(t), 0))); if (a > 0.0005) kk.antes = a; else delete kk.antes; }
     }
-    P.trechos.splice(j, 0, t);
-    remapear(velho, P.trechos, (i) => (i < j ? i : i + 1));
-    sel = { tipo: 'trecho', i: j }; multi = []; textoAtual = null; tudo();
+    P.trechos.splice(j, 0, ...novos);
+    remapear(velho, P.trechos, (i) => (i < j ? i : i + novos.length));
+    sel = { tipo: 'trecho', i: j }; multi = novos.length > 1 ? novos.map((_, z) => j + z) : []; textoAtual = null; tudo();
   });
-  aviso(`${nome} entrou no vídeo em ${curto(T)}`);
+  aviso(prontos ? `Colado no vídeo em ${curto(T)}` : `${nome} entrou no vídeo em ${curto(T)}`);
 }
 
 function alternarDesativado() {
@@ -1628,9 +1848,9 @@ function addSfx(nome, tempo = T, pista = 0) { // som solto numa faixa de áudio;
   aviso(m.tipo === 'video' ? `Só o som de ${nome} em ${curto(em)}` : `${nome} em ${curto(em)}`);
 }
 
-function addEfeito(tipo) { // efeito na agulha, com os campos padrão do contrato
+function addEfeito(tipo, tempo = T) { // efeito na agulha (ou onde soltou), com os campos padrão do contrato
   const D = FX[tipo]; if (!D) return;
-  const L = linha(), de = r3(Math.min(q(T), Math.max(0, L.total - 0.1))), ate = r3(Math.min(de + D.dur, L.total));
+  const L = linha(), de = r3(Math.min(q(tempo), Math.max(0, L.total - 0.1))), ate = r3(Math.min(de + D.dur, L.total));
   if (ate - de < 0.05) return aviso('Sem espaço aqui');
   const x = L.tr[trechoEm(de, L.tr, false)], n = x ? nCam(x.t.midia) : 1;
   mudar(() => {
@@ -1872,6 +2092,7 @@ async function proximoPoster() {
       g.drawImage(v, (136 - v.videoWidth * k) / 2, (80 - v.videoHeight * k) / 2, v.videoWidth * k, v.videoHeight * k);
       m.poster = c.toDataURL('image/jpeg', 0.75);
       const th = document.querySelector(`.item-midia[data-midia="${CSS.escape(nome)}"] .thumb`); if (th) th.style.backgroundImage = `url(${m.poster})`;
+      if (abaSons === 'efeitos' && catFx === 'filtros') sons();
     } else m.semPoster = true;
     v.removeAttribute('src'); v.load();
   } catch (err) { m.semPoster = true; }
@@ -1900,19 +2121,20 @@ function sons() {
         <p class="dica">Arraste pra linha do tempo: no V1 entra no vídeo (divide onde soltar), no V2+ fica por cima, numa faixa A entra só o som. No celular: toque na mídia e depois na faixa.</p>`
         : '<p class="vazio">Nenhuma mídia no projeto. Importar (ou Ctrl+O) pra puxar do computador.</p>');
   } else if (abaSons === 'efeitos') {
-    const DESC = { punch: 'zoom seco no corte', crash: 'zoom violento de reação', tremida: 'sacudida de impacto', destaque: 'círculo + escurece em volta', flash: 'flash branco' };
-    corpo = `<div class="lista lista-fx">${Object.entries(FX).map(([k, d]) => `<button data-fx="${k}">+ ${d.nome} <small>${DESC[k]}, na agulha</small></button>`).join('')}</div>
-      <p class="dica">Transição: toque no marcador entre dois trechos. Movimento, balanço, espelhar, cor e congelar: toque no trecho de vídeo. Entrada com mola e tela dividida: no clipe por cima. Granulado: toque fora de tudo (opções do projeto).</p>`;
+    corpo = navegadorFx(); // v7.26: tipo CapCut (Transições, Efeitos, Filtros, Texto)
   } else {
     corpo = `<div class="lista"><button data-acao="add-leg">+ Texto na agulha</button>${P.balao ? '' : '<button data-acao="add-balao">+ Balão no topo</button>'}<button data-acao="estilo">Estilo das legendas</button></div>`;
   }
-  const aba = (k, rot) => `<button data-aba="${k}" class="${abaSons === k ? 'on' : ''}">${rot}</button>`;
-  $('sons').innerHTML = `<div class="abas">${aba('midia', 'Mídia')}${aba('texto', 'Texto')}${aba('efeitos', 'Efeitos')}</div><div class="corpo-aba">${corpo}</div>`;
+  // cabeçalho com abas como o Premiere ("Projeto: nome ≡"); só troca o HTML quando mudou (tudo() roda a cada edição)
+  const aba = (k, rot, enc) => `<button class="aba${abaSons === k ? ' on' : ''}" data-aba="${k}"${enc ? '' : ' style="flex-shrink:0"'}><span>${rot}</span>${abaSons === k ? '<i class="ham" style="font-style:normal">≡</i>' : ''}</button>`;
+  const html = `<div class="painel-hdr">${aba('midia', 'Projeto: ' + esc((P.nome || 'projeto').replace(/_/g, ' ')), true)}${aba('efeitos', 'Efeitos')}${aba('texto', 'Texto')}</div><div class="corpo-aba">${corpo}</div>`;
+  if (html !== sons.ult) { $('sons').innerHTML = html; sons.ult = html; }
   if (abaSons === 'midia') for (const [n, m] of Object.entries(M)) if (m.tipo === 'video' && !m.poster) pedirPoster(n);
 }
 $('sons').addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.aba) { abaSons = b.dataset.aba; return sons(); }
+  if (b.dataset.cat) { catFx = b.dataset.cat; return sons(); }
   if (b.dataset.ouvir) { const m = M[b.dataset.ouvir] || {}, seg = (m.mapa || [])[0]; garantirAudio(); return tocarSom(b.dataset.ouvir, 1, seg ? seg.a : 0, seg ? Math.min(seg.b, seg.a + 12) : null); }
   if (b.dataset.fx) return addEfeito(b.dataset.fx);
   if (b.dataset.acao === 'importar') return $('arq-midia').click();
@@ -1939,7 +2161,7 @@ function secCor(o) {
   const c = { ...COR0, ...(o.cor || {}) }, sinal = (v) => (v > 0 ? '+' : '') + (+v).toFixed(2);
   return sec('cor', 'Cor', barra('Brilho', 'cor:brilho', c.brilho, -0.3, 0.3, 0.01, sinal) + barra('Contraste', 'cor:contraste', c.contraste, 0.5, 1.5, 0.01, dec(2))
     + barra('Saturação', 'cor:saturacao', c.saturacao, 0, 2, 0.01, (v) => (+v ? (+v).toFixed(2) : 'P&B')) + barra('Temperatura', 'cor:temperatura', c.temperatura, -1, 1, 0.05, (v) => (+v < 0 ? '❄' : +v > 0 ? '☀' : '') + sinal(v))
-    + `<div class="linha-botoes"><button data-acao="cor-zerar" ${o.cor ? '' : 'disabled'}>Zerar cor</button></div>`, o.cor ? 'ajustada' : '');
+    + `<div class="linha-botoes"><button data-acao="abrir-lumetri">Mais cor (Lumetri)</button><button data-acao="cor-zerar" ${o.cor ? '' : 'disabled'}>Zerar cor</button></div>`, o.cor ? (filtroDe(o.cor) && filtroDe(o.cor) !== 'nenhum' ? FILTROS[filtroDe(o.cor)][0] : 'ajustada') : '');
 }
 const selAnim = (o, geral) => `<label>Aparecer<select data-c="animar"><option value="">Igual ao estilo geral (${(geral || {}).animar === 'palavra' ? 'palavra a palavra' : 'tudo junto'})</option><option value="palavra" ${o.animar === 'palavra' ? 'selected' : ''}>Palavra a palavra</option><option value="nenhum" ${o.animar === 'nenhum' ? 'selected' : ''}>Tudo junto (sem animação)</option></select></label>`;
 function secoesTrecho(t, x, m) {
@@ -1965,7 +2187,10 @@ function secoesTrecho(t, x, m) {
   return h;
 }
 function props() {
-  const el = $('props'); if (el.contains(document.activeElement) && document.activeElement.matches('textarea, input[type=number], input[type=text]')) return;
+  const real = $('props'); if (real.contains(document.activeElement) && document.activeElement.matches('textarea, input[type=number], input[type=text]')) return;
+  const el = { set innerHTML(v) { if (v !== props.ult) { real.innerHTML = v; props.ult = v; } } }; // só troca o HTML quando mudou
+  abasProps();
+  if (abaProps === 'lumetri') return lumetri(el);
   if (sel && multi.length > 1) {
     const nomes = { trecho: 'trechos de vídeo', legenda: 'textos', sfx: 'áudios', sobre: 'clipes por cima', efeito: 'efeitos' }, lista = LISTA[sel.tipo](), itens = multi.map((i) => lista[i]);
     const v0 = Math.round(((itens[0] || {}).volume ?? 1) * 100), todosOff = itens.every((o) => o.desativado);
@@ -1978,7 +2203,7 @@ function props() {
   }
   if (!sel) {
     const e = P.estilo.legenda || {}, b = P.estilo.balao || {};
-    const selF = (rot, chave, atual) => `<label>${rot}<select data-c="${chave}">${FONTES.map((f) => `<option style="font-family:'${f}'" ${f === (atual || 'Montserrat') ? 'selected' : ''}>${f}</option>`).join('')}</select></label>`;
+    const selF = (rot, chave, atual) => `<label>${rot}<button class="sel-fonte" data-fonte="${chave}" style="font-family:'${esc(atual || 'Montserrat')}'">${esc(atual || 'Montserrat')}</button></label>`; // lista com o nome na própria fonte
     el.innerHTML = `<h2>Formato do vídeo</h2>
       <label><select data-c="formato">${Object.entries(FORMATOS).map(([k, f]) => `<option value="${k}" ${k === formatoAtual() ? 'selected' : ''}>${f[2]}</option>`).join('')}</select></label>
       ${barra('Granulado', 'granulado', +P.granulado || 0, 0, 1, 0.05, (v) => (+v ? (+v).toFixed(2) : 'não'))}
@@ -2096,17 +2321,14 @@ function aplicar(c, v) {
   if (c.startsWith('g:')) { const [, g, k] = c.split(':'); P.estilo[g] = P.estilo[g] || {}; P.estilo[g][k] = v; textoAtual = null; return; }
   if (sel && multi.length > 1) {
     const lista = LISTA[sel.tipo]();
+    if (c.startsWith('cor:')) { for (const i of multi) if (lista[i] && (sel.tipo === 'trecho' || sel.tipo === 'sobre')) setCor(lista[i], c.slice(4), +v); return; }
     for (const i of multi) { const o = lista[i]; if (!o) continue;
       if (c === 'volume') o.volume = v / 100; else if (c === 'reduzir_ruido') { if (v > 0) o.reduzir_ruido = v / 100; else delete o.reduzir_ruido; } else if (v) o[c] = true; else delete o[c]; }
     textoAtual = null; return;
   }
   const o = alvo(); if (!o) return;
   // ---- v7.23: efeitos, cor, movimento, transição, congelar ----
-  if (c.startsWith('cor:')) {
-    const cor = { ...COR0, ...(o.cor || {}) }; cor[c.slice(4)] = +v;
-    if (Object.keys(COR0).every((j) => Math.abs(cor[j] - COR0[j]) < 1e-9)) delete o.cor; else o.cor = cor;
-    return;
-  }
+  if (c.startsWith('cor:')) { setCor(o, c.slice(4), +v); return; } // v7.26: só grava o que saiu do normal
   if (c === 'mov:tipo') { if (!v) delete o.movimento; else o.movimento = { tipo: v, forca: (o.movimento || {}).forca ?? 0.08 }; return; }
   if (c === 'mov:forca') { if (o.movimento) o.movimento.forca = +v; return; }
   if (c === 'balanco') { if (+v > 0) o.balanco = +v; else delete o.balanco; return; }
@@ -2152,6 +2374,7 @@ $('props').addEventListener('input', (e) => {
   }
 });
 $('props').addEventListener('change', (e) => {
+  if (e.target.matches('[data-lum-preset]')) { if (e.target.value) aplicarFiltro(selecionados().filter((s) => s.tipo === 'trecho' || s.tipo === 'sobre'), e.target.value); e.target.blur(); return; }
   const c = e.target.dataset.c; if (!c) return;
   const tp = e.target.type;
   if (e.target.tagName === 'TEXTAREA' || tp === 'range' || tp === 'color') { fecharPendente(); return; }
@@ -2159,6 +2382,10 @@ $('props').addEventListener('change', (e) => {
   e.target.blur(); tudo();
 });
 $('props').addEventListener('focusout', () => { if (pendente != null) fecharPendente(); });
+$('props').addEventListener('dblclick', (e) => { // Lumetri: duplo clique na barra volta pro normal
+  const r = e.target.closest('input[type=range][data-c^="cor:"]'); if (!r) return;
+  const k = r.dataset.c.slice(4); fecharPendente(); mudar(() => aplicar(r.dataset.c, COR0[k])); tudo();
+});
 $('props').addEventListener('toggle', (e) => { const d = e.target; if (!d.dataset || !d.dataset.sec) return; if (d.open) secAbertas.add(d.dataset.sec); else secAbertas.delete(d.dataset.sec); telaMarca(); }, true);
 
 // ---------- ponto x,y tocando no player (foco do trecho, ponto do efeito) ----------
@@ -2201,15 +2428,592 @@ $('props').addEventListener('click', (e) => {
   const ac = e.target.closest('[data-acao]');
   if (ac && ac.dataset.acao === 'elo') return alternarVinculo();
   if (ac && ac.dataset.acao === 'fechar-vazio') { const t = P.trechos[sel.i]; if (t && t.antes) mudar(() => { const velho = clone(P.trechos); delete t.antes; remapear(velho, P.trechos, (k) => k); textoAtual = null; tudo(); }); return; }
-  if (ac && ac.dataset.acao === 'cor-zerar') { const o = alvo(); if (o && o.cor) mudar(() => { delete o.cor; tudo(); }); return; }
+  if (ac && ac.dataset.acao === 'cor-zerar') { const os = selecionados().filter((s) => s.tipo === 'trecho' || s.tipo === 'sobre').map(itemDe).filter((o) => o && o.cor); if (os.length) mudar(() => { os.forEach((o) => delete o.cor); tudo(); }); return; }
+  if (ac && ac.dataset.acao === 'abrir-lumetri') { abaProps = 'lumetri'; return props(); }
+  if (ac && ac.dataset.acao === 'lum-agulha') { const L = linha(), k = trechoEm(T, L.tr, false); if (L.tr[k]) { sel = { tipo: 'trecho', i: k }; multi = []; tudo(); } return; }
+  const bf = e.target.closest('[data-fonte]');
+  if (bf) { const chave = bf.dataset.fonte, atual = bf.textContent.trim(), r = bf.getBoundingClientRect();
+    abrirMenu(FONTES.map((f) => ({ rot: f, estilo: `font-family:'${f}';font-size:17px`, marcado: f === atual, fn: () => { mudar(() => aplicar(chave, f)); tudo(); } })), r.left, r.bottom + 2); return; }
   if (ac && ac.dataset.acao === 'foco-centro') { const o = alvo(); if (o && o.foco) mudar(() => { delete o.foco; tudo(); }); return; } if (e.target.closest('[data-ouvir-sel]')) { garantirAudio(); const s = P.sfx[sel.i]; tocarSom(s.midia, s.volume ?? 1, s.inicio || 0, (s.inicio || 0) + durSfx(s), s.faixa); } });
+
+// ---------- v7.26: copiar / colar, aparar (Q/W), transição padrão, pontos de edição ----------
+let prancheta = null; // Ctrl+C: { tipo, itens, ini }
+const temSel = () => !!sel;
+function copiar(quieto) {
+  const its = selecionados(); if (!its.length) { aviso('Selecione algo pra copiar'); return false; }
+  if (sel.tipo === 'balao') { aviso('O balão não copia'); return false; }
+  prancheta = { tipo: sel.tipo, itens: its.map((s) => clone(itemDe(s))).filter(Boolean), ini: Math.min(...its.map((s) => (intervalo(s) || [0])[0])) };
+  if (!quieto) aviso(its.length > 1 ? `${its.length} copiados (Ctrl+V cola na agulha)` : 'Copiado (Ctrl+V cola na agulha)');
+  return true;
+}
+function recortar() { if (!copiar(true)) return; apagar(); aviso('Recortado (Ctrl+V cola na agulha)'); }
+function colar(tempo = T) {
+  if (typeof tempo !== 'number') tempo = T;
+  if (!prancheta) return aviso('Nada copiado ainda (Ctrl+C)');
+  const { tipo, itens, ini } = prancheta;
+  if (tipo === 'trecho') return inserirNoVideoEm(null, tempo, itens);
+  const desloc = q(tempo) - ini, total = linha().total; let n = 0;
+  mudar(() => {
+    if (tipo === 'efeito') P.efeitos = P.efeitos || [];
+    const lista = LISTA[tipo](), feitos = [];
+    for (const o of itens) {
+      const c = clone(o); delete c.vinculo;
+      if (tipo === 'legenda' || tipo === 'efeito') { c.de = r3(c.de + desloc); c.ate = r3(Math.min(c.ate + desloc, total)); if (c.ate - c.de < 0.05) continue; }
+      else { c.em = r3(c.em + desloc); if (c.em >= total - 0.02) continue; }
+      acomodar(tipo, c); lista.push(c); feitos.push(c);
+    }
+    lista.sort((a, b) => iv(tipo, a)[0] - iv(tipo, b)[0]);
+    if (feitos.length) { sel = { tipo, i: lista.indexOf(feitos[feitos.length - 1]) }; multi = feitos.length > 1 ? feitos.map((c) => lista.indexOf(c)).sort((a, b) => a - b) : []; }
+    n = feitos.length; textoAtual = null; tudo();
+  });
+  aviso(n ? (n > 1 ? `${n} colados em ${curto(tempo)}` : `Colado em ${curto(tempo)}`) : 'Não coube: a agulha está no fim do vídeo');
+}
+function aparar(lado) { // Q = início até a agulha, W = fim até a agulha (ripple: o resto do V1 anda junto, como no Premiere)
+  const tq = r3(q(T)), msg = lado === 'ini' ? 'Início aparado até a agulha' : 'Fim aparado até a agulha';
+  if (sel && sel.tipo !== 'trecho' && multi.length < 2) { // item selecionado que tem a agulha dentro
+    const it = intervalo(sel);
+    if (it && tq > it[0] + 0.04 && tq < it[1] - 0.04) {
+      const o = itemDe(sel), tipo = sel.tipo;
+      mudar(() => {
+        if (tipo === 'legenda' || tipo === 'efeito' || tipo === 'balao') { if (lado === 'ini') o.de = tq; else o.ate = tq; }
+        else if (tipo === 'sfx') { const d = durSfx(o), c = tq - o.em; if (lado === 'ini') { o.em = tq; o.inicio = r3((o.inicio || 0) + c); o.duracao = r3(d - c); } else o.duracao = r3(c); }
+        else if (tipo === 'sobre') { const img = (M[o.midia] || {}).tipo === 'imagem', d = durSobre(o), c = tq - o.em; if (lado === 'ini') { o.em = tq; if (img) o.duracao = r3(d - c); else o.de = r3((o.de || 0) + c); } else if (img) o.duracao = r3(c); else o.ate = r3((o.de || 0) + c); }
+        textoAtual = null; tudo();
+      });
+      return aviso(msg);
+    }
+  }
+  const L = linha(), k = trechoEm(tq, L.tr, false), x = L.tr[k];
+  if (!x || tq < x.ini - 1e-6) return aviso('Ponha a agulha dentro de um trecho');
+  const u = tq - x.ini, img = (M[x.t.midia] || {}).tipo === 'imagem';
+  if (u < 0.04 || x.ini + x.dur - tq < 0.04) return aviso('A agulha está na ponta do trecho');
+  if (!img && u > x.base - 0.04) return aviso('A agulha está no congelado: diminua o congelar');
+  mudar(() => {
+    const velho = clone(P.trechos), t = P.trechos[k];
+    if (img) t.duracao = r3(lado === 'ini' ? x.base - u : u);
+    else if (lado === 'ini') t.de = r3(x.de + u); else t.ate = r3(x.de + u);
+    remapear(velho, P.trechos, (j) => j);
+    sel = { tipo: 'trecho', i: k }; multi = []; textoAtual = null;
+    if (lado === 'ini') { parar(); irPara(x.ini); }
+    tudo();
+  });
+  aviso(msg);
+}
+function corteMaisPerto(tempo) { // índice do trecho que entra no corte mais perto (sem vazio antes), ou -1
+  const L = linha(); let melhor = -1, dist = 1e9;
+  L.tr.forEach((x, j) => { if (j === 0 || x.antes) return; const d = Math.abs(x.ini - tempo); if (d < dist) { dist = d; melhor = j; } });
+  return melhor;
+}
+function porTransicao(i, tipo) { // tipo '' = sem transição
+  const t = P.trechos[i]; if (!t) return;
+  if (tipo && i === 0 && tipo !== 'escurecer') return aviso('No 1º trecho só vale Escurecer (abre do preto)');
+  if (tipo && vazioAntes(t) > 0) return aviso('Tem vazio antes desse trecho: feche o vazio pra ter transição');
+  if ((t.transicao || {}).tipo === tipo || (!tipo && !t.transicao)) { sel = { tipo: 'trecho', i }; multi = []; tudo(); return aviso(tipo ? `Esse corte já tem ${TRANS[tipo][0]}` : 'Esse corte já é seco'); }
+  mudar(() => { if (!tipo) delete t.transicao; else t.transicao = { tipo, dur: durTransPadrao(tipo) }; sel = { tipo: 'trecho', i }; multi = []; tudo(); });
+  aviso(tipo ? `Transição: ${TRANS[tipo][0]}${i ? ` no corte ${i} → ${i + 1}` : ''}` : 'Sem transição (corte seco)');
+}
+function transicaoPadrao() { // Ctrl+D (Premiere): transição padrão (dissolver) no corte mais perto da agulha
+  const j = corteMaisPerto(T); if (j < 0) return aviso('Precisa de dois trechos encostados pra ter transição');
+  porTransicao(j, 'dissolver');
+}
+function pontosEdicao() { return [...new Set(pontosIma({ tipo: '-' }).map((p) => r3(q(p))))].sort((a, b) => a - b); }
+function irEdicao(dir) { // ↑/↓: ponto de edição anterior/próximo
+  const tq = q(T), pts = pontosEdicao(), e = 0.5 / FPS;
+  const alvoT = dir < 0 ? [...pts].reverse().find((p) => p < tq - e) : pts.find((p) => p > tq + e);
+  parar(); irPara(alvoT ?? (dir < 0 ? 0 : linha().total));
+}
+function passoQuadro(n) { parar(); irPara(q(T) + n / FPS); }
+let kSegurado = false;
+function teclaJ() { if (kSegurado) return passoQuadro(-1); const r = reverso; if (tocando) parar(); reverso = r ? Math.min(8, r * 2) : 1; aviso(`◀ pra trás ${reverso}x (K para)`); }
+function teclaK() { kSegurado = true; if (tocando || reverso) parar(); }
+function teclaL() { if (kSegurado) return passoQuadro(1); if (!tocando) tocar(); }
+function ajustarTimeline() { const L = linha(), r = $('rolagem'); pxs = Math.min(300, Math.max(20, (r.clientWidth - 40) / Math.max(1, L.total))); $('zoom').value = pxs; desenharTimeline(); r.scrollLeft = 0; }
+function vazioEm(tempo) { const L = linha(); return L.tr.findIndex((x) => x.antes > 0 && tempo >= x.ini - x.antes - 1e-6 && tempo < x.ini); }
+function fecharVazio(k) { const t = P.trechos[k]; if (!t || !t.antes) return; mudar(() => { const velho = clone(P.trechos); delete t.antes; remapear(velho, P.trechos, (j) => j); textoAtual = null; tudo(); }); aviso('Vazio fechado'); }
+function fecharTodosVazios() {
+  if (!P.trechos.some((t) => vazioAntes(t) > 0)) return aviso('Não tem vazio entre os trechos');
+  mudar(() => { const velho = clone(P.trechos); P.trechos.forEach((t) => delete t.antes); remapear(velho, P.trechos, (j) => j); textoAtual = null; tudo(); });
+  aviso('Vazios fechados');
+}
+function alternarMudo() {
+  const its = selecionados().filter((s) => (s.tipo === 'trecho' || s.tipo === 'sobre')).map(itemDe).filter((o) => o && temSom(o) && !o.vinculo);
+  if (!its.length) return aviso('Selecione um vídeo com som (V1 ou V2)');
+  const novo = !its.every((o) => o.mudo);
+  mudar(() => { its.forEach((o) => { if (novo) o.mudo = true; else delete o.mudo; }); tudo(); });
+  aviso(novo ? 'Sem som' : 'Com som');
+}
+function midiaUsada(nome) { return P.trechos.some((t) => t.midia === nome) || P.sfx.some((s) => s.midia === nome) || P.sobre.some((o) => o.midia === nome); }
+function tirarMidia(nome) {
+  if (midiaUsada(nome)) return aviso('Essa mídia está na linha do tempo: apague os clipes dela antes');
+  if (!confirm(`Tirar "${nome}" do projeto? (o arquivo continua na pasta)`)) return;
+  if (P.midia && P.midia[nome] != null) mudar(() => { delete P.midia[nome]; });
+  delete M[nome]; delete els[nome]; delete elsS[nome]; delete elsT[nome];
+  if (armado === nome) desarmar();
+  tudo(); aviso(`${nome} saiu do projeto`);
+}
+function salvarProjeto() { fecharPendente(); if (!$('pc-salvar').hidden) return $('pc-salvar').click(); return $('bt-baixar').onclick(); }
+function mudarFerramenta(f) {
+  ferramenta = f;
+  $('bt-fsel').classList.toggle('on', f === 'selecao'); $('bt-fnav').classList.toggle('on', f === 'navalha');
+  document.querySelector('.caixa.tl').classList.toggle('navalha', f === 'navalha');
+  if (f !== 'navalha') { const g = $('guia'); if (g && guiaT == null) g.style.display = 'none'; }
+  aviso(f === 'navalha' ? 'Navalha (C): clique no clipe pra cortar ali. V volta pra seleção' : 'Seleção (V)');
+}
+
+// ---------- v7.26: filtros prontos (só valores de cor) e navegador de efeitos tipo CapCut ----------
+const FILTROS = {
+  cinema: ['Cinema', { contraste: 1.15, saturacao: 0.9, temperatura: -0.12, sombras: -0.2, realces: -0.15, vinheta: 0.3 }],
+  quente: ['Quente', { temperatura: 0.5, saturacao: 1.1, exposicao: 0.05 }],
+  frio: ['Frio', { temperatura: -0.5, tonalidade: -0.05, saturacao: 0.95 }],
+  pb: ['P&B', { saturacao: 0, contraste: 1.15 }],
+  vintage: ['Vintage', { desbotado: 0.5, temperatura: 0.3, saturacao: 0.8, tonalidade: 0.1, vinheta: 0.4 }],
+  vibrante: ['Vibrante', { vibracao: 0.6, saturacao: 1.15, contraste: 1.08 }],
+  noir: ['Noir', { saturacao: 0, contraste: 1.4, pretos: -0.3, exposicao: -0.1, vinheta: 0.6 }],
+  desbotado: ['Desbotado', { desbotado: 0.7, saturacao: 0.75, contraste: 0.9 }],
+};
+function filtroDe(cor) { if (!cor) return 'nenhum'; const s = JSON.stringify(Object.entries(cor).sort()); return Object.keys(FILTROS).find((k) => JSON.stringify(Object.entries(FILTROS[k][1]).sort()) === s) || ''; }
+const FX_TRECHO = { aproximar: ['Aproximar', 'zoom lento pra dentro'], afastar: ['Afastar', 'zoom lento pra fora'], balanco: ['Balanço', 'câmera na mão'], congelar: ['Congelar', 'segura o último quadro'], espelhar: ['Espelhar', 'vira na horizontal'] };
+const DESC_FX = { punch: 'zoom seco no corte', crash: 'zoom violento de reação', tremida: 'sacudida de impacto', destaque: 'círculo + escurece em volta', flash: 'flash branco' };
+let catFx = 'transicoes';
+function alvosCor(d) { // clipes que recebem cor/efeito de trecho: o solto, os selecionados ou o trecho na agulha
+  if (d && d.tipo) return [d];
+  const s = selecionados().filter((x) => x.tipo === 'trecho' || x.tipo === 'sobre'); if (s.length) return s;
+  const L = linha(), k = trechoEm(T, L.tr, false); return L.tr[k] ? [{ tipo: 'trecho', i: k }] : [];
+}
+function aplicarFiltro(alvos, k) {
+  const objs = alvos.map(itemDe).filter(Boolean); if (!objs.length) return aviso('Selecione um clipe de vídeo');
+  mudar(() => { objs.forEach((o) => { if (k === 'nenhum' || !FILTROS[k]) delete o.cor; else o.cor = clone(FILTROS[k][1]); }); tudo(); });
+  aviso(k === 'nenhum' ? 'Sem filtro' : `Filtro ${FILTROS[k][0]}${objs.length > 1 ? ` em ${objs.length} clipes` : ''}`);
+}
+function efeitoTrecho(v, alvos) {
+  const its = alvos.filter((s) => s.tipo === 'trecho' || (v === 'espelhar' && s.tipo === 'sobre')), objs = its.map(itemDe).filter(Boolean);
+  if (!objs.length) return aviso(v === 'espelhar' ? 'Selecione um clipe de vídeo' : 'Esse efeito vai num trecho do V1');
+  const liga = v === 'aproximar' || v === 'afastar' ? !objs.every((o) => (o.movimento || {}).tipo === v) : v === 'balanco' ? !objs.every((o) => o.balanco) : v === 'congelar' ? !objs.every((o) => o.congelar) : !objs.every((o) => o.espelhar);
+  if (v === 'congelar' && objs.some((o) => (M[o.midia] || {}).tipo === 'imagem')) return aviso('Imagem já fica parada: use a duração');
+  mudar(() => {
+    for (const o of objs) {
+      if (v === 'aproximar' || v === 'afastar') { if (liga) o.movimento = { tipo: v, forca: (o.movimento || {}).forca ?? 0.08 }; else delete o.movimento; }
+      else if (v === 'balanco') { if (liga) o.balanco = 1; else delete o.balanco; }
+      else if (v === 'espelhar') { if (liga) o.espelhar = true; else delete o.espelhar; }
+      else if (v === 'congelar') mudarCongelar(o, 'on', liga);
+    }
+    if (its.length === 1) { sel = its[0]; multi = []; }
+    textoAtual = null; tudo();
+  });
+  aviso(`${FX_TRECHO[v][0]}: ${liga ? 'ligado' : 'desligado'}`);
+}
+function animarTexto(modo, d) { // palavra a palavra / tudo junto: na legenda solta ou selecionada; senão em todas
+  const its = d && d.tipo === 'legenda' ? [d] : selecionados().filter((s) => s.tipo === 'legenda' || s.tipo === 'balao');
+  mudar(() => {
+    if (its.length) its.map(itemDe).filter(Boolean).forEach((o) => { if (modo === 'palavra') o.animar = 'palavra'; else o.animar = 'nenhum'; });
+    else { const e = P.estilo.legenda = P.estilo.legenda || {}; if (modo === 'palavra') e.animar = 'palavra'; else { delete e.animar; if (!Object.keys(e).length) delete P.estilo.legenda; } }
+    textoAtual = null; tudo();
+  });
+  aviso(its.length ? (modo === 'palavra' ? 'Palavra a palavra nesse texto' : 'Tudo junto nesse texto') : (modo === 'palavra' ? 'Todas as legendas palavra a palavra' : 'Legendas aparecem inteiras'));
+}
+function aplicarFx(k, d) { // k = 'cat:valor'; d = onde soltou (ou null = selecionado / agulha)
+  const [cat, v] = k.split(':');
+  if (cat === 'trans') {
+    let i = d && d.corte != null ? d.corte : sel && sel.tipo === 'trecho' && multi.length < 2 && (sel.i > 0 || v === 'escurecer') ? sel.i : corteMaisPerto(T);
+    if (i < 0) i = v === 'escurecer' ? 0 : -1;
+    if (i < 0) return aviso('Precisa de dois trechos encostados pra ter transição');
+    return porTransicao(i, v === 'nenhuma' ? '' : v);
+  }
+  if (cat === 'fx') return addEfeito(v, d && d.tempo != null ? d.tempo : T);
+  if (cat === 'tr') return efeitoTrecho(v, alvosCor(d));
+  if (cat === 'filtro') return aplicarFiltro(alvosCor(d), v);
+  if (cat === 'txt') {
+    if (v === 'palavra' || v === 'junto') return animarTexto(v, d);
+    if (v === 'add') { if (d && d.tempo != null) { parar(); irPara(d.tempo); } return addLegenda(); }
+    if (v === 'balao') { if (P.balao) return aviso('Já tem balão: toque nele na faixa Balão'); return mudar(() => { P.balao = { texto: 'Texto do balão', de: 0, ate: Math.min(3.5, linha().total) }; sel = { tipo: 'balao', i: 0 }; textoAtual = null; tudo(); }); }
+  }
+}
+const ICO = {
+  punch: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M8.5 11h5M11 8.5v5M20 20l-4.5-4.5"/></svg>',
+  crash: '<svg viewBox="0 0 24 24"><path d="M12 2v5M12 17v5M2 12h5M17 12h5M5 5l3.5 3.5M15.5 15.5 19 19M19 5l-3.5 3.5M8.5 15.5 5 19"/><circle cx="12" cy="12" r="2.5"/></svg>',
+  tremida: '<svg viewBox="0 0 24 24"><path d="M3 12l3-5 3 10 3-10 3 10 3-10 3 5"/></svg>',
+  destaque: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="9" stroke-dasharray="2 3"/></svg>',
+  flash: '<svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z" fill="#fff"/></svg>',
+  aproximar: '<svg viewBox="0 0 24 24"><path d="M4 4l5 5M20 4l-5 5M4 20l5-5M20 20l-5-5"/><rect x="9" y="9" width="6" height="6" rx="1"/></svg>',
+  afastar: '<svg viewBox="0 0 24 24"><path d="M9 9 4 4m0 4V4h4M15 9l5-5m-4 0h4v4M9 15l-5 5m0-4v4h4M15 15l5 5m-4 0h4v-4"/></svg>',
+  balanco: '<svg viewBox="0 0 24 24"><rect x="6" y="7" width="12" height="10" rx="2" transform="rotate(-8 12 12)"/><path d="M3 20c3-2 6 2 9 0s6 2 9 0"/></svg>',
+  congelar: '<svg viewBox="0 0 24 24"><path d="M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7M9 4l3 2 3-2M9 20l3-2 3 2"/></svg>',
+  espelhar: '<svg viewBox="0 0 24 24"><path d="M12 3v18" stroke-dasharray="2 2"/><path d="M9 6 3 18h6zM15 6l6 12h-6z"/></svg>',
+};
+const TILE_TR = {
+  zoom: 'radial-gradient(circle, #f2a54a 0 22%, #6d4fd0 23% 46%, #2b2b55 47%)',
+  dissolver: 'linear-gradient(90deg, #3d6fd6, #d9783c)', escurecer: 'linear-gradient(90deg, #3d6fd6, #000 50%, #d9783c)',
+  chicote: 'linear-gradient(100deg, #3d6fd6 38%, #7fa3ea 47%, #f0b48a 53%, #d9783c 62%)', flash: 'linear-gradient(90deg, #3d6fd6, #fff 50%, #d9783c)',
+  glitch: 'linear-gradient(90deg, #3d6fd6 50%, #d9783c 50%)', desfoque: 'radial-gradient(circle at 30% 50%, #7fa3ea, #3d6fd6 40%, #d9783c 75%)',
+};
+function posterBase() { for (const m of Object.values(M)) if (m.poster) return m.poster; return null; }
+function miniFx(k) {
+  const [cat, v] = k.split(':');
+  if (cat === 'trans') {
+    if (v === 'nenhuma') return '<div class="fx-mini" style="background:linear-gradient(90deg,#3d6fd6 50%,#d9783c 50%)"><b>✕</b></div>';
+    const txt = v === 'glitch' ? '<b style="text-shadow:-2px 0 #f00,2px 0 #0ff">RGB</b>' : v === 'chicote' ? '<b>⟹</b>' : v === 'zoom' ? '<b>Z</b>' : v === 'desfoque' ? '<b style="filter:blur(1.5px)">Aa</b>' : '';
+    return `<div class="fx-mini" style="background:${TILE_TR[v]}">${txt}</div>`;
+  }
+  if (cat === 'fx') return `<div class="fx-mini" style="background:linear-gradient(135deg,#3b2a6e,#1d1d3a)">${ICO[v] || ''}</div>`;
+  if (cat === 'tr') return `<div class="fx-mini" style="background:linear-gradient(135deg,#1f4a63,#16263a)">${ICO[v] || ''}</div>`;
+  if (cat === 'filtro') {
+    const p = posterBase(), cor = v === 'nenhum' ? null : { ...COR0, ...FILTROS[v][1] }, f = cor ? filtroCanvas(cor, true) : '';
+    const fundo = p ? `background-image:url(${p})` : 'background:linear-gradient(180deg,#7fb2e6 0%,#f2c48d 52%,#5b8f4a 53%,#2f5a2a 100%)';
+    return `<div class="fx-mini"><div class="ab" style="${fundo};background-size:cover;background-position:center;${f ? `filter:${f}` : ''}"></div>${cor && cor.vinheta ? `<i class="vin" style="opacity:${(cor.vinheta * 0.8).toFixed(2)}"></i>` : ''}</div>`;
+  }
+  if (v === 'palavra') return '<div class="fx-mini t-palavra" style="background:#24242a"><b>Uma <em>pala</em></b></div>';
+  if (v === 'junto') return '<div class="fx-mini t-palavra" style="background:#24242a"><b>Tudo</b></div>';
+  if (v === 'add') return '<div class="fx-mini" style="background:#3a2a14;color:#ffd59a"><b>T+</b></div>';
+  return '<div class="fx-mini" style="background:#2c2450"><b>💬</b></div>';
+}
+function fxAtivo(k) { // o selecionado já tem isso?
+  const [cat, v] = k.split(':'), o = sel && multi.length < 2 ? itemDe(sel) : null; if (!o) return false;
+  if (cat === 'trans') return sel.tipo === 'trecho' && ((o.transicao || {}).tipo || 'nenhuma') === v;
+  if (cat === 'filtro') return (sel.tipo === 'trecho' || sel.tipo === 'sobre') && filtroDe(o.cor) === v;
+  if (cat === 'tr') return v === 'aproximar' || v === 'afastar' ? (o.movimento || {}).tipo === v : v === 'balanco' ? !!o.balanco : v === 'congelar' ? !!o.congelar : !!o.espelhar;
+  if (cat === 'txt' && (sel.tipo === 'legenda' || sel.tipo === 'balao')) return v === 'palavra' ? o.animar === 'palavra' : v === 'junto' ? o.animar === 'nenhum' : false;
+  return false;
+}
+function navegadorFx() {
+  const cats = { transicoes: 'Transições', efeitos: 'Efeitos', filtros: 'Filtros', texto: 'Texto' };
+  let itens = [];
+  if (catFx === 'transicoes') itens = [['trans:nenhuma', 'Nenhuma', 'corte seco']].concat(Object.keys(TRANS).map((t) => ['trans:' + t, TRANS[t][0].replace(/ \(.*\)/, ''), TRANS[t][0]]));
+  else if (catFx === 'efeitos') itens = Object.entries(FX).map(([t, d]) => ['fx:' + t, d.nome, DESC_FX[t] + ' (na agulha)']).concat(Object.entries(FX_TRECHO).map(([t, d]) => ['tr:' + t, d[0], d[1] + ' (no trecho)']));
+  else if (catFx === 'filtros') itens = [['filtro:nenhum', 'Nenhum', 'sem filtro']].concat(Object.entries(FILTROS).map(([t, d]) => ['filtro:' + t, d[0], 'filtro ' + d[0]]));
+  else itens = [['txt:palavra', 'Palavra a palavra', 'as palavras aparecem uma a uma'], ['txt:junto', 'Tudo junto', 'sem animação'], ['txt:add', 'Texto na agulha', 'nova legenda'], ['txt:balao', 'Balão no topo', 'balão de texto']];
+  const dica = { transicoes: 'Arraste pro corte entre dois trechos ou toque pra pôr no corte do trecho selecionado (ou no mais perto da agulha).', efeitos: 'Zoom, crash, tremida, destaque e flash entram na agulha (ou onde soltar). Os de trecho vão no trecho solto/selecionado.', filtros: 'Arraste pro clipe ou toque pra aplicar no selecionado. Ajuste fino na aba Lumetri.', texto: 'Arraste pra uma legenda ou toque: sem legenda selecionada vale pra todas.' }[catFx];
+  return `<div class="fx-cats">${Object.entries(cats).map(([k, r]) => `<button data-cat="${k}" class="${catFx === k ? 'on' : ''}">${r}</button>`).join('')}</div>
+    <div class="fx-grade">${itens.map(([k, rot, tit]) => `<div class="fx-card${fxAtivo(k) ? ' on' : ''}" data-fxk="${k}" title="${esc(tit)}">${miniFx(k)}<span>${esc(rot)}</span></div>`).join('')}</div>
+    <p class="dica">${dica}</p>`;
+}
+// arrastar um card de efeito pra linha do tempo (mouse); toque = aplica no selecionado
+let arrFx = null, alvoFxVisto = null;
+function alvoFx(x, y, k) {
+  const el = document.elementFromPoint(x, y); if (!el || !el.closest('#trilho')) return null;
+  const cat = k.split(':')[0], tempo = Math.max(0, (x - $('trilho').getBoundingClientRect().left) / pxs), bl = el.closest('.bloco'), mk = el.closest('.trans');
+  const tipoB = bl && bl.dataset.tipo, iB = bl ? +bl.dataset.i : -1;
+  if (cat === 'trans') {
+    if (mk) return { el: mk, d: { corte: +mk.dataset.trans } };
+    if (tipoB !== 'trecho') return null;
+    const x0 = linha().tr[iB], j = tempo > x0.ini + x0.dur / 2 && iB + 1 < P.trechos.length ? iB + 1 : iB;
+    return { el: document.querySelector(`.trans[data-trans="${j}"]`) || bl, d: { corte: j } };
+  }
+  if (cat === 'fx') return { el: el.closest('.pista'), d: { tempo } };
+  if (cat === 'tr') return tipoB === 'trecho' || (k === 'tr:espelhar' && tipoB === 'sobre') ? { el: bl, d: { tipo: tipoB, i: iB } } : null;
+  if (cat === 'filtro') return tipoB === 'trecho' || tipoB === 'sobre' ? { el: bl, d: { tipo: tipoB, i: iB } } : null;
+  if (cat === 'txt') return tipoB === 'legenda' ? { el: bl, d: { tipo: 'legenda', i: iB, tempo } } : { el: el.closest('.pista'), d: { tempo } };
+  return null;
+}
+function marcarAlvoFx(a) {
+  if (alvoFxVisto) alvoFxVisto.classList.remove('solta');
+  alvoFxVisto = a && a.el ? a.el : null; if (alvoFxVisto) alvoFxVisto.classList.add('solta');
+}
+$('sons').addEventListener('pointerdown', (e) => {
+  const c = e.target.closest('.fx-card'); if (!c || e.button > 0) return;
+  arrFx = { k: c.dataset.fxk, x0: e.clientX, y0: e.clientY, toque: e.pointerType !== 'mouse', arrastando: false, mexeu: false };
+  if (!arrFx.toque) e.preventDefault();
+});
+document.addEventListener('pointermove', (e) => {
+  if (!arrFx) return;
+  const longe = Math.hypot(e.clientX - arrFx.x0, e.clientY - arrFx.y0) > 6;
+  if (arrFx.toque) { if (longe) arrFx.mexeu = true; return; }
+  if (!arrFx.arrastando && !longe) return;
+  arrFx.arrastando = true;
+  let f = $('fantasma'); if (!f) { f = document.createElement('div'); f.id = 'fantasma'; f.className = 'fantasma'; const c = document.querySelector(`.fx-card[data-fxk="${CSS.escape(arrFx.k)}"]`); f.innerHTML = c ? c.querySelector('span').outerHTML : ''; document.body.appendChild(f); }
+  f.style.left = e.clientX + 'px'; f.style.top = e.clientY + 'px';
+  marcarAlvoFx(alvoFx(e.clientX, e.clientY, arrFx.k));
+});
+document.addEventListener('pointerup', (e) => {
+  if (!arrFx) return;
+  const a = arrFx; arrFx = null; const f = $('fantasma'); if (f) f.remove(); marcarAlvoFx(null);
+  if (a.arrastando) { const al = alvoFx(e.clientX, e.clientY, a.k); if (al) aplicarFx(a.k, al.d); else aviso('Solte em cima de um clipe ou corte da linha do tempo'); return; }
+  if (!a.mexeu && e.target.closest('.fx-card')) aplicarFx(a.k, null);
+});
+document.addEventListener('pointercancel', () => { if (arrFx) { arrFx = null; const f = $('fantasma'); if (f) f.remove(); marcarAlvoFx(null); } });
+
+// ---------- v7.26: Lumetri (painel de cor) ----------
+let abaProps = 'controles';
+function abasProps() {
+  const a = (k, rot) => `<button class="aba${abaProps === k ? ' on' : ''}" data-abap="${k}"><span>${rot}</span>${abaProps === k ? '<i class="ham" style="font-style:normal">≡</i>' : ''}</button>`;
+  const html = a('controles', 'Controles de efeito') + a('lumetri', 'Lumetri');
+  if (html !== abasProps.ult) { $('abas-props').innerHTML = html; abasProps.ult = html; }
+}
+$('abas-props').addEventListener('click', (e) => { const b = e.target.closest('[data-abap]'); if (b && abaProps !== b.dataset.abap) { abaProps = b.dataset.abap; props(); } });
+['lb', 'lc', 'lv'].forEach((s) => secAbertas.add(s)); // seções do Lumetri começam abertas
+const GRAD = { temperatura: 'linear-gradient(90deg,#3c8cff,#8a8a8a 50%,#ffa535)', tonalidade: 'linear-gradient(90deg,#3fd14a,#8a8a8a 50%,#e24ae0)', saturacao: 'linear-gradient(90deg,#8a8a8a,#e8453c)', vibracao: 'linear-gradient(90deg,#8a8a8a,#e8453c)', exposicao: 'linear-gradient(90deg,#111,#fff)', brilho: 'linear-gradient(90deg,#111,#fff)', brancos: 'linear-gradient(90deg,#666,#fff)', pretos: 'linear-gradient(90deg,#000,#777)', realces: 'linear-gradient(90deg,#666,#eee)', sombras: 'linear-gradient(90deg,#000,#888)' };
+function barraLum(rot, k, valor, min, max, passo, fmt) {
+  FMTB['cor:' + k] = fmt;
+  return `<div class="barra lum"><span>${rot}</span><input type="range" class="trilha" style="--g:${GRAD[k] || '#56565c'}" data-c="cor:${k}" min="${min}" max="${max}" step="${passo}" value="${valor}" title="Duplo clique volta pro zero"><output>${fmt(valor)}</output></div>`;
+}
+function lumetri(el) {
+  const its = selecionados().filter((s) => s.tipo === 'trecho' || s.tipo === 'sobre');
+  if (!its.length) { el.innerHTML = `<p class="vazio">(nenhum clipe selecionado)</p><p class="dica">Selecione um trecho do vídeo (V1) ou um clipe por cima (V2+) pra mexer na cor.</p><div class="linha-botoes"><button data-acao="lum-agulha">Selecionar o clipe na agulha</button></div>`; return; }
+  const o = itemDe(its[0]), c = { ...COR0, ...(o.cor || {}) }, f100 = (v) => (v * 100).toFixed(1), fsin = (v) => (v > 0 ? '+' : '') + (v * 100).toFixed(0);
+  const nome = its.length > 1 ? `${its.length} clipes` : `${esc(o.midia)} · ${its[0].tipo === 'trecho' ? 'V1' : 'V' + ((o.pista || 0) + 2)}`, atual = filtroDe(o.cor);
+  el.innerHTML = `<div class="lum-alvo">Clipe: <b>${nome}</b></div>
+    <label>Filtro pronto<select data-lum-preset><option value="nenhum" ${atual === 'nenhum' ? 'selected' : ''}>Nenhum</option>${Object.entries(FILTROS).map(([k, d]) => `<option value="${k}" ${atual === k ? 'selected' : ''}>${d[0]}</option>`).join('')}${atual === '' ? '<option value="" selected>Personalizado</option>' : ''}</select></label>
+    ${sec('lb', 'Básico', '<p class="dica" style="margin:0">Cor</p>' + barraLum('Temperatura', 'temperatura', c.temperatura, -1, 1, 0.01, f100) + barraLum('Tonalidade', 'tonalidade', c.tonalidade, -1, 1, 0.01, f100) + barraLum('Saturação', 'saturacao', c.saturacao, 0, 2, 0.01, f100)
+      + '<p class="dica" style="margin:4px 0 0">Luz</p>' + barraLum('Exposição', 'exposicao', c.exposicao, -1, 1, 0.01, (v) => (v > 0 ? '+' : '') + (+v * 1.5).toFixed(2)) + barraLum('Contraste', 'contraste', c.contraste, 0.5, 1.5, 0.01, (v) => ((v - 1) * 200).toFixed(0))
+      + barraLum('Realces', 'realces', c.realces, -1, 1, 0.01, fsin) + barraLum('Sombras', 'sombras', c.sombras, -1, 1, 0.01, fsin) + barraLum('Brancos', 'brancos', c.brancos, -1, 1, 0.01, fsin) + barraLum('Pretos', 'pretos', c.pretos, -1, 1, 0.01, fsin)
+      + barraLum('Brilho', 'brilho', c.brilho, -0.3, 0.3, 0.01, fsin))}
+    ${sec('lc', 'Criativo', barraLum('Vibração', 'vibracao', c.vibracao, -1, 1, 0.01, fsin) + barraLum('Nitidez', 'nitidez', c.nitidez, -1, 1, 0.01, fsin) + barraLum('Desbotado', 'desbotado', c.desbotado, 0, 1, 0.01, (v) => (v * 100).toFixed(0)))}
+    ${sec('lv', 'Vinheta', barraLum('Quantidade', 'vinheta', c.vinheta, 0, 1, 0.01, (v) => (v * 100).toFixed(0)))}
+    <div class="linha-botoes"><button data-acao="cor-zerar" ${its.some((s) => (itemDe(s) || {}).cor) ? '' : 'disabled'}>Redefinir</button></div>
+    <p class="dica">Duplo clique numa barra volta ela pro normal.${its.length > 1 ? ' Mexe em todos os selecionados.' : ''}</p>`;
+}
+function setCor(o, k, v) { const cor = { ...(o.cor || {}) }; if (Math.abs(v - COR0[k]) < 1e-9) delete cor[k]; else cor[k] = v; if (Object.keys(cor).length) o.cor = cor; else delete o.cor; }
+
+// ---------- v7.26: painéis redimensionáveis (Exibir > Painéis no tamanho padrão volta) ----------
+const CHAVE_LAYOUT = 'kbeditor:layout';
+let layoutTam = (() => { try { return JSON.parse(localStorage.getItem(CHAVE_LAYOUT) || '{}') || {}; } catch (e) { return {}; } })();
+const largo = () => innerWidth > 1100;
+function limiteLayout(k, v) {
+  const W = innerWidth - 8 - 10, H = innerHeight - 8, ce = layoutTam.ce || 270, cd = layoutTam.cd || 320;
+  const lim = { ce: [180, Math.min(620, W - 360 - cd)], cd: [240, Math.min(660, W - 360 - ce)], lt: [150, H - 38 - 9 - 220] }[k];
+  return Math.round(Math.min(Math.max(v, lim[0]), Math.max(lim[0], lim[1])));
+}
+function aplicarLayout() { const s = $('app').style; for (const k of ['ce', 'cd', 'lt']) { if (layoutTam[k]) s.setProperty('--' + k, limiteLayout(k, layoutTam[k]) + 'px'); else s.removeProperty('--' + k); } }
+function guardarLayout() { try { if (Object.keys(layoutTam).length) localStorage.setItem(CHAVE_LAYOUT, JSON.stringify(layoutTam)); else localStorage.removeItem(CHAVE_LAYOUT); } catch (e) { } }
+function layoutPadrao() { layoutTam = {}; aplicarLayout(); guardarLayout(); aviso('Painéis no tamanho padrão'); }
+let arrDiv = null;
+document.querySelectorAll('.divisoria').forEach((d) => {
+  const k = d.dataset.div;
+  d.addEventListener('pointerdown', (e) => {
+    if (e.button > 0 || !largo()) return; e.preventDefault();
+    const caixa = k === 'ce' ? $('sons') : k === 'cd' ? $('lado-d') : document.querySelector('.caixa.tl'), r = caixa.getBoundingClientRect();
+    arrDiv = { d, x0: e.clientX, y0: e.clientY, v0: k === 'lt' ? r.height : r.width };
+    d.setPointerCapture(e.pointerId); d.classList.add('ativa'); document.body.classList.add('arrastando-div', k === 'lt' ? 'lin' : 'col');
+  });
+  d.addEventListener('pointermove', (e) => {
+    if (!arrDiv || arrDiv.d !== d) return;
+    const { x0, y0, v0 } = arrDiv;
+    layoutTam[k] = limiteLayout(k, k === 'ce' ? v0 + (e.clientX - x0) : k === 'cd' ? v0 - (e.clientX - x0) : v0 - (e.clientY - y0));
+    aplicarLayout();
+  });
+  const fim = () => { if (!arrDiv || arrDiv.d !== d) return; arrDiv = null; d.classList.remove('ativa'); document.body.classList.remove('arrastando-div', 'lin', 'col'); guardarLayout(); };
+  d.addEventListener('pointerup', fim); d.addEventListener('pointercancel', fim);
+  d.addEventListener('dblclick', () => { delete layoutTam[k]; aplicarLayout(); guardarLayout(); aviso('Tamanho padrão'); });
+});
+addEventListener('resize', aplicarLayout);
+aplicarLayout();
+function encaixarTela() { // player do tamanho do painel (no PC): a tela cresce quando a linha do tempo diminui
+  const tl = $('tela'), pl = document.querySelector('.player');
+  if (!largo() || pl.classList.contains('cheia')) { if (tl.style.width) { tl.style.width = ''; tl.style.maxWidth = ''; } return; }
+  const pa = $('palco'), w = pa.clientWidth - 16, hh = pa.clientHeight - 16; if (w <= 0 || hh <= 0) return;
+  tl.style.maxWidth = 'none'; tl.style.width = Math.max(40, Math.floor(Math.min(w, hh * FW() / FH()))) + 'px';
+}
+new ResizeObserver(encaixarTela).observe($('palco'));
+document.addEventListener('pointerdown', (e) => { // painel ativo com a borda azul, como o Premiere
+  const c = e.target.closest('.caixa'); if (!c || c.classList.contains('ativo')) return;
+  document.querySelectorAll('.caixa.ativo').forEach((x) => x.classList.remove('ativo')); c.classList.add('ativo');
+}, true);
+
+// ---------- v7.26: menus (barra estilo Premiere, ☰ no celular, botão direito, seletor de fonte) ----------
+let menuDe = null; // menu da barra aberto
+function fecharMenus(nivel = 0) {
+  document.querySelectorAll('.menu-pop').forEach((m) => { if (+m.dataset.nivel >= nivel) m.remove(); });
+  if (!nivel) { menuDe = null; document.querySelectorAll('#menubar button.on').forEach((b) => b.classList.remove('on')); }
+}
+function abrirMenu(itens, x, y, nivel = 0, ancora = null) { // itens: {rot, tecla, fn, off, marcado, sub, estilo, mostrar} | '-' | {titulo}
+  fecharMenus(nivel);
+  const lim = []; for (const it of itens) { if (!it || (it !== '-' && it.mostrar === false)) continue; if (it === '-' && (!lim.length || lim[lim.length - 1] === '-')) continue; lim.push(it); }
+  while (lim[lim.length - 1] === '-') lim.pop();
+  if (!lim.length) return null;
+  const m = document.createElement('div'); m.className = 'menu-pop'; m.dataset.nivel = nivel; m.setAttribute('role', 'menu');
+  m.innerHTML = lim.map((it, j) => it === '-' ? '<div class="sep"></div>' : it.titulo ? `<div class="tit">${esc(it.titulo)}</div>`
+    : `<button class="mi" role="menuitem" data-j="${j}" ${it.off ? 'disabled' : ''}><span class="ck">${it.marcado ? '✓' : ''}</span><span class="rt"${it.estilo ? ` style="${esc(it.estilo)}"` : ''}>${esc(it.rot)}</span><span class="tc2">${esc(it.tecla || '')}</span><span>${it.sub ? '▸' : ''}</span></button>`).join('');
+  document.body.appendChild(m);
+  const W = m.offsetWidth, H = m.offsetHeight; let l = x, t = y;
+  if (ancora) { const r = ancora.getBoundingClientRect(); l = r.right - 2; t = r.top - 4; if (l + W > innerWidth - 4) l = r.left - W + 2; }
+  else if (t + H > innerHeight - 4 && y - H >= 4) t = y - H; // não cabe embaixo: abre pra cima do ponteiro (como o menu do Windows)
+  l = Math.max(4, Math.min(l, innerWidth - W - 4)); t = Math.max(4, Math.min(t, innerHeight - H - 4));
+  m.style.left = l + 'px'; m.style.top = t + 'px'; m.style.maxHeight = (innerHeight - t - 4) + 'px'; // fonte que carrega depois não empurra pra fora da tela
+  const ativar = (b) => {
+    const it = lim[+b.dataset.j]; if (!it || it.off) return;
+    if (it.sub) { m.querySelectorAll('.mi.aberto').forEach((z) => z.classList.remove('aberto')); b.classList.add('aberto'); abrirMenu(typeof it.sub === 'function' ? it.sub() : it.sub, 0, 0, nivel + 1, b); return; }
+    fecharMenus(); if (it.fn) it.fn();
+  };
+  m.addEventListener('click', (e) => { const b = e.target.closest('.mi'); if (b) ativar(b); });
+  m.addEventListener('pointerover', (e) => {
+    if (e.pointerType !== 'mouse') return; const b = e.target.closest('.mi'); if (!b || b.classList.contains('aberto')) return;
+    const it = lim[+b.dataset.j]; clearTimeout(abrirMenu.t);
+    if (it && it.sub && !it.off) abrirMenu.t = setTimeout(() => ativar(b), 130);
+    else { m.querySelectorAll('.mi.aberto').forEach((z) => z.classList.remove('aberto')); fecharMenus(nivel + 1); }
+  });
+  return m;
+}
+document.addEventListener('pointerdown', (e) => { if (document.querySelector('.menu-pop') && !e.target.closest('.menu-pop, #menubar button, #bt-hamb')) fecharMenus(); }, true);
+addEventListener('resize', () => fecharMenus());
+$('rolagem').addEventListener('scroll', () => fecharMenus());
+const modoPC = () => DADOS.pc_projeto !== undefined;
+const nomeCmd = (c) => (typeof c.nome === 'function' ? c.nome() : c.nome);
+const CMD = {
+  importar: { nome: 'Importar mídia...', teclas: ['Ctrl+I', 'Ctrl+O'], g: 'Arquivo', fn: () => $('arq-midia').click(), global: true },
+  salvar: { nome: () => (modoPC() ? 'Salvar' : ($('bt-baixar').textContent || '').trim() || 'Baixar projeto'), ajuda: 'Salvar (no app e no site) / baixar o projeto', teclas: ['Ctrl+S'], g: 'Arquivo', fn: salvarProjeto, global: true },
+  sincronizar: { nome: 'Sincronizar com o GitHub', g: 'Arquivo', fn: () => $('pc-sync').click(), mostrar: () => !$('pc-sync').hidden },
+  voltar: { nome: 'Voltar pros projetos', g: 'Arquivo', fn: () => $('bt-menu').click(), mostrar: () => !$('bt-menu').hidden },
+  desfazer: { nome: 'Desfazer', teclas: ['Ctrl+Z'], g: 'Editar', fn: desfazer, ativo: () => pilhaD.length > 0, global: true },
+  refazer: { nome: 'Refazer', teclas: ['Ctrl+Shift+Z', 'Ctrl+Y'], g: 'Editar', fn: refazer, ativo: () => pilhaR.length > 0, global: true },
+  recortar: { nome: 'Recortar', teclas: ['Ctrl+X'], g: 'Editar', fn: recortar, ativo: temSel },
+  copiar: { nome: 'Copiar', teclas: ['Ctrl+C'], g: 'Editar', fn: () => copiar(), ativo: temSel },
+  colar: { nome: 'Colar na agulha', teclas: ['Ctrl+V'], g: 'Editar', fn: () => colar(), ativo: () => !!prancheta },
+  duplicar: { nome: 'Duplicar', teclas: ['Ctrl+Shift+D'], g: 'Editar', fn: duplicar, ativo: temSel },
+  apagar: { nome: 'Apagar', teclas: ['Delete', 'Backspace'], g: 'Editar', fn: () => apagar(), ativo: temSel },
+  apagarRipple: { nome: 'Apagar e fechar o vazio', teclas: ['Shift+Delete', 'Shift+Backspace'], g: 'Editar', fn: () => apagar(true), ativo: temSel },
+  selTudo: { nome: 'Selecionar tudo (do mesmo tipo)', teclas: ['Ctrl+A'], g: 'Editar', fn: () => selecionarTodos() },
+  desmarcar: { nome: 'Desmarcar tudo', teclas: ['Ctrl+Shift+A'], g: 'Editar', fn: () => { sel = null; multi = []; tudo(); } },
+  cortar: { nome: 'Cortar na agulha', teclas: ['Ctrl+K', 'Ctrl+B'], g: 'Clipe', fn: () => dividir() },
+  aparaIni: { nome: 'Aparar o início até a agulha', teclas: ['Q'], g: 'Clipe', fn: () => aparar('ini') },
+  aparaFim: { nome: 'Aparar o fim até a agulha', teclas: ['W'], g: 'Clipe', fn: () => aparar('fim') },
+  vinculo: { nome: () => (selecionados().some((s) => (itemDe(s) || {}).vinculo) ? 'Agrupar vídeo e som' : 'Desagrupar vídeo e som'), ajuda: 'Agrupar / desagrupar vídeo e som', teclas: ['Ctrl+L'], g: 'Clipe', fn: alternarVinculo, ativo: temSel },
+  desativar: { nome: 'Ativar / desativar', teclas: ['H', 'Shift+E'], g: 'Clipe', fn: alternarDesativado, ativo: temSel },
+  mudo: { nome: 'Sem som / com som', g: 'Clipe', fn: alternarMudo, ativo: temSel },
+  transPadrao: { nome: 'Transição padrão (dissolver)', teclas: ['Ctrl+D'], g: 'Clipe', fn: transicaoPadrao },
+  ferSel: { nome: 'Ferramenta seleção', teclas: ['V'], g: 'Ferramentas', fn: () => mudarFerramenta('selecao'), marcado: () => ferramenta === 'selecao' },
+  ferNav: { nome: 'Ferramenta navalha', teclas: ['C'], g: 'Ferramentas', fn: () => mudarFerramenta('navalha'), marcado: () => ferramenta === 'navalha' },
+  ima: { nome: 'Ímã (encaixar)', teclas: ['S'], g: 'Ferramentas', fn: alternarIma, marcado: () => imaLigado },
+  varios: { nome: 'Selecionar vários com toque', g: 'Ferramentas', fn: () => $('bt-varios').click(), marcado: () => modoVarios },
+  addTexto: { nome: 'Texto na agulha', g: 'Sequência', fn: addLegenda },
+  fecharVazios: { nome: 'Fechar todos os vazios', g: 'Sequência', fn: fecharTodosVazios, ativo: () => P.trechos.some((t) => vazioAntes(t) > 0) },
+  tocar: { nome: 'Tocar / pausar', teclas: ['Espaço'], g: 'Reprodução', fn: () => (tocando || reverso ? parar() : tocar()) },
+  jTras: { nome: 'Tocar pra trás (cada J acelera)', teclas: ['J'], g: 'Reprodução', fn: teclaJ },
+  kParar: { nome: 'Parar', teclas: ['K'], g: 'Reprodução', fn: teclaK },
+  lFrente: { nome: 'Tocar pra frente', teclas: ['L'], g: 'Reprodução', fn: teclaL },
+  qAnt: { nome: 'Voltar 1 quadro', teclas: ['←'], g: 'Reprodução', fn: () => passoQuadro(-1) },
+  qProx: { nome: 'Avançar 1 quadro', teclas: ['→'], g: 'Reprodução', fn: () => passoQuadro(1) },
+  q5Ant: { nome: 'Voltar 5 quadros', teclas: ['Shift+←'], g: 'Reprodução', fn: () => passoQuadro(-5) },
+  q5Prox: { nome: 'Avançar 5 quadros', teclas: ['Shift+→'], g: 'Reprodução', fn: () => passoQuadro(5) },
+  irAnt: { nome: 'Ponto de edição anterior', teclas: ['↑'], g: 'Reprodução', fn: () => irEdicao(-1) },
+  irProx: { nome: 'Próximo ponto de edição', teclas: ['↓'], g: 'Reprodução', fn: () => irEdicao(1) },
+  inicio: { nome: 'Ir pro início', teclas: ['Home'], g: 'Reprodução', fn: () => { parar(); irPara(0); } },
+  fim: { nome: 'Ir pro fim', teclas: ['End'], g: 'Reprodução', fn: () => { parar(); irPara(linha().total); } },
+  cheia: { nome: 'Tela cheia do player', teclas: ['F', 'Ctrl+`'], g: 'Exibir', fn: () => telaCheia() },
+  zMais: { nome: 'Aproximar a linha do tempo', teclas: ['='], g: 'Exibir', fn: () => zoom(pxs * 1.3) },
+  zMenos: { nome: 'Afastar a linha do tempo', teclas: ['-'], g: 'Exibir', fn: () => zoom(pxs / 1.3) },
+  ajustar: { nome: 'Ajustar a linha do tempo à tela', teclas: ['\\'], g: 'Exibir', fn: ajustarTimeline },
+  painelEfeitos: { nome: 'Navegador de efeitos', g: 'Exibir', fn: () => { abaSons = 'efeitos'; sons(); } },
+  painelLumetri: { nome: 'Lumetri (cor)', g: 'Exibir', fn: () => { abaProps = 'lumetri'; props(); } },
+  layoutPadrao: { nome: 'Painéis no tamanho padrão', g: 'Exibir', fn: layoutPadrao, mostrar: largo },
+  atalhos: { nome: 'Atalhos do teclado', teclas: ['Ctrl+Alt+K', 'F1'], g: 'Ajuda', fn: () => janelaAtalhos(), global: true },
+  sobre: { nome: 'Sobre o Zaza Edit', g: 'Ajuda', fn: () => janelaSobre() },
+};
+const TECLA = new Map(); for (const [id, c] of Object.entries(CMD)) for (const t of c.teclas || []) TECLA.set(t, { id, ...c });
+function C(id, extra) { const c = CMD[id]; return { rot: nomeCmd(c), tecla: (c.teclas || [])[0], fn: c.fn, off: c.ativo ? !c.ativo() : false, marcado: c.marcado ? c.marcado() : false, mostrar: c.mostrar ? !!c.mostrar() : true, ...(extra || {}) }; }
+function alvoTransMenu() { return sel && sel.tipo === 'trecho' && multi.length < 2 ? sel.i : corteMaisPerto(T); }
+function subTransicao(i) {
+  if (i == null) i = alvoTransMenu(); const t = P.trechos[i];
+  if (!t) return [{ rot: 'Precisa de dois trechos encostados', off: true }];
+  const atual = (t.transicao || {}).tipo || '', tipos = i === 0 ? ['escurecer'] : Object.keys(TRANS);
+  return [{ titulo: i === 0 ? 'Abertura do vídeo' : `Corte ${i} → ${i + 1}` }, { rot: 'Nenhuma (corte seco)', marcado: !atual, fn: () => porTransicao(i, '') }].concat(tipos.map((k) => ({ rot: TRANS[k][0], marcado: atual === k, fn: () => porTransicao(i, k) })));
+}
+function subFiltro(alvos) { alvos = alvos || alvosCor(); const atual = alvos.length === 1 ? filtroDe((itemDe(alvos[0]) || {}).cor) : null; return [{ rot: 'Nenhum', marcado: atual === 'nenhum', fn: () => aplicarFiltro(alvos, 'nenhum') }].concat(Object.entries(FILTROS).map(([k, d]) => ({ rot: d[0], marcado: atual === k, fn: () => aplicarFiltro(alvos, k) }))); }
+function subEfeitoTrecho(alvos) { alvos = alvos || alvosCor(); const o = alvos.length === 1 ? itemDe(alvos[0]) || {} : {}; return Object.entries(FX_TRECHO).map(([k, d]) => ({ rot: d[0], marcado: k === 'aproximar' || k === 'afastar' ? (o.movimento || {}).tipo === k : k === 'balanco' ? !!o.balanco : k === 'congelar' ? !!o.congelar : !!o.espelhar, fn: () => efeitoTrecho(k, alvos) })); }
+const NOMES_MENU = { arquivo: 'Arquivo', editar: 'Editar', clipe: 'Clipe', sequencia: 'Sequência', exibir: 'Exibir', ajuda: 'Ajuda' };
+const MENUS = {
+  arquivo: () => [C('importar'), C('salvar'), C('sincronizar'), '-', C('voltar')],
+  editar: () => [C('desfazer'), C('refazer'), '-', C('recortar'), C('copiar'), C('colar'), C('duplicar'), '-', C('apagar'), C('apagarRipple'), '-', C('selTudo'), C('desmarcar')],
+  clipe: () => [C('cortar'), C('aparaIni'), C('aparaFim'), '-', C('vinculo'), C('desativar'), C('mudo'), '-', C('transPadrao'), { rot: 'Transição de entrada', sub: () => subTransicao() }, { rot: 'Filtro de cor', sub: () => subFiltro() }, { rot: 'Efeito no trecho', sub: () => subEfeitoTrecho() }, C('painelLumetri', { rot: 'Abrir no Lumetri' })],
+  sequencia: () => [C('ferSel'), C('ferNav'), C('ima'), C('varios'), '-', C('addTexto'), { rot: 'Efeito na agulha', sub: () => Object.entries(FX).map(([k, d]) => ({ rot: d.nome, fn: () => addEfeito(k) })) }, '-', C('fecharVazios'), C('irAnt'), C('irProx')],
+  exibir: () => [C('tocar'), C('inicio'), C('fim'), '-', C('zMais'), C('zMenos'), C('ajustar'), '-', C('cheia'), '-', C('painelEfeitos'), C('painelLumetri'), C('layoutPadrao')],
+  ajuda: () => [C('atalhos'), C('sobre')],
+};
+function abrirMenuBarra(nome, b) { fecharMenus(); menuDe = nome; b.classList.add('on'); const r = b.getBoundingClientRect(); abrirMenu(MENUS[nome](), r.left, r.bottom + 2); }
+$('menubar').addEventListener('click', (e) => { const b = e.target.closest('button[data-menu]'); if (!b) return; if (menuDe === b.dataset.menu) return fecharMenus(); abrirMenuBarra(b.dataset.menu, b); });
+$('menubar').addEventListener('pointerover', (e) => { const b = e.target.closest('button[data-menu]'); if (b && menuDe && menuDe !== b.dataset.menu) abrirMenuBarra(b.dataset.menu, b); });
+$('bt-hamb').onclick = () => { if (document.querySelector('.menu-pop')) return fecharMenus(); const r = $('bt-hamb').getBoundingClientRect(); abrirMenu(Object.entries(NOMES_MENU).map(([k, rot]) => ({ rot, sub: MENUS[k] })), r.left, r.bottom + 2); };
+
+// botão direito: menu próprio (clipe, vazio da timeline, mídia, player); campo de texto mantém o do sistema
+function itensCtx(e) {
+  const t = e.target;
+  const bl = t.closest('#trilho .bloco'), mk = t.closest('#trilho .trans'), it = t.closest('.item-midia');
+  if (mk) { abrirMenuTrans(+mk.dataset.trans, mk); return null; }
+  if (bl) {
+    const tipo = bl.dataset.tipo, i = +bl.dataset.i, tempo = tempoDoPonteiro(e);
+    if (!selecionados().some((s) => s.tipo === tipo && s.i === i)) { sel = { tipo, i }; multi = []; tudo(); }
+    const o = itemDe(sel) || {}, video = sel.tipo === 'trecho' || sel.tipo === 'sobre', vz = sel.tipo === 'trecho' ? vazioAntes(o) : 0;
+    const s1 = multi.length < 2;
+    return [
+      { rot: 'Cortar aqui', tecla: 'C', fn: () => dividir(tempo, { tipo, i }), mostrar: s1 && tipo !== 'balao' }, C('cortar'), C('aparaIni'), C('aparaFim'), '-',
+      C('copiar'), C('recortar'), C('duplicar'), C('colar'), '-',
+      C('apagar'), C('apagarRipple', { mostrar: sel.tipo === 'trecho' }), { rot: `Fechar o vazio antes (${curto(vz)})`, fn: () => fecharVazio(sel.i), mostrar: vz > 0 }, '-',
+      C('vinculo', { mostrar: video || !!o.vinculo }), C('desativar', { mostrar: sel.tipo !== 'trecho' }), C('mudo', { mostrar: video && temSom(o) && !o.vinculo, rot: o.mudo ? 'Com som' : 'Sem som' }), '-',
+      { rot: 'Transição de entrada', sub: () => subTransicao(sel.i), mostrar: sel.tipo === 'trecho' && s1 },
+      { rot: 'Filtro de cor', sub: () => subFiltro(selecionados().filter((s) => s.tipo === 'trecho' || s.tipo === 'sobre')), mostrar: video },
+      { rot: 'Efeito no trecho', sub: () => subEfeitoTrecho(selecionados()), mostrar: video },
+      { rot: 'Abrir no Lumetri', fn: () => { abaProps = 'lumetri'; props(); }, mostrar: video },
+    ];
+  }
+  if (t.closest('#trilho')) {
+    const tempo = Math.max(0, tempoDoPonteiro(e)), k = vazioEm(tempo);
+    return [
+      { rot: `Colar aqui (${curto(tempo)})`, tecla: 'Ctrl+V', fn: () => { parar(); irPara(tempo); colar(tempo); }, off: !prancheta },
+      { rot: 'Fechar este vazio', fn: () => fecharVazio(k), mostrar: k >= 0 }, C('fecharVazios', { mostrar: k < 0 && P.trechos.some((x) => vazioAntes(x) > 0) }),
+      '-', { rot: 'Texto aqui', fn: () => { parar(); irPara(tempo); addLegenda(); } }, { rot: 'Efeito aqui', sub: () => Object.entries(FX).map(([f, d]) => ({ rot: d.nome, fn: () => addEfeito(f, tempo) })) },
+      '-', C('selTudo'), C('ajustar'), C('ima'),
+    ];
+  }
+  if (it) {
+    const nome = it.dataset.midia, m = M[nome] || {}, usada = midiaUsada(nome);
+    return [
+      { titulo: nome },
+      { rot: 'Adicionar no fim do vídeo', fn: () => inserirNoVideoEm(nome, linha().total), mostrar: m.tipo !== 'audio' },
+      { rot: 'Inserir na agulha (V1)', fn: () => inserirNoVideoEm(nome, T), mostrar: m.tipo !== 'audio' },
+      { rot: 'Por cima na agulha (V2)', fn: () => addSobre(nome, T), mostrar: m.tipo !== 'audio' },
+      { rot: m.tipo === 'video' ? 'Só o som na agulha' : 'Na agulha (faixa de áudio)', fn: () => addSfx(nome, T), mostrar: m.tipo !== 'imagem' },
+      { rot: 'Ouvir', fn: () => { const seg = (m.mapa || [])[0]; garantirAudio(); tocarSom(nome, 1, seg ? seg.a : 0, seg ? Math.min(seg.b, seg.a + 12) : null); }, mostrar: m.tipo !== 'imagem' },
+      '-', { rot: usada ? 'Apagar do projeto (está em uso)' : 'Apagar do projeto', fn: () => tirarMidia(nome), off: usada },
+    ];
+  }
+  if (t.closest('.player')) return [C('tocar'), C('inicio'), C('fim'), '-', C('cheia')];
+  return [C('desfazer'), C('refazer'), '-', C('colar'), '-', C('importar'), C('atalhos')];
+}
+document.addEventListener('contextmenu', (e) => {
+  if (e.target.closest('input, textarea, select, [contenteditable]')) return; // texto: menu do sistema (copiar/colar)
+  e.preventDefault();
+  if (e.target.closest('.menu-pop')) return;
+  fecharMenus(); fecharMenuTrans();
+  const itens = itensCtx(e); if (itens) abrirMenu(itens, e.clientX, e.clientY);
+});
+
+// janela de atalhos (Ajuda > Atalhos do teclado)
+function fecharJanela() { const j = $('janela'); if (j) j.remove(); }
+function abrirJanela(titulo, corpo, nota, busca) {
+  fecharMenus(); fecharJanela();
+  const j = document.createElement('div'); j.className = 'janela-fundo'; j.id = 'janela';
+  j.innerHTML = `<div class="janela" role="dialog" aria-modal="true" aria-label="${esc(titulo)}"><header><h2>${esc(titulo)}</h2>${busca ? '<input type="search" placeholder="Procurar atalho..." aria-label="Procurar atalho">' : ''}<button class="icone" data-fechar title="Fechar (Esc)" aria-label="Fechar">✕</button></header><div class="corpo">${corpo}</div>${nota ? `<p class="nota">${nota}</p>` : ''}</div>`;
+  document.body.appendChild(j);
+  j.addEventListener('click', (e) => { if (e.target === j || e.target.closest('[data-fechar]')) fecharJanela(); });
+  const inp = j.querySelector('input[type=search]');
+  if (inp) { inp.addEventListener('input', () => { const qq = inp.value.trim().toLowerCase(); j.querySelectorAll('.at').forEach((a) => { a.hidden = qq && !a.textContent.toLowerCase().includes(qq); }); j.querySelectorAll('section').forEach((s) => { s.hidden = ![...s.querySelectorAll('.at')].some((a) => !a.hidden); }); }); setTimeout(() => inp.focus(), 0); }
+}
+function janelaAtalhos() {
+  const grupos = {}, add = (g, nome, teclas) => (grupos[g] = grupos[g] || []).push([nome, teclas]);
+  for (const c of Object.values(CMD)) if (c.teclas) add(c.g, c.ajuda || nomeCmd(c), c.teclas);
+  add('Reprodução', 'Quadro a quadro (segure K)', ['K+J', 'K+L']);
+  add('Exibir', 'Zoom da linha do tempo', ['Ctrl+roda do mouse']);
+  add('Geral', 'Juntar na seleção', ['Ctrl+clique', 'Shift+clique']);
+  add('Geral', 'Menu do clipe, da mídia ou da linha do tempo', ['Botão direito']);
+  add('Geral', 'Fechar menu / navalha / desmarcar', ['Esc']);
+  const ordem = ['Arquivo', 'Editar', 'Clipe', 'Ferramentas', 'Reprodução', 'Exibir', 'Ajuda', 'Geral'];
+  const kb = (t) => t === '=' ? '<kbd>=</kbd> ou <kbd>+</kbd>' : t.split('+').map((p) => `<kbd>${esc(p)}</kbd>`).join('+');
+  const corpo = ordem.filter((g) => grupos[g]).map((g) => `<section><h3>${g}</h3>${grupos[g].map(([n, ts]) => `<div class="at"><span>${esc(n)}</span><span>${ts.map(kb).join(' <span style="color:var(--fraco)">ou</span> ')}</span></div>`).join('')}</section>`).join('');
+  abrirJanela('Atalhos do teclado', corpo, 'Padrão do Premiere Pro (Windows). Mudou nesta versão: Ctrl+D agora põe a transição padrão (duplicar virou Ctrl+Shift+D); Ctrl+K corta (Ctrl+B continua); Shift+Delete apaga fechando o vazio.', true);
+}
+function janelaSobre() { abrirJanela('Zaza Edit', '<p style="margin:0 0 8px">Editor de vídeo do Zaza: legendas, efeitos, cor e o render final pelo King Bot.</p><p class="dica" style="margin:0">Menus e atalhos no padrão do Premiere. Ajuda &gt; Atalhos do teclado (Ctrl+Alt+K) mostra todos.</p>'); }
 
 // ---------- botões e teclado ----------
 $('bt-play').onclick = () => (tocando ? parar() : tocar());
 $('bt-desfazer').onclick = desfazer;
 $('bt-refazer').onclick = refazer;
-$('bt-split').onclick = dividir;
-$('bt-apagar').onclick = apagar;
+$('bt-split').onclick = () => dividir();
+$('bt-apagar').onclick = () => apagar();
+$('bt-ini').onclick = () => { parar(); irPara(0); };
+$('bt-fim').onclick = () => { parar(); irPara(linha().total); };
+$('bt-qant').onclick = () => passoQuadro(-1);
+$('bt-qprox').onclick = () => passoQuadro(1);
+$('bt-fsel').onclick = () => mudarFerramenta('selecao');
+$('bt-fnav').onclick = () => mudarFerramenta(ferramenta === 'navalha' ? 'selecao' : 'navalha');
+$('bt-fsel').classList.add('on');
 $('bt-duplicar').onclick = duplicar;
 $('bt-cheia').onclick = () => telaCheia();
 $('bt-olho').onclick = alternarDesativado;
@@ -2231,26 +3035,44 @@ $('bt-baixar').onclick = () => {
   ultimoBaixado = JSON.stringify(P);
   aviso('Projeto baixado: manda o arquivo .json no chat');
 };
+/* Atalhos (v7.26): padrão do Premiere Pro no Windows, tabela CMD acima (a mesma da janela Ajuda > Atalhos).
+   comboDe normaliza a tecla: letras pelo código físico, setas viram ← → ↑ ↓, + e numpad viram = e -. */
+function comboDe(e) {
+  let k = e.key;
+  if (/^Key[A-Z]$/.test(e.code)) k = e.code.slice(3);
+  else if (/^Digit\d$/.test(e.code)) k = e.code.slice(5);
+  else if (e.code === 'Backquote') k = '`';
+  else if (k === ' ' || e.code === 'Space') k = 'Espaço';
+  else if (k === 'ArrowLeft') k = '←'; else if (k === 'ArrowRight') k = '→'; else if (k === 'ArrowUp') k = '↑'; else if (k === 'ArrowDown') k = '↓';
+  else if (k === '+' || e.code === 'NumpadAdd') k = '='; else if (k === '_' || e.code === 'NumpadSubtract') k = '-';
+  else if (k && k.length === 1) k = k.toUpperCase();
+  const mods = []; if (e.ctrlKey || e.metaKey) mods.push('Ctrl'); if (e.altKey) mods.push('Alt'); if (e.shiftKey && k !== '=' && k !== '-') mods.push('Shift');
+  return [...mods, k].join('+');
+}
+function escapar() {
+  if ($('janela')) return fecharJanela();
+  if (document.querySelector('.menu-pop')) return fecharMenus();
+  if (!$('menu-trans').hidden) return fecharMenuTrans();
+  if (armado) return desarmar();
+  if (document.querySelector('.player.cheia')) return telaCheia(false);
+  if (ferramenta !== 'selecao') return mudarFerramenta('selecao');
+  if (reverso) return parar();
+  sel = null; multi = []; tudo();
+}
 document.addEventListener('keydown', (e) => {
-  const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
-  if (mod && k === 's') { e.preventDefault(); return $('bt-baixar').onclick(); }
-  if (mod && k === 'o') { e.preventDefault(); return $('arq-midia').click(); }
-  if (mod && k === 'z' && !e.shiftKey) { e.preventDefault(); return desfazer(); }
-  if (mod && ((k === 'z' && e.shiftKey) || k === 'y')) { e.preventDefault(); return refazer(); }
-  if (document.activeElement.matches('textarea, input:not([type=range]):not([type=checkbox]), select')) return;
-  if (e.code === 'Space') { e.preventDefault(); tocando ? parar() : tocar(); }
-  else if (mod && k === 'b') { e.preventDefault(); dividir(); }
-  else if (mod && k === 'd') { e.preventDefault(); duplicar(); }
-  else if (!mod && k === 'f') { telaCheia(); }
-  else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); apagar(); }
-  else if (mod && k === 'a') { e.preventDefault(); selecionarTodos(); }
-  else if (!mod && k === 'h') { alternarDesativado(); }
-  else if (mod && k === 'l') { e.preventDefault(); alternarVinculo(); }
-  else if (!mod && k === 's') { alternarIma(); }
-  else if (e.key === 'Escape') { if (!$('menu-trans').hidden) fecharMenuTrans(); else if (armado) desarmar(); else if (document.querySelector('.player.cheia')) telaCheia(false); else { sel = null; multi = []; tudo(); } }
-  else if (e.key === 'ArrowLeft') { parar(); irPara(T - 1 / FPS); }
-  else if (e.key === 'ArrowRight') { parar(); irPara(T + 1 / FPS); }
+  if (e.key === 'Escape') { if (!document.activeElement.matches('textarea, input[type=text], input[type=number], input[type=search]') || $('janela')) escapar(); else document.activeElement.blur(); return; }
+  if ($('janela')) return; // janela aberta: só o Esc (e o campo de busca dela)
+  const combo = comboDe(e), c = TECLA.get(combo); if (!c) return;
+  const ae = document.activeElement || document.body;
+  if (!c.global && ae.matches('textarea, input:not([type=range]):not([type=checkbox]):not([type=color]), select, [contenteditable]')) return;
+  if (ae.matches('input[type=range]') && /[←→↑↓]|Home|End/.test(combo)) return; // a barra usa as setas
+  e.preventDefault();
+  if (ae.matches('button')) ae.blur();
+  if (e.repeat && ['jTras', 'lFrente', 'ferSel', 'ferNav', 'ima', 'atalhos', 'cheia'].includes(c.id)) return;
+  c.fn(e);
 });
+document.addEventListener('keyup', (e) => { if (e.code === 'KeyK') kSegurado = false; });
+addEventListener('blur', () => { kSegurado = false; fecharMenus(); });
 
 function botaoElo() { // ícone do Ctrl+L: elo partido quando o selecionado está desagrupado
   const s = selecionados().map(itemDe).filter(Boolean), solto = s.some((o) => o.vinculo), b = $('bt-elo');
@@ -2277,6 +3099,8 @@ function sujo() { return JSON.stringify(P) !== ultimoBaixado; }
 })();
 window.addEventListener('beforeunload', (e) => { fecharPendente(); if (sujo()) { e.preventDefault(); e.returnValue = ''; } });
 $('titulo').textContent = P.nome ? P.nome.replace(/_/g, ' ') : 'Zaza Edit';
+$('nome-prog').textContent = 'Programa: ' + (P.nome ? P.nome.replace(/_/g, ' ') : 'Sequência');
+$('nome-seq').textContent = P.nome ? P.nome.replace(/_/g, ' ') : 'Sequência';
 if (/^__TITULO/.test(document.title) || !document.title) document.title = 'Zaza Edit'; // página sem título trocado pelo gerador
 requestAnimationFrame(() => { const L = linha(); pxs = Math.min(300, Math.max(20, ($('rolagem').clientWidth - 40) / Math.max(1, L.total))); $('zoom').value = pxs; tudo(); escalar(); requestAnimationFrame(quadro); });
 
@@ -2742,6 +3566,6 @@ function ligarNuvem() {
 })();
 </script>
 
-<!-- editor v7.25 -->
+<!-- editor v7.26 -->
 </body>
 </html>
