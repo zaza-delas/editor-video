@@ -338,6 +338,51 @@ def html_textos(p):
     return itens
 
 
+
+def _tempo_srt(segundos):
+    """Converte segundos em HH:MM:SS,mmm, arredondados ao milissegundo."""
+    ms = max(0, int(round(float(segundos) * 1000)))
+    horas, ms = divmod(ms, 3_600_000)
+    minutos, ms = divmod(ms, 60_000)
+    segundos, ms = divmod(ms, 1_000)
+    return f"{horas:02d}:{minutos:02d}:{segundos:02d},{ms:03d}"
+
+
+def gerar_legendas_srt(p, saida):
+    """Exporta as legendas visíveis do projeto como SRT UTF-8, sem queimar o texto no vídeo."""
+    estilo_geral = (p.get("estilo") or {}).get("legenda") or {}
+    itens = []
+    for legenda in p.get("legendas", []):
+        if legenda.get("desativado") or pista_oculta(p, "legenda", legenda.get("pista", 0)):
+            continue
+        estilo = {**estilo_geral, **(legenda.get("estilo") or {})}
+        linhas = []
+        if estilo.get("so_pt"):
+            texto = legenda.get("pt") or legenda.get("en")
+            if texto:
+                linhas.append(str(texto))
+        else:
+            if legenda.get("en"):
+                linhas.append(str(legenda["en"]))
+            if legenda.get("pt"):
+                linhas.append(str(legenda["pt"]))
+        texto = "\n".join(
+            linha.replace("\r\n", "\n").replace("\r", "\n").strip()
+            for linha in linhas if linha.strip()
+        ).strip()
+        try:
+            inicio, fim = float(legenda["de"]), float(legenda["ate"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if not texto or not math.isfinite(inicio) or not math.isfinite(fim) or fim <= inicio:
+            continue
+        itens.append((inicio, fim, texto))
+    itens.sort(key=lambda item: (item[0], item[1]))
+    with open(saida, "w", encoding="utf-8", newline="\n") as arquivo:
+        for indice, (inicio, fim, texto) in enumerate(itens, 1):
+            arquivo.write(f"{indice}\n{_tempo_srt(inicio)} --> {_tempo_srt(fim)}\n{texto}\n\n")
+    return len(itens)
+
 def desenhar_textos(p, pasta):
     """Desenha a camada de textos como UMA sequência de PNGs (um por intervalo em que
     o conjunto de textos visíveis não muda) e devolve o caminho de uma lista ffconcat,
