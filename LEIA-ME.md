@@ -273,3 +273,11 @@ Pedido do Zaza: "efeito, filtro e transição são 3 coisas"; granulado escondid
 - App do PC: vídeo com cópia leve toca o som do ORIGINAL (`/pa/<projeto>/<arquivo>?faixa=0`, WAV mono 22 kHz, decodificado a 22 kHz pra gastar menos memória). Enquanto carrega, usa a cópia leve.
 - Som de faixa vinda do servidor (`nome|N`) usa o tempo do arquivo original, sem passar pelo mapa (antes passava e saía no lugar errado).
 - Site (sem o original): buraco na cópia leve fica mudo só no buraco e o som volta no próximo pedaço.
+
+## Zaza Edit v7.36 (08/12/2026): biblioteca de mídia carrega direito (projeto de XML)
+- Causa: o app do PC registrava a mídia da pasta `midia/` uma por uma (esperando a duração de cada arquivo, sem limite de tempo) e o painel só atualizava no fim. Projeto importado de XML abria só com o bruto na Mídia; se um arquivo travava, a lista nunca enchia.
+- Agora: 4 arquivos de cada vez, o painel atualiza conforme cada um chega, e a duração desiste em 10 s (se chegar depois, atualiza sozinha).
+- Som da prévia: no máximo 2 arquivos decodificando juntos (com dezenas de arquivos a página caía).
+- Linha do tempo vazia/`NaN` ao abrir projeto com imagem que ainda não carregou: `durBase`/`durSobre` usam `duracao` quando não tem `ate`, e o zoom inicial não vira NaN.
+- Sons continuam na aba Áudio; vídeos e imagens na Mídia.
+- Teste (Linux, XML do Patrick Jane, 43 arquivos): Mídia 27 itens, Áudio 16, timeline com os clipes, sem erro no console.

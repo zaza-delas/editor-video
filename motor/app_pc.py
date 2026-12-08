@@ -906,21 +906,32 @@ EXTRA_EDITOR = """
     };
   }
   (async function () {
-    let novos = 0;
-    for (const it of ARQUIVOS) {
+    // v7.36: carrega a biblioteca 4 de cada vez e mostra cada arquivo assim que chega (antes era um por um e o
+    // painel só atualizava no fim: projeto importado de XML abria só com o bruto). Arquivo que trava não segura a fila.
+    let novos = 0, redesenho = null;
+    const mostrar = () => {
+      if (redesenho) return;
+      redesenho = setTimeout(() => { redesenho = null; try { if (abaSons === 'midia' || abaSons === 'audio') sons(); desenharTimeline(); } catch (e) { } }, 250);
+    };
+    const um = async (it) => {
       try {
         const base = it.arquivo.replace(/\\.[^.]+$/, '');
         const arqDe = (v) => String((v && typeof v === 'object') ? (v.arquivo || '') : (v || '')).split('/').pop();  // mídia do OmeTV vem como {arquivo, empilhar}
         let nome = Object.keys(P.midia || {}).find(k => arqDe(P.midia[k]) === it.arquivo);
-        if (!nome && M[base]) continue;           // já veio com cópia leve (midias.json)
-        if (nome && M[nome]) continue;
+        if (!nome && M[base]) return;           // já veio com cópia leve (midias.json)
+        if (nome && M[nome]) return;
         if (!nome) nome = nomeLivre(it.arquivo);
         await registrarMidia(nome, it.url, it.tipo, 'midia/' + it.arquivo);
         if (it.escala) for (const el of [els[nome], elsS[nome]]) if (el) el._empK = it.escala;  // cópia leve: recorte do OmeTV em escala
-        novos++;
+        novos++; mostrar();
       } catch (e) { console.error('mídia', it.arquivo, e); }
+    };
+    const fila = ARQUIVOS.slice();
+    await Promise.all(Array.from({ length: Math.min(4, fila.length) }, async () => { while (fila.length) await um(fila.shift()); }));
+    if (novos) {
+      if (!isFinite(pxs)) { try { ajustarTimeline(); } catch (e) { } }
+      tudo();
     }
-    if (novos) { abaSons = 'midia'; tudo(); }
     if (ARQUIVOS.some(a => a.preparando)) aviso('Preparando a cópia leve do vídeo (deixa a edição rápida). Na próxima vez que abrir já vem rápido.');
   })();
 })();

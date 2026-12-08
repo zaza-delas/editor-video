@@ -694,7 +694,7 @@ function validarSel() {
 }
 
 // ---------- linha do tempo ----------
-function durBase(t) { return (M[t.midia] || {}).tipo === 'imagem' ? (t.duracao || 1) : (t.ate - t.de); }
+function durBase(t) { return (M[t.midia] || {}).tipo === 'imagem' || t.ate == null ? (t.duracao || 1) : (t.ate - (t.de || 0)); } // ate vazio: imagem que ainda não carregou
 function durCong(t) { return t.congelar && (M[t.midia] || {}).tipo !== 'imagem' ? Math.max(0, +t.congelar.dur || 0) : 0; }
 // v7.23: o congelar (último quadro parado) conta na duração do trecho; base = parte que anda
 function durTrecho(t) { return durBase(t) + durCong(t); }
@@ -721,7 +721,7 @@ function durSfx(s) { // som sem duracao: até 12 s (a cópia leve do áudio tem 
   const m = M[s.midia] || {}, tot = m.duracao || (s.duracao ? (s.inicio || 0) + s.duracao : 1);
   return Math.max(0.05, Math.min(s.duracao || 99, (s.duracao || m.tipo === 'video' ? tot : Math.min(tot, 12)) - (s.inicio || 0)));
 }
-function durSobre(o) { return (M[o.midia] || {}).tipo === 'imagem' ? (o.duracao || 2) : (o.ate - (o.de || 0)); }
+function durSobre(o) { return (M[o.midia] || {}).tipo === 'imagem' || o.ate == null ? (o.duracao || 2) : (o.ate - (o.de || 0)); }
 // The proxy map only describes encoded preview ranges; it is not the source duration.
 function segmentoCompleto(m) {
   const dur = Number(m && m.duracao);
@@ -888,9 +888,15 @@ function picosDoBuffer(b, porSeg = 40) { // onda pra mídia que veio do computad
   const ref = [...v].sort((a, b) => a - b)[Math.floor(v.length * 0.98)] || 1;
   return v.map((x) => Math.min(100, Math.round(x * 100 / ref)));
 }
-function carregarSom(n) {
+const filaSom = []; let somAtivos = 0; // v7.36: no máximo 2 sons decodificando juntos (projeto de XML com dezenas de arquivos derrubava a página)
+function carregarSom(n) { filaSom.push(n); proximoSom(); }
+function proximoSom() {
+  while (somAtivos < 2 && filaSom.length) { somAtivos++; carregarSomJa(filaSom.shift()).finally(() => { somAtivos--; proximoSom(); }); }
+}
+function carregarSomJa(n) {
   const m = M[n];
-  bytesDe(m.src).then(decodificar).then((b) => {
+  if (!m) return Promise.resolve();
+  return bytesDe(m.src).then(decodificar).then((b) => {
     bufs[n] = b; somOk = true;
     // Se a reprodução começou antes deste áudio terminar de decodificar, ele não foi
     // incluído no primeiro agendamento. Reagenda uma vez após uma pequena janela de
@@ -2545,11 +2551,16 @@ function nomeLivre(arquivo) {
   let n = base, k = 2; while (M[n] || (P.midia && P.midia[n])) n = base + '_' + k++;
   return n;
 }
-function duracaoDe(url, tipo) {
-  return new Promise((ok) => { const e = document.createElement(tipo === 'audio' ? 'audio' : 'video'); e.preload = 'metadata'; e.onloadedmetadata = () => ok(e.duration || 0); e.onerror = () => ok(0); e.src = url; });
+function duracaoDe(url, tipo, depois) { // v7.36: não espera pra sempre (arquivo travado segurava a biblioteca); se a duração chegar depois, avisa
+  return new Promise((ok) => {
+    const e = document.createElement(tipo === 'audio' ? 'audio' : 'video'); let feito = false;
+    const fim = (d) => { if (!feito) { feito = true; clearTimeout(tm); ok(d); } else if (d && depois) depois(d); };
+    const tm = setTimeout(() => fim(0), 10000);
+    e.preload = 'metadata'; e.onloadedmetadata = () => fim(e.duration || 0); e.onerror = () => fim(0); e.src = url;
+  });
 }
 async function registrarMidia(nome, url, tipo, caminho) { // entra na biblioteca da página (M) e no projeto (P.midia)
-  const dur = tipo === 'imagem' ? 0 : await duracaoDe(url, tipo);
+  const dur = tipo === 'imagem' ? 0 : await duracaoDe(url, tipo, (d) => { const m = M[nome]; if (m && !m.duracao) { m.duracao = d; if (m.tipo === 'video') m.mapa = [{ a: 0, b: d, o: 0 }]; if (abaSons === 'midia' || abaSons === 'audio') sons(); } });
   M[nome] = { tipo, src: url, duracao: dur, local: true };
   if (tipo === 'video') M[nome].mapa = [{ a: 0, b: dur, o: 0 }];
   prepararMidia(nome);
@@ -3603,7 +3614,7 @@ let kSegurado = false;
 function teclaJ() { if (kSegurado) return passoQuadro(-1); const r = reverso; if (tocando) parar(); reverso = r ? Math.min(8, r * 2) : 1; aviso(`◀ pra trás ${reverso}x (K para)`); }
 function teclaK() { kSegurado = true; if (tocando || reverso) parar(); }
 function teclaL() { if (kSegurado) return passoQuadro(1); if (!tocando) tocar(); }
-function ajustarTimeline() { const L = linha(), r = $('rolagem'); pxs = Math.min(300, Math.max(20, (r.clientWidth - 40) / Math.max(1, L.total))); $('zoom').value = pxs; desenharTimeline(); r.scrollLeft = 0; }
+function ajustarTimeline() { const L = linha(), r = $('rolagem'); pxs = Math.min(300, Math.max(20, (r.clientWidth - 40) / Math.max(1, L.total || 0))); $('zoom').value = pxs; desenharTimeline(); r.scrollLeft = 0; }
 function vazioEm(tempo) { const L = linha(); return L.tr.findIndex((x) => x.antes > 0 && tempo >= x.ini - x.antes - 1e-6 && tempo < x.ini); }
 function fecharVazio(k) { const t = P.trechos[k]; if (!t || !t.antes) return; mudar(() => { const velho = clone(P.trechos); delete t.antes; remapear(velho, P.trechos, (j) => j); textoAtual = null; tudo(); }); aviso('Vazio fechado'); }
 function fecharTodosVazios() {
@@ -4309,7 +4320,7 @@ $('titulo-edicao').onkeydown = (e) => {
 $('titulo-edicao').onblur = () => { if (editandoTitulo) confirmarEdicaoTitulo(); };
 
 atualizarTituloProjeto();
-requestAnimationFrame(() => { const L = linha(); pxs = Math.min(300, Math.max(20, ($('rolagem').clientWidth - 40) / Math.max(1, L.total))); $('zoom').value = pxs; tudo(); escalar(); requestAnimationFrame(quadro); });
+requestAnimationFrame(() => { const L = linha(); pxs = Math.min(300, Math.max(20, ($('rolagem').clientWidth - 40) / Math.max(1, L.total || 0))); $('zoom').value = pxs; tudo(); escalar(); requestAnimationFrame(quadro); });
 
 // Modo PC: seletor de projetos, salvar direto e sync Git
 if (DADOS.pc_projeto !== undefined) {
