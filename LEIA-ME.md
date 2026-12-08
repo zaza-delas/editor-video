@@ -263,3 +263,8 @@ Pedido do Zaza: "efeito, filtro e transição são 3 coisas"; granulado escondid
 - Formato e qualidade da exportação saíram da barra de cima: abrem num pop-up ao tocar em Exportar.
 - Tirados os textos de dica da aba Mídia/Áudio e do painel Propriedades sem seleção.
 - Teste novo: clipe por cima depois do fim do V1 entra no MP4 (duração = fim do clipe).
+
+## Zaza Edit v7.34 (08/12/2026): música e ducking na prévia
+- A prévia toca a música do projeto (`musica`): em loop desde `musica.de`, volume 0.15 por padrão e some no último 1 s, igual ao render.
+- Ducking na prévia igual ao render (sidechaincompress threshold 0.03, ratio 6, attack 15 ms, release 250 ms): som do V1 e áudios com `fala` vão pro barramento da voz; SFX, música e som dos clipes por cima vão pro dos efeitos, que abaixa quando a voz passa do limite (RMS medido a cada quadro). `ducking: false` desliga.
+- Achado, ainda NÃO corrigido: `agendarFonte` para o som quando o trecho sai do mapa da cópia leve (`m.mapa`); provável causa da voz mutando do nada na prévia.

@@ -961,7 +961,8 @@ function carregarSom(n) {
     // debounce para preencher as faixas que ainda estão por vir, sem reagendar cada item.
     const emUso = P.sfx.some((s) => s.midia === n && !s.desativado && s.em + durSfx(s) > T)
       || linha().tr.some((x) => x.t.midia === n && !x.t.mudo && x.ini + x.base > T)
-      || P.sobre.some((o) => o.midia === n && !o.desativado && !o.mudo && o.em + durSobre(o) > T);
+      || P.sobre.some((o) => o.midia === n && !o.desativado && !o.mudo && o.em + durSobre(o) > T)
+      || (P.musica && P.musica.midia === n);
     if (tocando && emUso) {
       clearTimeout(carregarSom.re);
       carregarSom.re = setTimeout(() => { if (tocando) agendarTudo(); }, 80);
@@ -1021,7 +1022,8 @@ function agendarBuf(nome, quando, offset, dur, vol, fx) {
   const f = Math.min(0.006, dur / 3);
   g.gain.setValueAtTime(0, quando); g.gain.linearRampToValueAtTime(vol, quando + f);
   g.gain.setValueAtTime(vol, quando + dur - f); g.gain.linearRampToValueAtTime(0, quando + dur);
-  g.connect(fx && fx.voz ? cadeiaVoz(actx.destination) : actx.destination);
+  const dest = (fx && fx.bus) || actx.destination; // v7.33: fala no barramento da voz, o resto no dos efeitos (ducking)
+  g.connect(fx && fx.voz ? cadeiaVoz(dest) : dest);
   const nr = fx ? Math.min(1, fx.nr || 0) : 0;
   if (nr > 0 && !bufsNR[nome]) prepararRuido(nome);
   const partes = nr > 0 && bufsNR[nome] ? [[b, 1 - nr, offset], [bufsNR[nome], nr, offset + RNN_ATRASO]] : [[b, 1, offset]];
@@ -1070,8 +1072,42 @@ function tocarSom(nome, vol, offset = 0, dur = null, faixa = 0) { // botão "Ouv
 }
 function pararSons() { fontes.forEach((s) => { try { s.stop(); } catch (e) {} }); fontes = []; }
 let ctx0 = 0, chaveSom = '';
+/* v7.33: a prévia faz o mesmo ducking do render (render.py: sidechaincompress threshold=0.03 ratio=6 attack=15 release=250):
+   a fala (som do V1 e áudios marcados como fala) vai pro barramento da voz; SFX, música e som dos clipes por cima vão pro dos
+   efeitos, que abaixa quando a voz passa do limite. O nível da voz é medido a cada quadro (RMS) num AnalyserNode. */
+let busVoz = null, busEfx = null, analVoz = null, amostraVoz = null;
+function barramentos() {
+  if (busVoz || !actx) return;
+  busVoz = actx.createGain(); busEfx = actx.createGain(); analVoz = actx.createAnalyser(); analVoz.fftSize = 1024;
+  amostraVoz = new Float32Array(analVoz.fftSize);
+  busVoz.connect(actx.destination); busVoz.connect(analVoz); busEfx.connect(actx.destination);
+}
+function atualizarDucking() {
+  if (!busEfx) return;
+  const agora = actx.currentTime;
+  if (!tocando || P.ducking === false) { busEfx.gain.setTargetAtTime(1, agora, 0.05); return; }
+  analVoz.getFloatTimeDomainData(amostraVoz);
+  let soma = 0; for (let i = 0; i < amostraVoz.length; i++) soma += amostraVoz[i] * amostraVoz[i];
+  const rms = Math.sqrt(soma / amostraVoz.length), LIM = 0.03, RAZAO = 6;
+  const alvo = rms > LIM ? Math.pow(LIM / rms, 1 - 1 / RAZAO) : 1;
+  busEfx.gain.setTargetAtTime(alvo, agora, alvo < busEfx.gain.value ? 0.015 : 0.25);
+}
+function agendarMusica(L) { // render.py: arquivo em loop desde musica.de, volume 0.15 por padrão, some no último 1 s
+  const mu = P.musica; if (!mu || !mu.midia || !bufs[mu.midia]) return;
+  const b = bufs[mu.midia], bd = b.duration, tot = L.total, vol = mu.volume ?? 0.15; if (bd <= 0.05 || T0 >= tot) return;
+  const gm = actx.createGain(), fimFade = ctx0 + (tot - T0), iniFade = ctx0 + (Math.max(0, tot - 1) - T0);
+  if (iniFade > ctx0) { gm.gain.setValueAtTime(1, ctx0); gm.gain.setValueAtTime(1, iniFade); } else gm.gain.setValueAtTime(Math.max(0, (tot - T0) / 1), ctx0);
+  gm.gain.linearRampToValueAtTime(0, fimFade); gm.connect(busEfx);
+  let t = T0, voltas = 0;
+  while (t < tot - 0.005 && voltas++ < 500) {
+    const pos = ((+mu.de || 0) + t) % bd, d = Math.min(bd - pos, tot - t);
+    agendarBuf(mu.midia, ctx0 + (t - T0), pos, d, vol, { bus: gm }); t += d;
+  }
+}
 function agendarTudo() {
   pararSons(); if (!actx) return;
+  barramentos();
+  busEfx.gain.cancelScheduledValues(0); busEfx.gain.setValueAtTime(1, actx.currentTime); // parou abaixado? começa cheio
   ctx0 = actx.currentTime + 0.06; T0 = T;
   const L = linha();
   for (const x of L.tr) {
@@ -1081,7 +1117,7 @@ function agendarTudo() {
     const ini = Math.max(x.ini, T0), fxs = t.faixas && t.faixas.length ? t.faixas : [{ faixa: 0 }], chs = fxs.map((f) => somDe(t.midia, f.faixa));
     // cada faixa com o seu som quando dá; se todas caem no mesmo som (cópia leve já misturada), toca uma vez
     const lista = new Set(chs).size === chs.length ? fxs.map((f, j) => [chs[j], (t.volume ?? 1) * (f.volume ?? 1)]) : [[chs[0], t.volume ?? 1]];
-    for (const [ch, vol] of lista) agendarFonte(t.midia, ch, ctx0 + (ini - T0), x.de + (ini - x.ini), fimSom - ini, vol, fxDe(t));
+    for (const [ch, vol] of lista) agendarFonte(t.midia, ch, ctx0 + (ini - T0), x.de + (ini - x.ini), fimSom - ini, vol, { ...fxDe(t), bus: busVoz });
   }
   const juntos = new Set(); // som separado (v7.25) de um trecho com 2 faixas: na cópia leve misturada toca uma vez só
   for (const s of P.sfx) {
@@ -1089,15 +1125,16 @@ function agendarTudo() {
     const d = durSfx(s); if (s.em + d <= T0) continue;
     const ini = Math.max(s.em, T0), ch = somDe(s.midia, s.faixa);
     if (s.vinculo) { const k = [ch, s.em, s.inicio, s.duracao, s.vinculo].join('|'); if (juntos.has(k)) continue; juntos.add(k); }
-    agendarFonte(s.midia, ch, ctx0 + (ini - T0), (s.inicio || 0) + ini - s.em, s.em + d - ini, s.volume ?? 1, fxDe(s));
+    agendarFonte(s.midia, ch, ctx0 + (ini - T0), (s.inicio || 0) + ini - s.em, s.em + d - ini, s.volume ?? 1, { ...fxDe(s), bus: s.fala ? busVoz : busEfx });
   }
   for (const o of P.sobre) {
     const m = M[o.midia] || {}; if (o.desativado || o.mudo || m.tipo !== 'video' || pistaOculta('sobre', o.pista || 0) || pistaMuda('asob', o.pista || 0)) continue;
     const d = durSobre(o); if (o.em + d <= T0) continue;
     const ini = Math.max(o.em, T0);
-    agendarFonte(o.midia, somDe(o.midia, ((o.faixas || [])[0] || {}).faixa), ctx0 + (ini - T0), (o.de || 0) + (ini - o.em), o.em + d - ini, o.volume ?? 1, fxDe(o));
+    agendarFonte(o.midia, somDe(o.midia, ((o.faixas || [])[0] || {}).faixa), ctx0 + (ini - T0), (o.de || 0) + (ini - o.em), o.em + d - ini, o.volume ?? 1, { ...fxDe(o), bus: busEfx });
   }
-  chaveSom = JSON.stringify([P.trechos, P.sfx, P.sobre]);
+  agendarMusica(L);
+  chaveSom = JSON.stringify([P.trechos, P.sfx, P.sobre, P.musica]);
 }
 function proxyT(nome, tf) {
   const m = M[nome] || {}, mapa = Array.isArray(m.mapa) ? m.mapa : [];
@@ -1763,7 +1800,8 @@ function quadro() {
   if (tocando) {
     T = comSom ? T0 + Math.max(0, actx.currentTime - ctx0) : T0 + (performance.now() - relogio0) / 1000;
     if (T >= L.total) { T = L.total; parar(); }
-    else if (comSom && JSON.stringify([P.trechos, P.sfx, P.sobre]) !== chaveSom) { clearTimeout(quadro.re); quadro.re = setTimeout(() => { if (tocando) agendarTudo(); }, 60); chaveSom = JSON.stringify([P.trechos, P.sfx, P.sobre]); }
+    else if (comSom && JSON.stringify([P.trechos, P.sfx, P.sobre, P.musica]) !== chaveSom) { clearTimeout(quadro.re); quadro.re = setTimeout(() => { if (tocando) agendarTudo(); }, 60); chaveSom = JSON.stringify([P.trechos, P.sfx, P.sobre, P.musica]); }
+    if (comSom) atualizarDucking();
   }
   // J (Premiere): toca pra trás, sem som (cada J dobra a velocidade)
   const agQ = performance.now();
@@ -4938,6 +4976,6 @@ function ligarNuvem() {
 })();
 </script>
 
-<!-- editor v7.33 -->
+<!-- editor v7.34 -->
 </body>
 </html>
