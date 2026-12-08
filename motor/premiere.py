@@ -364,6 +364,23 @@ LEVE_MB = 100   # mídia maior que isso, no modo relativo, vai só nos pedaços 
 FOLGA = 2.0     # s de sobra antes e depois de cada pedaço (pra esticar o corte no Premiere)
 
 
+MARCA_PROJETO = "zaza-edit-projeto:v1:"
+
+
+def embutir_projeto(caminho_projeto):
+    """v7.38: o projeto.json inteiro vai num comentário dentro do XML (zlib + base64; o Premiere ignora comentário).
+    O importar_xml.py lê e devolve movimento, cor, balanço, força dos efeitos, entrada/saída dos clipes por cima,
+    estilo das legendas etc. com os valores certos, em vez de só listar no marcador Leia."""
+    import base64
+    import json
+    import zlib
+    with open(caminho_projeto, encoding="utf-8") as f:
+        bruto = json.load(f)
+    dados = json.dumps(bruto, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    b64 = base64.b64encode(zlib.compress(dados, 9)).decode("ascii")
+    return f"<!--{MARCA_PROJETO}{b64}-->"
+
+
 def exportar(caminho_projeto, relativo=None, saida=None, zipar=None, referencia=None, leve=True):
     """Gera a pasta do Premiere. relativo=None: relativo no Linux (pra mandar zipado), absoluto no Windows (o PC do Zaza).
     Devolve o caminho do XML."""
@@ -605,7 +622,7 @@ def exportar(caminho_projeto, relativo=None, saida=None, zipar=None, referencia=
            f'<sequence id="seq-1"><name>{escape(nome)}</name><duration>{total}</duration>{S.rate()}'
            f"<timecode>{S.rate()}<string>00:00:00:00</string><frame>0</frame><displayformat>NDF</displayformat></timecode>"
            f"<media><video>{fmt}{video}</video><audio><numOutputChannels>2</numOutputChannels>{audio}</audio></media>"
-           f"{marca}</sequence></xmeml>\n")
+           f"{marca}</sequence>{embutir_projeto(caminho_projeto)}</xmeml>\n")
     arq_xml = os.path.join(pasta, f"{nome_arq}.xml")
     with open(arq_xml, "w", encoding="utf-8") as f:
         f.write(xml)

@@ -17,6 +17,8 @@ O que vira o quê:
   XML do Zaza Edit   -> PNGs de textos/ não viram imagem: o .srt ao lado vira legendas, o "balão:" vira balão;
                         o marcador "Leia" devolve transições, espelhar e efeitos que o XML não carrega
 O que não dá pra trazer vai pra lista de avisos (não para a importação).
+v7.38: o XML do premiere.py leva o projeto.json num comentário: se ele está lá (XML que não passou pelo Premiere),
+o projeto volta igual (movimento, cor, balanço, força dos efeitos, entrada/saída, estilo, música, desligados).
 """
 import argparse
 import json
@@ -1048,6 +1050,159 @@ def restaurar_leia(p, leia, rotulo, trechos, avisos, nao_veio):
         nao_veio("o XML só dizia que tinha (sem os valores), refaça se quiser: " + "; ".join(sem_valor))
 
 
+# ------------------------------------------------------------------ v7.38: projeto embutido no XML do Zaza Edit
+MARCA_PROJETO = "zaza-edit-projeto:v1:"
+
+
+def ler_projeto_embutido(cam_xml):
+    """O premiere.py (v7.38+) põe o projeto.json num comentário <!--zaza-edit-projeto:v1:BASE64-->. Devolve o dict ou None
+    (XML de outro programa, XML do Zaza Edit antigo ou que passou pelo Premiere, que joga os comentários fora)."""
+    import base64
+    import zlib
+    try:
+        with open(cam_xml, "rb") as f:
+            bruto = f.read()
+        i = bruto.rfind(b"<!--" + MARCA_PROJETO.encode())
+        if i < 0:
+            return None
+        j = bruto.find(b"-->", i)
+        b64 = bruto[i + 4 + len(MARCA_PROJETO):j].strip()
+        o = json.loads(zlib.decompress(base64.b64decode(b64)).decode("utf-8"))
+        return o if isinstance(o, dict) and isinstance(o.get("trechos"), list) else None
+    except Exception:
+        return None
+
+
+def restaurar_projeto(p, o, F):
+    """Põe de volta o projeto original (o) em cima do importado (p): a estrutura e os valores vêm do original, o que
+    é arquivo vem do importado (chave da mídia e, quando o vídeo grande veio só nos pedaços, o de/ate deslocado).
+    Devolve (True, perdas) ou (False, motivo) quando o XML não bate com o projeto embutido."""
+    import copy
+    tol = 1.6 / F
+    trechos_o = o.get("trechos") or []
+    if len(trechos_o) != len(p["trechos"]):
+        return False, f"o XML tem {len(p['trechos'])} trechos e o projeto guardado nele {len(trechos_o)}"
+    mapa = {}      # chave da mídia no original -> [(chave importada, deslocamento do de)]
+    perdas = []
+
+    def dur_de(x):
+        if x.get("duracao") is not None:
+            return float(x["duracao"])
+        if x.get("ate") is not None:
+            return float(x["ate"]) - float(x.get("de", 0) or 0)
+        return None
+
+    def trocar(orig, imp, campo_de="de", campo_ate="ate"):
+        novo = copy.deepcopy(orig)
+        novo["midia"] = imp["midia"]
+        desl = 0.0
+        if campo_de in imp or campo_de in orig:
+            desl = float(imp.get(campo_de, 0) or 0) - float(orig.get(campo_de, 0) or 0)
+            if abs(desl) > 0.0005:
+                novo[campo_de] = r4(float(imp.get(campo_de, 0) or 0))
+                if campo_ate and orig.get(campo_ate) is not None:
+                    novo[campo_ate] = r4(float(orig[campo_ate]) + desl)
+        mapa.setdefault(orig["midia"], []).append((imp["midia"], desl))
+        return novo
+
+    def chave_inteira(k):
+        """Mídia do original que veio inteira (sem pedaço): a chave importada, senão None."""
+        usos = mapa.get(k) or []
+        ks = {a for a, _ in usos}
+        if len(ks) == 1 and all(abs(d) <= 0.0005 for _, d in usos):
+            return usos[0][0]
+        return None
+
+    # trechos: mesma ordem (T01, T02...)
+    p["trechos"] = [trocar(t_o, t_i) for t_o, t_i in zip(trechos_o, p["trechos"])]
+
+    # clipes por cima: casa pelo início e duração (os desligados não vão pro XML)
+    livres = list(p.get("sobre", []))
+    sobre_novo, pendentes = [], []
+    for s_o in o.get("sobre") or []:
+        if s_o.get("desativado"):
+            pendentes.append((len(sobre_novo), s_o))
+            sobre_novo.append(None)
+            continue
+        em, d = float(s_o.get("em", 0) or 0), dur_de(s_o)
+        cand = [s for s in livres if abs(float(s.get("em", 0)) - em) <= tol
+                and (d is None or dur_de(s) is None or abs(dur_de(s) - d) <= tol)]
+        if not cand:
+            perdas.append(f"clipe por cima {s_o.get('midia')} em {em:.2f}s (não achei no XML)")
+            continue
+        s_i = cand[0]
+        livres.remove(s_i)
+        for x in cand[1:]:   # câmeras empilhadas do mesmo clipe viram uma trilha cada no XML
+            if x["midia"] == s_i["midia"] and x in livres:
+                livres.remove(x)
+        sobre_novo.append(trocar(s_o, s_i))
+
+    # efeitos sonoros e música (a música vira um ou mais clipes "música:" no XML)
+    livres_sfx = list(p.get("sfx", []))
+    sfx_novo, pend_sfx = [], []
+    for s_o in o.get("sfx") or []:
+        if s_o.get("desativado"):
+            pend_sfx.append((len(sfx_novo), s_o))
+            sfx_novo.append(None)
+            continue
+        em = float(s_o.get("em", 0) or 0)
+        ini = float(s_o.get("inicio", 0) or 0)
+        cand = [s for s in livres_sfx if abs(float(s.get("em", 0)) - em) <= tol]
+        d = dur_de(s_o)
+        cand.sort(key=lambda s: (abs((dur_de(s) or 0) - d) if d is not None else 0, abs(float(s.get("inicio", 0) or 0) - ini)))
+        if not cand:
+            perdas.append(f"efeito sonoro {s_o.get('midia')} em {em:.2f}s (não achei no XML)")
+            continue
+        s_i = cand[0]
+        livres_sfx.remove(s_i)
+        sfx_novo.append(trocar(s_o, s_i, "inicio", None))
+    m_o = o.get("musica")
+    if m_o and m_o.get("midia"):
+        de = float(m_o.get("de", 0) or 0)
+        prim = next((s for s in livres_sfx if float(s.get("em", 0)) <= tol and abs(float(s.get("inicio", 0) or 0) - de) <= tol), None)
+        if prim:
+            k = prim["midia"]
+            livres_sfx = [s for s in livres_sfx if s["midia"] != k]
+            p["musica"] = dict(copy.deepcopy(m_o), midia=k)
+            mapa.setdefault(m_o["midia"], []).append((k, 0.0))
+        else:
+            perdas.append(f"música {m_o['midia']} (não achei no XML)")
+    for s in livres_sfx:   # sobrou som no XML que o projeto não tinha: fica como estava importado
+        sfx_novo.append(s)
+
+    # desligados: só voltam se a mídia veio inteira no XML (senão o arquivo nem está no pacote)
+    for lista, pend, rot in ((sobre_novo, pendentes, "clipe por cima"), (sfx_novo, pend_sfx, "efeito sonoro")):
+        for i, x in pend:
+            k = chave_inteira(x["midia"])
+            if k:
+                lista[i] = dict(copy.deepcopy(x), midia=k)
+            else:
+                perdas.append(f"{rot} desligado {x.get('midia')} (a mídia dele não vai no XML)")
+    p["sobre"] = [x for x in sobre_novo if x is not None]
+    p["sfx"] = [x for x in sfx_novo if x is not None]
+
+    # mídia: o que o original guardava além do arquivo (recortes do empilhado etc.)
+    for k_o, usos in mapa.items():
+        info_o = (o.get("midia") or {}).get(k_o)
+        if not isinstance(info_o, dict):
+            continue
+        for k_i in {a for a, _ in usos}:
+            atual = p["midia"].get(k_i)
+            arq = atual["arquivo"] if isinstance(atual, dict) else atual
+            p["midia"][k_i] = dict(copy.deepcopy(info_o), arquivo=arq)
+
+    # o resto (legendas, balão, estilo, efeitos, granulado, ducking, formato...) volta igual
+    for k, v in o.items():
+        if k in ("nome", "midia", "trechos", "sobre", "sfx", "musica") or k.startswith("_"):
+            continue
+        p[k] = copy.deepcopy(v)
+    for k in list(p):   # padrão que o importador pôs (estilo da legenda etc.) e o original não tinha
+        if k not in o and k not in ("nome", "midia", "trechos", "sobre", "sfx", "formato"):
+            p.pop(k)
+    return True, perdas
+
+
+
 def ler_srt(cam):
     try:
         with open(cam, encoding="utf-8-sig", errors="replace") as f:
@@ -1134,6 +1289,15 @@ def importar(arquivo, destino=None, nome=None, pastas=(), ao_copiar=None, nome_o
         raiz = ler_raiz(cam_xml)
         busca = Busca(pastas_busca)
         p, nome_seq, textos_zaza, do_zaza, usados, fora = importar_raiz(raiz, pasta_xml, busca, avisos, nome_arq)
+        restaurado = False
+        orig = ler_projeto_embutido(cam_xml)   # v7.38: XML do Zaza Edit traz o projeto inteiro num comentário
+        if orig:
+            ok, extra = restaurar_projeto(p, orig, float(p["formato"]["fps"]))
+            if ok:
+                restaurado = do_zaza = True
+                fora = {f"não voltou: {x}": 1 for x in extra}
+            else:
+                avisos.append(f"Não deu pra usar o projeto guardado no XML ({extra}): importei só o que o XML mostra.")
 
         # legendas: .srt com o mesmo nome do XML (ou o único .srt da pasta)
         srt = None
@@ -1146,7 +1310,9 @@ def importar(arquivo, destino=None, nome=None, pastas=(), ao_copiar=None, nome_o
                 srts = [x for x in os.listdir(pasta_xml) if x.lower().endswith(".srt")]
                 if len(srts) == 1:
                     srt = os.path.join(pasta_xml, srts[0])
-        if srt:
+        if restaurado:
+            pass   # legendas, estilo e balão já vieram do projeto guardado no XML
+        elif srt:
             p["legendas"] = ler_srt(srt)
         elif do_zaza and textos_zaza:
             for c in sorted(textos_zaza, key=lambda c: c.ini):
@@ -1201,12 +1367,12 @@ def importar(arquivo, destino=None, nome=None, pastas=(), ao_copiar=None, nome_o
                 avisos.append(t_ + (f" ({n_}x)" if n_ > 1 else ""))
         with open(os.path.join(pasta, "projeto.json"), "w", encoding="utf-8") as f:
             json.dump(p, f, ensure_ascii=False, indent=2)
-        info = {"origem": nome_arq, "sequencia": nome_seq, "do_zaza_edit": do_zaza, "avisos": avisos, "faltando": faltando,
+        info = {"origem": nome_arq, "sequencia": nome_seq, "do_zaza_edit": do_zaza, "restaurado": restaurado, "avisos": avisos, "faltando": faltando,
                 "legendas_srt": os.path.basename(srt) if srt else None}
         with open(os.path.join(pasta, ARQ_INFO), "w", encoding="utf-8") as f:
             json.dump(info, f, ensure_ascii=False, indent=2)
         return {"ok": True, "nome": nome_proj, "pasta": pasta, "sequencia": nome_seq, "faltando": faltando, "avisos": avisos,
-                "copiados": copiados, "do_zaza_edit": do_zaza,
+                "copiados": copiados, "do_zaza_edit": do_zaza, "restaurado": restaurado,
                 "resumo": {"trechos": len(p["trechos"]), "sobre": len(p["sobre"]), "sfx": len(p["sfx"]),
                            "legendas": len(p["legendas"]), "duracao": round(sum(
                                (t.get("antes", 0) + (t.get("duracao") or (t.get("ate", 0) - t.get("de", 0)))

@@ -497,6 +497,7 @@ function mostrarResultado(r, nome) {
   const dur = (s.duracao || 0).toFixed(1).replace('.', ',');
   let h = `<h2>Projeto "${esc(r.nome.replace(/_/g, ' '))}" criado</h2>`;
   h += `<p class="resumo">${fm.largura}x${fm.altura}, ${String(fm.fps).replace('.', ',')} fps, ${dur} s: ${s.trechos} trecho${s.trechos === 1 ? '' : 's'}, ${s.sobre} clipe${s.sobre === 1 ? '' : 's'} por cima, ${s.sfx} som${s.sfx === 1 ? '' : 's'}, ${s.legendas} legenda${s.legendas === 1 ? '' : 's'}${r.do_zaza_edit ? ' (XML do Zaza Edit)' : ''}.</p>`;
+  if (r.restaurado) h += '<p>Voltou tudo do jeito que estava no Zaza Edit: movimento, cor, efeitos, entrada/saída dos clipes e estilo das legendas.</p>'; // v7.38: projeto guardado no XML
   if ((r.faltando || []).length) h += `<p class="falta">Faltam ${r.faltando.length} mídia${r.faltando.length > 1 ? 's' : ''} (não achei no caminho do XML nem na pasta dele). O projeto abre assim mesmo e lá tem o botão pra apontar a pasta:</p><ul>` + r.faltando.slice(0, 10).map((x) => `<li title="${esc(x.caminho)}">${esc(x.procurar)}</li>`).join('') + (r.faltando.length > 10 ? `<li>+${r.faltando.length - 10}</li>` : '') + '</ul>';
   if ((r.avisos || []).length) h += '<p>O que não deu pra trazer:</p><ul>' + r.avisos.map((x) => `<li>${esc(x)}</li>`).join('') + '</ul>';
   h += '<div class="rodape"><button type="button" data-r="fica">Fechar</button><button type="button" class="principal" data-r="abrir">Abrir projeto</button></div>';
