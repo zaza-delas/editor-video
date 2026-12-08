@@ -267,4 +267,9 @@ Pedido do Zaza: "efeito, filtro e transição são 3 coisas"; granulado escondid
 ## Zaza Edit v7.34 (08/12/2026): música e ducking na prévia
 - A prévia toca a música do projeto (`musica`): em loop desde `musica.de`, volume 0.15 por padrão e some no último 1 s, igual ao render.
 - Ducking na prévia igual ao render (sidechaincompress threshold 0.03, ratio 6, attack 15 ms, release 250 ms): som do V1 e áudios com `fala` vão pro barramento da voz; SFX, música e som dos clipes por cima vão pro dos efeitos, que abaixa quando a voz passa do limite (RMS medido a cada quadro). `ducking: false` desliga.
-- Achado, ainda NÃO corrigido: `agendarFonte` para o som quando o trecho sai do mapa da cópia leve (`m.mapa`); provável causa da voz mutando do nada na prévia.
+
+## Zaza Edit v7.35 (08/12/2026): voz não muta mais na prévia
+- Causa: a cópia leve do vídeo (`m.mapa`) só tem os pedaços usados quando foi feita; esticar um corte pra fora deles fazia `agendarFonte` parar e o resto do trecho ficava mudo na prévia (o MP4 saía certo).
+- App do PC: vídeo com cópia leve toca o som do ORIGINAL (`/pa/<projeto>/<arquivo>?faixa=0`, WAV mono 22 kHz, decodificado a 22 kHz pra gastar menos memória). Enquanto carrega, usa a cópia leve.
+- Som de faixa vinda do servidor (`nome|N`) usa o tempo do arquivo original, sem passar pelo mapa (antes passava e saía no lugar errado).
+- Site (sem o original): buraco na cópia leve fica mudo só no buraco e o som volta no próximo pedaço.

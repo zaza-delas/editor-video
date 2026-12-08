@@ -981,7 +981,19 @@ function urlFaixa(nome, faixa) { // só no app do PC: /pa/<projeto>/<arquivo ori
   return arq ? `/pa/${encodeURIComponent(DADOS.pc_projeto)}/${encodeURIComponent(arq)}?faixa=${faixa}` : null;
 }
 function somDe(nome, faixa) {
-  faixa = +faixa || 0; const m = M[nome] || {}; if (!faixa) return nome;
+  faixa = +faixa || 0; const m = M[nome] || {};
+  if (!faixa) { // v7.35: vídeo com cópia leve (mapa) no app do PC: o som vem inteiro do original (a cópia só tem os pedaços de quando foi feita)
+    if (!m.mapa) return nome;
+    const k = nome + '|0'; if (bufs[k]) return k;
+    const url = urlFaixa(nome, 0);
+    if (actx && url && !bufsFalhou[k] && !faixaPedida[k]) {
+      faixaPedida[k] = true;
+      fetch(url).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+        .then((ab) => new OfflineAudioContext(1, 1, 22050).decodeAudioData(ab)) // 22 kHz mono: vídeo de 20 min ~100 MB em vez de ~230 MB
+        .then((b) => { bufs[k] = b; if (tocando) agendarTudo(); }).catch(() => { bufsFalhou[k] = true; });
+    }
+    return nome;
+  }
   const k = nome + '|' + faixa; if (bufs[k]) return k;
   const url = urlFaixa(nome, faixa);
   if (actx && m.local && url && !bufsFalhou[k] && !faixaPedida[k]) {
@@ -993,10 +1005,14 @@ function somDe(nome, faixa) {
 }
 function agendarFonte(nome, chave, quando, srcIni, dur, vol, fx) { // srcIni = segundo do arquivo original; vídeo passa pelo mapa da cópia leve
   const m = M[nome] || {};
-  if (m.tipo !== 'video' || !m.mapa) return agendarBuf(chave, quando, srcIni, dur, vol, fx);
+  if (m.tipo !== 'video' || !m.mapa || chave !== nome) return agendarBuf(chave, quando, srcIni, dur, vol, fx); // chave != nome: som do original/faixa, tempo do arquivo
   let ini = 0, voltas = 0;
   while (ini < dur - 0.005 && voltas++ < 100) { // "< s.b - 0.002": no fim exato de um pedaço o arredondamento achava o mesmo pedaço
-    const src = srcIni + ini, seg = m.mapa.find((x) => src >= x.a - 0.005 && src < x.b - 0.002); if (!seg) break;
+    const src = srcIni + ini, seg = m.mapa.find((x) => src >= x.a - 0.005 && src < x.b - 0.002);
+    if (!seg) { // v7.35: buraco na cópia leve: pula até o próximo pedaço (antes parava e o resto do trecho ficava mudo)
+      const prox = m.mapa.filter((x) => x.a > src).sort((x, y) => x.a - y.a)[0]; if (!prox) break;
+      ini += prox.a - src; continue;
+    }
     const d = Math.min(dur - ini, seg.b - src);
     agendarBuf(chave, quando + ini, seg.o + (src - seg.a), d, vol, fx); ini += d;
   }
