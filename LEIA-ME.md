@@ -254,3 +254,12 @@ Pedido do Zaza: "efeito, filtro e transição são 3 coisas"; granulado escondid
 - Exportação do app PC: MP4 com áudio, vídeo sem áudio, áudio AAC/M4A e legendas SRT UTF-8. O MP4 mantém o padrão atual; opções Alta e Compacta ajustam a codificação final.
 - Testes regressivos cobrem mídia com proxy parcial, agendamento do arraste, opções da API e exportação SRT com legendas bilíngues/visibilidade por faixa.
 - Testes reais de interação no Windows/WebView2 e inspeção visual do resultado exportado continuam a cargo da validação manual no aplicativo.
+
+## Zaza Edit v7.33 (08/12/2026): sequência até o último item, faixas alinhadas e exportar em pop-up
+- A sequência vai até o fim do último item de qualquer faixa (V2+, textos, efeitos, áudios, balão), como no CapCut/Premiere. Antes ela parava no fim do V1 e o clipe por cima que passava disso sumia da prévia e do MP4 ("ficava inativo") e a régua encurtava.
+- Depois do fim do V1 a prévia e o render ficam pretos e mudos (render.py: `_cauda`, tpad/apad na base), e o que está por cima continua. `linha()` devolve `v1` (fim do vídeo principal) e `total` (fim da sequência).
+- Arrastar item pra direita não tem mais parede no fim do V1.
+- Nomes das faixas alinhados com as linhas (o espaço da régua contava duas vezes) e coluna mais larga: olho/mudo e cadeado não cortam mais.
+- Formato e qualidade da exportação saíram da barra de cima: abrem num pop-up ao tocar em Exportar.
+- Tirados os textos de dica da aba Mídia/Áudio e do painel Propriedades sem seleção.
+- Teste novo: clipe por cima depois do fim do V1 entra no MP4 (duração = fim do clipe).

@@ -215,6 +215,27 @@ def validar(p):
         o["_dur"] = float(o.get("duracao", 2)) if o["_imagem"] else float(o["ate"]) - float(o.get("de", 0))
         if o["_dur"] <= 0:
             raise ErroProjeto(f"sobre {i}: duração tem que ser maior que zero")
+    # v7.33: a sequência vai até o fim do último item de qualquer faixa (como CapCut/Premiere), não só do V1.
+    # Depois do V1 a base é preta e muda (cauda) e o que está por cima continua aparecendo.
+    fim = total
+    for o in p.get("sobre", []):
+        if not o.get("desativado"):
+            fim = max(fim, float(o.get("em", 0)) + o["_dur"])
+    for l in p.get("legendas", []):
+        if not l.get("desativado"):
+            fim = max(fim, float(l["ate"]))
+    for f in p.get("efeitos", []) or []:
+        if not f.get("desativado"):
+            fim = max(fim, float(f.get("ate", 0)))
+    for s in p.get("sfx", []):
+        if not s.get("desativado") and s.get("duracao"):
+            fim = max(fim, float(s.get("em", 0)) + float(s["duracao"]))
+    b = p.get("balao")
+    if b and b.get("texto") and not b.get("desativado"):
+        fim = max(fim, float(b.get("ate", 3.5)))
+    fim = round(fim * F) / F
+    p["_cauda"] = max(0.0, fim - total) if fim - total > 1 / F / 2 else 0.0
+    p["_total"] = total + p["_cauda"]
     m = p.get("musica")
     if m and m.get("midia") not in p["_midia"]:
         raise ErroProjeto(f"musica: midia '{m.get('midia')}' não está em 'midia'")
@@ -869,8 +890,8 @@ def montar(p, textos, rascunho, so_trecho=None, prontos=None, base_so=False):
 
     if prontos:
         entradas.append(["-f", "concat", "-safe", "0", "-i", prontos])
-        filtros.append("[0:v]setpts=PTS-STARTPTS[vc]")
-        filtros.append("[0:a]asetpts=PTS-STARTPTS,aresample=48000[ac]")
+        filtros.append("[0:v]setpts=PTS-STARTPTS[vc0]")
+        filtros.append("[0:a]asetpts=PTS-STARTPTS,aresample=48000[ac0]")
     for k, t in enumerate(p["trechos"]):
         if prontos or (so_trecho is not None and k != so_trecho):
             continue
@@ -910,7 +931,14 @@ def montar(p, textos, rascunho, so_trecho=None, prontos=None, base_so=False):
         filtros.append(f"[a{so_trecho}]anull[af]")
         return entradas, filtros
     if not prontos:
-        filtros.append("".join(vs_as) + f"concat=n={len(vs_as)}:v=1:a=1[vc][ac]")
+        filtros.append("".join(vs_as) + f"concat=n={len(vs_as)}:v=1:a=1[vc0][ac0]")
+    cauda = p.get("_cauda") or 0.0
+    if cauda:  # v7.33: depois do fim do V1, preto e mudo até o último item das outras faixas
+        filtros.append(f"[vc0]tpad=stop_mode=add:stop_duration={cauda:.4f}:color=black[vc]")
+        filtros.append(f"[ac0]apad=pad_dur={cauda:.4f}[ac]")
+    else:
+        filtros.append("[vc0]null[vc]")
+        filtros.append("[ac0]anull[ac]")
 
     # transições entre trechos (v7.23), depois clipes por cima, efeitos da linha do tempo, granulado e textos
     # base_so: sem transições, efeitos, granulado e textos (render em passadas, v7.23)

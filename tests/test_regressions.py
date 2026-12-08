@@ -107,6 +107,35 @@ class TrackSettingsRegressionTests(unittest.TestCase):
             self.assertTrue(saida.is_file())
             self.assertGreater(saida.stat().st_size, 1000)
 
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "FFmpeg is required for render smoke test")
+    def test_sequence_lasts_until_last_overlay_after_v1_ends(self):
+        """v7.33: clipe por cima depois do fim do V1 entra no MP4 (base preta), não some."""
+        def chunk(kind, data):
+            return (struct.pack(">I", len(data)) + kind + data
+                    + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF))
+        width = height = 64
+        raw = (b"\x00" + bytes([30, 200, 60]) * width) * height
+        png = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+               + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "still.png").write_bytes(png)
+            project_path = root / "projeto.json"
+            project_path.write_text(__import__("json").dumps({
+                "nome": "cauda", "formato": {"largura": 160, "altura": 160, "fps": 15, "lufs": -14},
+                "midia": {"still": "still.png"},
+                "trechos": [{"midia": "still", "duracao": 1.0}],
+                "legendas": [], "sfx": [], "estilo": {},
+                "sobre": [{"midia": "still", "duracao": 1.0, "em": 1.5}],
+            }), encoding="utf-8")
+            projeto = render.ler_projeto(str(project_path))
+            saida = root / "resultado.mp4"
+            render.render(projeto, str(saida), True)
+            dur = float(__import__("subprocess").run(
+                ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(saida)],
+                capture_output=True, text=True).stdout.strip())
+            self.assertAlmostEqual(dur, 2.5, delta=0.15)
+
     def test_spring_transition_uses_custom_in_and_out_durations(self):
         default = efeitos.escala_mola("mola", "mola", 2.0, 30)
         custom = efeitos.escala_mola("mola", "mola", 2.0, 30, 0.6, 0.9)

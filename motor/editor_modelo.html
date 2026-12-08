@@ -115,6 +115,15 @@ body.arrastando-div.lin, body.arrastando-div.lin * { cursor: row-resize !importa
 .janela header { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--linha); }
 .janela header h2 { margin: 0; font-size: 16px; font-weight: 600; flex: 1; }
 .janela header input { width: 200px; }
+.janela.exp { width: min(480px, 100%); }
+.exp-corpo { padding: 6px 16px 14px; }
+.exp-corpo h3 { margin: 12px 0 8px; }
+.exp-grupo { display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 8px; }
+.exp-grupo.desligado { opacity: .35; pointer-events: none; }
+.exp-op { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 9px 10px; border: 1px solid #3c3c40; border-radius: 6px; background: #202024; text-align: left; }
+.exp-op b { font-size: 13px; font-weight: 600; white-space: nowrap; color: var(--texto); } .exp-op small { font-size: 11px; color: var(--fraco); }
+.exp-op.on { border-color: var(--destaque); background: #272541; }
+.janela.exp footer { display: flex; justify-content: flex-end; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--linha); }
 .janela .corpo { overflow-y: auto; padding: 10px 14px 16px; columns: 2 320px; column-gap: 24px; }
 .janela section { break-inside: avoid; margin-bottom: 12px; }
 .janela h3 { margin: 4px 0 6px; font-size: 12px; color: var(--destaque); text-transform: uppercase; letter-spacing: .04em; }
@@ -195,7 +204,7 @@ body.arrastando-div.lin, body.arrastando-div.lin * { cursor: row-resize !importa
 .ferramentas .zoom { margin-left: auto; display: flex; align-items: center; gap: 4px; color: var(--fraco); }
 .ferramentas .zoom input { width: 120px; }
 @media (max-width: 420px) { .ferramentas .zoom input { width: 56px; } .ferramentas .sep { margin: 0 2px; } } /* 390 px: a barra cabia 27 px a mais que a tela */
-.tl-corpo { display: grid; grid-template-columns: 92px minmax(0, 1fr); }
+.tl-corpo { display: grid; grid-template-columns: 136px minmax(0, 1fr); } /* v7.33: cabem nome + olho/mudo + cadeado */
 .timeline-conteudo { min-width: 0; }
 .cabecas { border-right: 1px solid var(--linha); background: #1a1a1b; padding-top: 26px; }
 .regua-viewport {
@@ -692,7 +701,18 @@ function durTrecho(t) { return durBase(t) + durCong(t); }
 // "antes" (ímã desligado): segundos de vazio (preto e mudo) antes do trecho; o trecho começa depois dele
 const vazioAntes = (t) => Math.max(0, +t.antes || 0);
 function estrutura(trechos) { let fim = 0; return trechos.map((t) => { const a = vazioAntes(t), b = durBase(t), d = b + durCong(t), o = { t, ini: fim + a, dur: d, base: b, de: t.de || 0, antes: a }; fim = o.ini + d; return o; }); }
-function linha() { const tr = estrutura(P.trechos); const total = tr.length ? tr[tr.length - 1].ini + tr[tr.length - 1].dur : 0; return { tr, total }; }
+// v7.33: a sequência vai até o fim do último item de QUALQUER faixa (como CapCut/Premiere), não só do V1.
+// v1 = fim do vídeo principal; depois dele a prévia e o MP4 ficam pretos e mudos, e o que está por cima continua.
+function fimItens() {
+  let f = 0; const on = (o) => o && !o.desativado;
+  for (const o of P.sobre || []) if (on(o)) f = Math.max(f, (+o.em || 0) + durSobre(o));
+  for (const g of P.legendas || []) if (on(g)) f = Math.max(f, +g.ate || 0);
+  for (const e of P.efeitos || []) if (on(e)) f = Math.max(f, +e.ate || 0);
+  for (const x of P.sfx || []) if (on(x)) f = Math.max(f, (+x.em || 0) + durSfx(x));
+  if (P.balao && P.balao.texto && on(P.balao)) f = Math.max(f, P.balao.ate ?? 3.5);
+  return f;
+}
+function linha() { const tr = estrutura(P.trechos); const v1 = tr.length ? tr[tr.length - 1].ini + tr[tr.length - 1].dur : 0; return { tr, v1, total: Math.max(v1, fimItens()) }; }
 function trechoEm(tempo, tr, fim) {
   for (let k = 0; k < tr.length; k++) { const x = tr[k]; if (fim ? tempo <= x.ini + x.dur + 1e-6 : tempo < x.ini + x.dur - 1e-6) return k; }
   return tr.length - 1;
@@ -1360,6 +1380,7 @@ function desenharVideo(L, comSom) {
   if (pistaOculta('video', 0)) { cx.fillStyle = '#000'; cx.fillRect(0, 0, W, H); return; }
   const k = trechoEm(T, L.tr, false), x = L.tr[k]; if (!x) return;
   if (T < x.ini - 1e-6) return; // vazio antes do trecho (ímã desligado): fica preto
+  if (T > x.ini + x.dur + 1e-6) return; // v7.33: depois do fim do V1 (só tem coisa nas faixas de cima): preto
   const t = x.t, m = M[t.midia] || {}, el = els[t.midia];
   if (m.tipo === 'video' && el) { if (comSom) el.muted = true; else { el.muted = !!t.mudo || T - x.ini >= x.base; el.volume = Math.min(1, t.volume ?? 1); } }
   const Tq = Math.round(T * FPS) / FPS; // efeitos e transições no quadro inteiro mais próximo, como o render
@@ -1893,7 +1914,7 @@ function desenharTimeline() {
   const usadas = (tp) => { const s = new Set(Object.keys(rows[tp]).map(Number)); if (arr && arr.base) for (const o of arr.base[BASE_L[tp]] || []) s.add(o.pista || 0); return [...s].sort((p1, p2) => p1 - p2); };
   const linhaP = (tp, k, cls) => `<div class="pista ${cls}${alvoP === tp + ':' + k ? ' alvo' : ''}" data-tp="${tp}" data-pista="${k}">${rows[tp][k] || ''}</div>`;
   const zona = (lado) => `<div class="zona ${lado}${zonasOn && zonasOn[lado] ? ' on' : ''}${arr && arr.zona === lado ? ' alvo' : ''}" id="zona-${lado}" data-tp="nova-${lado}"><span>${esc(zonasOn && zonasOn[lado] || '')}</span></div>`;
-  let corpo = '', cab = '<div style="height:26px"></div>';
+  let corpo = '', cab = ''; // v7.33: o espaço da régua já é o padding-top de .cabecas (com os dois, os nomes ficavam 26 px abaixo das faixas)
   const tg = (t, on) => `<b class="tg${on ? ' on' : ''}">${t}</b>`; let nA = 2;
   const cabL = (cls, html, tit, extra = '') => `<div class="${cls}" style="margin-bottom:4px"${tit ? ` title="${tit}"` : ''}${extra}>${html}</div>`;
   const cabP = (cls, html, tp, k, tit, opcoes, extra = '') => cabL(cls, html + controlesFaixa(tp, k, opcoes), tit, extra);
@@ -1928,7 +1949,7 @@ function marcarZonas(z) {
 function zonasMidia(nome) { const m = M[nome] || {}; return { cima: m.tipo !== 'audio' ? '+ nova faixa de vídeo (por cima)' : '', baixo: m.tipo !== 'imagem' ? (m.tipo === 'video' ? '+ nova faixa de áudio (só o som)' : '+ nova faixa de áudio') : '' }; }
 function zonaSob(y) { return [...document.querySelectorAll('#trilho .zona.on')].find((d) => { const r = d.getBoundingClientRect(); return y >= r.top - 2 && y < r.bottom + 2; }); }
 function pontosIma(excluir) {
-  const L = linha(), pts = [0, L.total, T];
+  const L = linha(), pts = [0, L.v1, L.total, T];
   L.tr.forEach((x) => pts.push(x.ini, x.ini + x.dur));
   P.legendas.forEach((l, i) => { if (!(excluir.tipo === 'legenda' && excluir.i === i)) pts.push(l.de, l.ate); });
   P.sfx.forEach((s, i) => { if (!(excluir.tipo === 'sfx' && excluir.i === i)) pts.push(s.em, s.em + durSfx(s)); });
@@ -2132,7 +2153,7 @@ function intervalo(s) {
 }
 function aplicarArraste(dt) {
   const B = arr.base; P = clone(B); guiaT = null;
-  const pts = pontosIma({ tipo: arr.tipo, i: arr.i }), total = linha().total;
+  const pts = pontosIma({ tipo: arr.tipo, i: arr.i }), total = 1e6; // v7.33: sem parede no fim: arrastar pra direita aumenta a sequência
   const comIma = (t) => { const m = ima(t, pts); if (m != null) { guiaT = m; return m; } return t; };
   if (arr.tipo === 'legenda') {
     const g = P.legendas[arr.i], d = g.ate - g.de;
@@ -2927,9 +2948,7 @@ function sons() {
   if (abaSons === 'midia' || abaSons === 'audio') {
     const au = abaSons === 'audio', lista = Object.entries(M).filter(([, m]) => (m.tipo === 'audio') === au), outros = Object.keys(M).length - lista.length;
     extra = imp;
-    corpo = (lista.length ? `<div class="lista-midia">${lista.map(([n, m]) => itemMidia(n, m)).join('')}</div>` : `<p class="vazio">${au ? 'Nenhum áudio (música, efeito sonoro).' : 'Nenhum vídeo ou imagem.'} Importar (ou Ctrl+O) pra puxar do computador.</p>`)
-      + `<p class="dica">${au ? 'Arraste pra baixo do A1: entra numa faixa de áudio (soltar embaixo da última cria uma faixa nova).' : 'Arraste pra linha do tempo: no V1 entra no vídeo (divide onde soltar); acima do V1 fica por cima (soltar em cima da faixa mais alta cria uma nova).'} No celular: toque e depois toque na faixa.</p>`
-      + (outros ? `<p class="dica">${outros} ${au ? 'vídeo(s)/imagem(ns) na aba Mídia' : 'áudio(s) na aba Áudio'}.</p>` : '');
+    corpo = (lista.length ? `<div class="lista-midia">${lista.map(([n, m]) => itemMidia(n, m)).join('')}</div>` : `<p class="vazio">${au ? 'Nenhum áudio (música, efeito sonoro).' : 'Nenhum vídeo ou imagem.'} Importar (ou Ctrl+O) pra puxar do computador.</p>`);
   } else if (abaSons === 'texto') {
     corpo = `<div class="fx-grade">${[['txt:add', 'Texto na agulha', 'nova legenda'], ['txt:balao', 'Balão no topo', 'balão de texto'], ['txt:palavra', 'Palavra a palavra', 'as palavras aparecem uma a uma'], ['txt:junto', 'Tudo junto', 'sem animação']].map(([k, r, t]) => cardFx(k, r, t)).join('')}</div>
       <p class="dica">Arraste pra uma legenda ou toque: sem legenda selecionada, a animação vale pra todas. Fonte, tamanho e cor de todas: aba Legendas.</p>`;
@@ -3012,7 +3031,6 @@ function resumoProjeto() { // nada selecionado: só uma dica e o resumo (sem con
   const L = linha(), nfx = P.trechos.concat(P.sobre).reduce((s, o) => s + (o.fx || []).length, 0), ntr = P.trechos.filter((t, i) => t.transicao && !t.antes && (i > 0 || t.transicao.tipo === 'escurecer')).length;
   const lin = (a, b) => `<div><span>${a}</span><b>${b}</b></div>`;
   return `<div class="tit-item"><h2>${esc((P.titulo || P.nome || 'Projeto').replace(/_/g, ' '))}</h2><small>Nada selecionado</small></div>
-    <p class="dica">Toque num clipe, legenda ou áudio na linha do tempo: aqui aparece só o que é dele. Efeitos, transições, filtros e o estilo das legendas ficam nas abas da esquerda; o formato do vídeo, no botão embaixo do player.</p>
     <div class="resumo">${lin('Formato', `${formatoAtual() === 'horizontal' ? '16:9' : '9:16'} · ${FW()}×${FH()}`)}${lin('Duração', tc(L.total))}${lin('Clipes no V1', P.trechos.length)}${P.sobre.length ? lin('Clipes por cima', P.sobre.length) : ''}${lin('Legendas', P.legendas.length)}${P.sfx.length ? lin('Áudios', P.sfx.length) : ''}${lin('Efeitos nos clipes', nfx)}${(P.efeitos || []).length ? lin('Efeitos na camada', P.efeitos.length) : ''}${lin('Transições', ntr)}</div>`;
 }
 const ABAS_CLIPE = [['video', 'Vídeo'], ['cor', 'Cor'], ['filtro', 'Filtro'], ['efeitos', 'Efeitos'], ['som', 'Som']];
@@ -4043,7 +4061,7 @@ function itensCtx(e) {
     const nome = it.dataset.midia, m = M[nome] || {}, usada = midiaUsada(nome);
     return [
       { titulo: nome },
-      { rot: 'Adicionar no fim do vídeo', fn: () => inserirNoVideoEm(nome, linha().total), mostrar: m.tipo !== 'audio' },
+      { rot: 'Adicionar no fim do vídeo', fn: () => inserirNoVideoEm(nome, linha().v1), mostrar: m.tipo !== 'audio' },
       { rot: 'Inserir na agulha (V1)', fn: () => inserirNoVideoEm(nome, T), mostrar: m.tipo !== 'audio' },
       { rot: 'Por cima na agulha (V2)', fn: () => addSobre(nome, T), mostrar: m.tipo !== 'audio' },
       { rot: m.tipo === 'video' ? 'Só o som na agulha' : 'Na agulha (faixa de áudio)', fn: () => addSfx(nome, T), mostrar: m.tipo !== 'imagem' },
@@ -4244,7 +4262,7 @@ if (DADOS.pc_projeto !== undefined) {
   const selProj = $('pc-projetos'), btSalvar = $('pc-salvar'), btSync = $('pc-sync'), btExportar = $('pc-exportar'), btBaixar = $('bt-baixar');
   const selExportTipo = $('pc-export-tipo'), selExportQualidade = $('pc-export-qualidade');
   selProj.hidden = false; btSalvar.hidden = false; btSync.hidden = false; btExportar.hidden = false;
-  selExportTipo.hidden = false; selExportQualidade.hidden = false;
+  // v7.33: formato e qualidade ficam num pop-up que abre no Exportar (os selects escondidos só guardam a escolha)
   selExportTipo.onchange = () => { selExportQualidade.disabled = selExportTipo.value === 'legendas'; };
   selExportTipo.onchange();
   if (btBaixar) btBaixar.style.display = 'none';
@@ -4336,6 +4354,29 @@ if (DADOS.pc_projeto !== undefined) {
     } finally {
       btExportar.disabled = false;
     }
+  };
+  const exportarAgora = btExportar.onclick;
+  btExportar.onclick = () => {
+    if (exportacaoPronta || btExportar.disabled) return exportarAgora();
+    document.getElementById('janela-export')?.remove();
+    const op = (grupo, sel, lista) => `<div class="exp-grupo" data-g="${grupo}">${lista.map(([v, r, d]) => `<button type="button" class="exp-op${sel.value === v ? ' on' : ''}" data-v="${v}"><b>${r}</b><small>${d}</small></button>`).join('')}</div>`;
+    const j = document.createElement('div'); j.className = 'janela-fundo'; j.id = 'janela-export';
+    j.innerHTML = `<div class="janela exp" role="dialog" aria-modal="true" aria-label="Exportar"><header><h2>Exportar</h2><button class="icone" data-fechar title="Fechar (Esc)" aria-label="Fechar">✕</button></header>
+      <div class="exp-corpo"><h3>Formato</h3>${op('tipo', selExportTipo, [['mp4', 'Vídeo + áudio', 'MP4'], ['video', 'Só vídeo', 'MP4 mudo'], ['audio', 'Só áudio', 'M4A'], ['legendas', 'Legendas', 'SRT']])}
+      <h3>Qualidade</h3>${op('qualidade', selExportQualidade, [['alta', 'Alta', 'arquivo maior'], ['padrao', 'Padrão', 'equilibrado'], ['compacta', 'Compacta', 'arquivo menor']])}</div>
+      <footer><button type="button" data-fechar>Cancelar</button><button type="button" class="principal" data-ir>Exportar</button></footer></div>`;
+    document.body.appendChild(j);
+    const qual = () => j.querySelector('[data-g="qualidade"]').classList.toggle('desligado', selExportTipo.value === 'legendas');
+    qual();
+    const fechar = () => { j.remove(); document.removeEventListener('keydown', tecla, true); };
+    const tecla = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); fechar(); } else if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); fechar(); exportarAgora(); } };
+    document.addEventListener('keydown', tecla, true);
+    j.addEventListener('click', (e) => {
+      const b = e.target.closest('.exp-op');
+      if (b) { const g = b.parentElement.dataset.g, sel = g === 'tipo' ? selExportTipo : selExportQualidade; sel.value = b.dataset.v; b.parentElement.querySelectorAll('.exp-op').forEach((x) => x.classList.toggle('on', x === b)); selExportTipo.onchange(); qual(); return; }
+      if (e.target.closest('[data-ir]')) { fechar(); exportarAgora(); return; }
+      if (e.target === j || e.target.closest('[data-fechar]')) fechar();
+    });
   };
 }
 </script>
