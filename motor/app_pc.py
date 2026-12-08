@@ -190,6 +190,7 @@ def desmarcar_grandes(repo):
 
 PASTA_LEVE = os.path.join(os.environ.get("LOCALAPPDATA") or tempfile.gettempdir(), "ZazaEdit", "leve")
 _fila_leve, _fazendo_leve = [], set()
+PRIORIDADE_BAIXA = (0x08000000 | 0x00004000) if os.name == "nt" else 0  # sem janela + BELOW_NORMAL_PRIORITY_CLASS
 _cond_leve = threading.Condition()
 
 
@@ -236,7 +237,8 @@ def _trabalhador_leve():
             r = subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", cam, "-map", "0:v:0", "-map", "0:a?",
                                 "-vf", f"scale={nw}:{nh}", "-c:v", "libx264", "-preset", "veryfast", "-crf", "27",
                                 "-g", "15", "-keyint_min", "15", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "96k",
-                                "-movflags", "+faststart", tmp], capture_output=True, timeout=6 * 3600)
+                                "-movflags", "+faststart", tmp], capture_output=True, timeout=6 * 3600,
+                               creationflags=PRIORIDADE_BAIXA)  # v7.37: vídeo longo leva minutos; não rouba o PC do editor
             if r.returncode == 0:
                 os.replace(tmp, os.path.join(PASTA_LEVE, k + ".mp4"))
                 with open(os.path.join(PASTA_LEVE, k + ".json"), "w", encoding="utf-8") as f:
@@ -1687,6 +1689,7 @@ def _sem_zoom(win):
         registrar(f"zoom: {e!r}")
 
 
+ESPERA_SALVAR_FECHAR = 12  # segundos que o X espera o salvar antes de oferecer fechar sem salvar
 JS_SALVAR_AO_FECHAR = """(function () {
   try {
     if (typeof P === 'undefined' || !window.__zazaProjeto) return -2;
@@ -1756,18 +1759,35 @@ def abrir_janela_propria(url):
         except Exception:
             pass
 
-    def salvar_e_fechar():
+    def fechar_ja():  # v7.37: se a janela não fechar (página travada), desliga o app mesmo assim
+        threading.Timer(6, lambda: os._exit(0)).start()
         try:
-            r = win.evaluate_js(JS_SALVAR_AO_FECHAR)
-        except Exception as e:
-            r = repr(e)
+            win.destroy()
+        except Exception:
+            os._exit(0)
+
+    def salvar_e_fechar():
+        # v7.37: a página travada (vídeo de 53 min) segurava o salvar pra sempre e o X nunca fechava. Agora espera
+        # ESPERA_SALVAR_FECHAR s; sem resposta, pergunta se fecha sem salvar.
+        res = {}
+
+        def tentar():
+            try:
+                res["r"] = win.evaluate_js(JS_SALVAR_AO_FECHAR)
+            except Exception as e:
+                res["r"] = repr(e)
+        t = threading.Thread(target=tentar, daemon=True)
+        t.start()
+        t.join(ESPERA_SALVAR_FECHAR)
+        r = res.get("r", "sem resposta")
         if r == 200:
             SUJO[0] = False
-            win.destroy()
-        else:
-            registrar(f"salvar ao fechar: {r!r}")
-            st["salvando"] = False
-            _caixa(0, "Não consegui salvar o projeto. A janela continua aberta: tenta o Salvar (Ctrl+S).", 0x30 | 0x40000)
+            return fechar_ja()
+        registrar(f"salvar ao fechar: {r!r}")
+        if _caixa(0, "Não consegui salvar o projeto (o editor não respondeu).\n\nFechar mesmo assim, sem salvar?", 0x4 | 0x30 | 0x40000) == 6:
+            SUJO[0] = False
+            return fechar_ja()
+        st["salvando"] = False
 
     def fechando():  # thread da janela; False cancela o fechamento
         if not SUJO[0] or st["falhou"]:

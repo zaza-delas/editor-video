@@ -943,6 +943,7 @@ function prepararMidia(nome) { // elementos de imagem/vídeo (um pro vídeo prin
    Assim volume acima de 100%, mudo e posição dos SFX valem em qualquer aparelho, inclusive iPhone,
    onde o navegador ignora o volume do elemento de vídeo. */
 let actx = null, somOk = false; const bufs = {}; let fontes = [];
+const bufsFalhou = {}, faixaPedida = {}; // (v7.37: subiu pra cá, carregarSomJa usa antes do somDe)
 function b64buf(url) { const s = atob(url.split(',')[1]); const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u.buffer; }
 function decodificar(buf) { return new Promise((ok, erro) => { const r = actx.decodeAudioData(buf, ok, erro); if (r && r.then) r.then(ok, erro); }); }
 function bytesDe(url) { return url.startsWith('data:') ? Promise.resolve(b64buf(url)) : fetch(url).then((r) => r.arrayBuffer()); }
@@ -957,11 +958,29 @@ function carregarSom(n) { filaSom.push(n); proximoSom(); }
 function proximoSom() {
   while (somAtivos < 2 && filaSom.length) { somAtivos++; carregarSomJa(filaSom.shift()).finally(() => { somAtivos--; proximoSom(); }); }
 }
+/* v7.37: no app do PC o som de vídeo (e de áudio longo) vem do servidor já em 22 kHz mono (/pa). Antes a página baixava
+   o arquivo inteiro e decodificava em 48 kHz estéreo: vídeo de 53 min = 837 MB + 1,2 GB na memória, a página travava e o
+   Salvar/fechar ficavam presos. Acima de SOM_MAX_S a prévia fica sem som (o vídeo final sai com som). */
+const SOM_MAX_S = 2 * 3600;
+function urlSomPC(n) {
+  const m = M[n];
+  if (!m || !m.local || DADOS.pc_projeto == null) return null;
+  if (m.tipo !== 'video' && !(m.tipo === 'audio' && m.duracao > 600)) return null;
+  if (/^\/pm\//.test(m.src)) return m.src.split('?')[0].replace(/^\/pm\//, '/pa/') + '?faixa=0';
+  return urlFaixa(n, 0);
+}
 function carregarSomJa(n) {
   const m = M[n];
   if (!m) return Promise.resolve();
-  return bytesDe(m.src).then(decodificar).then((b) => {
+  const pc = urlSomPC(n);
+  if (pc && m.duracao > SOM_MAX_S) { if (!carregarSomJa.avisou) { carregarSomJa.avisou = true; aviso('Vídeo muito longo: a prévia fica sem som (o vídeo final sai com som)'); } return Promise.resolve(); }
+  if (pc) faixaPedida[n + '|0'] = true; // somDe não pede o mesmo som de novo
+  const obter = pc
+    ? fetch(pc).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then((ab) => new OfflineAudioContext(1, 1, 22050).decodeAudioData(ab))
+    : bytesDe(m.src).then(decodificar);
+  return obter.then((b) => {
     bufs[n] = b; somOk = true;
+    if (pc) bufs[n + '|0'] = b; // mesmo som, no tempo do original (v7.35)
     // Se a reprodução começou antes deste áudio terminar de decodificar, ele não foi
     // incluído no primeiro agendamento. Reagenda uma vez após uma pequena janela de
     // debounce para preencher as faixas que ainda estão por vir, sem reagendar cada item.
@@ -974,7 +993,7 @@ function carregarSomJa(n) {
       carregarSom.re = setTimeout(() => { if (tocando) agendarTudo(); }, 80);
     }
     if (!m.picos) { m.picos = picosDoBuffer(b); if (typeof desenharTimeline === 'function' && document.readyState !== 'loading') { desenharTimeline(); if (abaSons === 'midia' && !arrM) sons(); } }
-  }).catch(() => {});
+  }).catch(() => { if (pc) faixaPedida[n + '|0'] = false; });
 }
 try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch (err) { actx = null; }
 for (const n of Object.keys(M)) prepararMidia(n);
@@ -1044,7 +1063,6 @@ function agendarBuf(nome, quando, offset, dur, vol, fx) {
 const fxDe = (o) => ({ nr: o.reduzir_ruido || 0, voz: !!o.realcar_voz });
 /* Faixa de áudio do arquivo (OmeTV tem 2). A cópia leve do King Bot já vem com a faixa do trecho; no app do PC
    a faixa 1+ vem do servidor (/pa/<projeto>/<arquivo>?faixa=N). Sem isso, toca o som que o arquivo tem. */
-const bufsFalhou = {}, faixaPedida = {};
 function urlFaixa(nome, faixa) { // só no app do PC: /pa/<projeto>/<arquivo original>?faixa=N
   if (DADOS.pc_projeto == null) return null;
   const md = (P.midia || {})[nome], arq = String(md && typeof md === 'object' ? md.arquivo || '' : md || '').split('/').pop();
@@ -4412,16 +4430,22 @@ if (DADOS.pc_projeto !== undefined) {
     if (selProj.value) location.href = '/?projeto=' + encodeURIComponent(selProj.value);
   };
 
+  // v7.37: salvar com prazo. Antes, com a página entupida, o botão ficava em "Salvando..." pra sempre.
+  const salvarNoPC = (nome, ms = 20000) => {
+    const ab = new AbortController(), tm = setTimeout(() => ab.abort(), ms);
+    return fetch('/api/salvar/' + encodeURIComponent(nome), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(P), signal: ab.signal
+    }).catch((e) => { throw new Error(e && e.name === 'AbortError' ? 'o PC não respondeu em ' + Math.round(ms / 1000) + ' s' : 'sem conexão com o app'); })
+      .finally(() => clearTimeout(tm));
+  };
   btSalvar.onclick = async () => {
     const nome = selProj.value || DADOS.pc_projeto || (P.nome || 'projeto').replace(/\s+/g, '_');
     btSalvar.disabled = true; btSalvar.textContent = 'Salvando...';
     try {
-      const r = await fetch('/api/salvar/' + encodeURIComponent(nome), {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(P)
-      });
+      const r = await salvarNoPC(nome);
       const res = await r.json();
       aviso(res.ok ? 'Projeto salvo no PC' : ('Erro ao salvar: ' + (res.erro || '')));
-    } catch (e) { aviso('Erro ao salvar'); }
+    } catch (e) { aviso('Erro ao salvar: ' + (e.message || '')); }
     btSalvar.disabled = false; btSalvar.textContent = 'Salvar';
   };
 
@@ -4450,9 +4474,7 @@ if (DADOS.pc_projeto !== undefined) {
     btExportar.disabled = true; btExportar.textContent = 'Salvando...';
     try {
       fecharPendente();
-      const sr = await fetch('/api/salvar/' + encodeURIComponent(nome), {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(P)
-      });
+      const sr = await salvarNoPC(nome);
       const salvo = await sr.json();
       if (!sr.ok || !salvo.ok) throw new Error(salvo.erro || 'Não consegui salvar o projeto');
       ultimoBaixado = JSON.stringify(P);
@@ -5003,6 +5025,6 @@ function ligarNuvem() {
 })();
 </script>
 
-<!-- editor v7.36 -->
+<!-- editor v7.37 -->
 </body>
 </html>

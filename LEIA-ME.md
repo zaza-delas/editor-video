@@ -281,3 +281,11 @@ Pedido do Zaza: "efeito, filtro e transição são 3 coisas"; granulado escondid
 - Linha do tempo vazia/`NaN` ao abrir projeto com imagem que ainda não carregou: `durBase`/`durSobre` usam `duracao` quando não tem `ate`, e o zoom inicial não vira NaN.
 - Sons continuam na aba Áudio; vídeos e imagens na Mídia.
 - Teste (Linux, XML do Patrick Jane, 43 arquivos): Mídia 27 itens, Áudio 16, timeline com os clipes, sem erro no console.
+
+## Zaza Edit v7.37 (08/12/2026): vídeo longo não trava mais o app
+- Causa (reproduzida com vídeo de 53 min, 837 MB): a página baixava o arquivo inteiro e decodificava o som em 48 kHz estéreo (~1,2 GB na memória). A página travava/caía, o Salvar e o Exportar ficavam em "Salvando..." e o X não fechava (o salvar ao fechar esperava pra sempre).
+- Agora: no app do PC, o som de todo vídeo (e de áudio com mais de 10 min) vem do servidor já em 22 kHz mono (`/pa/...?faixa=0`); o mesmo buffer serve pro `nome` e pro `nome|0`. Acima de 2 h a prévia fica sem som (o vídeo final sai com som).
+- Salvar (botão e o do Exportar) tem prazo de 20 s: sem resposta, avisa o erro e o botão volta.
+- Fechar: espera o salvar 12 s (`ESPERA_SALVAR_FECHAR`); sem resposta, pergunta "Fechar mesmo assim, sem salvar?". Se a janela não sumir em 6 s, o app desliga.
+- Cópia leve do vídeo roda em prioridade baixa no Windows (BELOW_NORMAL), pra não roubar o PC enquanto edita.
+- Teste (Linux): vídeo de 53 min abre, som carrega (3218 s, 22 kHz, 1 canal), onda aparece, Salvar em 0,6 s, export de 63,5 s em 1080p ok. Projeto do XML (43 arquivos): os mesmos 20 sons de antes carregam. Fechar pela janela própria não dá pra testar fora do Windows.
