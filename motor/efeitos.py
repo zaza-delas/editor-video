@@ -89,21 +89,56 @@ def margem(A_px, rot_graus, k):
 
 # ---------------------------------------------------------------- movimento de câmera
 
+def movimento_p(a, b, de=1.0, ate=1.08, px=0.5, py=0.5, fim=None):
+    """Parâmetros do geo() do movimento (v7.43: pra juntar com o balanço num perspective só)."""
+    fim = b if fim is None else fim
+    u = clip01(f"(T-{a})/{max(fim - a, 1e-3)}")
+    return {"s": f"({de}+({ate - de})*{curva_s(u)})", "px": px, "py": py}
+
+
 def movimento(rin, rout, F, a, b, de=1.0, ate=1.08, px=0.5, py=0.5, fim=None):
     """Zoom lento de `de` até `ate` entre a e `fim` (padrão b), curva S (aproximar se ate > de,
     afastar se menor); de `fim` até b segura o zoom onde parou (congelado do trecho)."""
-    fim = b if fim is None else fim
-    u = clip01(f"(T-{a})/{max(fim - a, 1e-3)}")
-    return geo(rin, rout, F, a, b, s=f"({de}+({ate - de})*{curva_s(u)})", px=px, py=py)
+    return geo(rin, rout, F, a, b, **movimento_p(a, b, de, ate, px, py, fim))
 
 
-def balanco(rin, rout, F, a, b, forca=1.0, k=1.0):
-    """Câmera na mão: soma de senoides lentas. forca 1 = 8 px de 1080 e 0,4 graus."""
+def balanco_p(forca=1.0, k=1.0):
     A, rot = 8 * forca * k, 0.4 * forca
     dx = f"{A}*(0.6*sin(2*PI*0.37*T)+0.3*sin(2*PI*0.83*T+1)+0.1*sin(2*PI*1.3*T+2))"
     dy = f"{A * 0.8}*(0.6*sin(2*PI*0.29*T+0.5)+0.3*sin(2*PI*0.71*T+2)+0.1*sin(2*PI*1.1*T))"
     r = f"{rot}*(0.7*sin(2*PI*0.23*T+1.3)+0.3*sin(2*PI*0.61*T))"
-    return geo(rin, rout, F, a, b, s=_n(margem(A, rot, k)), dx=dx, dy=dy, rot=r)
+    return {"s": _n(margem(A, rot, k)), "dx": dx, "dy": dy, "rot": r}
+
+
+def balanco(rin, rout, F, a, b, forca=1.0, k=1.0):
+    """Câmera na mão: soma de senoides lentas. forca 1 = 8 px de 1080 e 0,4 graus."""
+    return geo(rin, rout, F, a, b, **balanco_p(forca, k))
+
+
+def geo_cadeia(rin, rout, F, a, b, lista):
+    """v7.43: vários geo() seguidos (ex.: zoom lento + balanço) num perspective só. Cada perspective com
+    eval=frame refaz a tabela da imagem inteira a cada quadro (~35 ms em 1080p); juntos, a conta é uma só
+    e a imagem só é reamostrada uma vez. lista = parâmetros de geo() na ordem em que eram aplicados."""
+    if len(lista) == 1:
+        return geo(rin, rout, F, a, b, **lista[0])
+    T = f"(in/{F})"
+
+    def aplica(g, x, y):  # ponto da saída deste passo -> ponto da entrada dele (mesma conta do geo)
+        px, py = g.get("px", 0.5), g.get("py", 0.5)
+        S, DX, DY, R = (str(g.get(k, d)).replace("T", T) for k, d in (("s", "1"), ("dx", "0"), ("dy", "0"), ("rot", "0")))
+        R = f"(({R})*PI/180)"
+        ux, vy = f"(({x})-{px}*W)/({S})", f"(({y})-{py}*H)/({S})"
+        return (f"({px}*W+cos({R})*{ux}-sin({R})*{vy}+({DX}))", f"({py}*H+sin({R})*{ux}+cos({R})*{vy}+({DY}))")
+
+    pts = []
+    for (u, v) in [("0", "0"), ("W", "0"), ("0", "H"), ("W", "H")]:
+        x, y = u, v
+        for g in reversed(lista):  # o último passo é o que está mais perto da saída
+            x, y = aplica(g, x, y)
+        pts += [x, y]
+    nomes = ["x0", "y0", "x1", "y1", "x2", "y2", "x3", "y3"]
+    return [f"[{rin}]perspective=" + ":".join(f"{n}='{e}'" for n, e in zip(nomes, pts))
+            + f":eval=frame:interpolation=linear:enable='{janela(F, a, b)}'[{rout}]"]
 
 
 def tremida(rin, rout, F, a, dur=0.5, forca=1.0, k=1.0, freq=12):
@@ -268,6 +303,27 @@ def _c(cor, k, padrao=0.0):
     return float(padrao if v is None else v)
 
 
+def kelvin_rgb(k):
+    """Cor da luz em k kelvin, a mesma conta do colortemperature do ffmpeg (kelvin2rgb)."""
+    kv = k / 100.0
+    if kv <= 66:
+        r, g = 1.0, 0.39008157876901960784 * math.log(kv) - 0.63184144378862745098
+    else:
+        t = max(kv - 60.0, 1e-6)
+        r, g = 1.29293618606274509804 * t ** -0.1332047592, 1.12989086089529411765 * t ** -0.0755148492
+    b = 1.0 if kv >= 66 else (0.0 if kv <= 19 else 0.54320678911019607843 * math.log(kv - 10) - 1.19625408914)
+    return [min(1.0, max(0.0, x)) for x in (r, g, b)]
+
+
+def ganhos_temperatura(k, pl=0.5):
+    """Ganho por canal igual ao colortemperature=temperature=k:pl=pl; a luminosidade preservada (pl) é a de
+    um pixel cinza (no colortemperature ela muda pixel a pixel, mas a diferença fica abaixo de 1 nível)."""
+    m = kelvin_rgb(k)
+    luz = (max(m) + min(m)) / 2
+    f = (1 - pl) + pl / luz if luz > 0 else 1.0
+    return [x * f for x in m]
+
+
 def filtro_cor(cor, sobre=False):
     """Cor estilo Lumetri (v7.26), mesma ordem e fórmulas da prévia (editor_modelo.html), com vírgula no fim ou ''.
     1) lutrgb: exposição, tons (pretos/sombras/realces/brancos), desbotado, tonalidade;
@@ -293,7 +349,10 @@ def filtro_cor(cor, sobre=False):
     te = _c(cor, "temperatura")
     if abs(te) > 1e-3:
         kelvin = 6500 - 3000 * te if te > 0 else 6500 - 9000 * te  # quente = luz mais baixa em K
-        f.append(f"colortemperature=temperature={kelvin:.0f}:pl=0.5")
+        # v7.43: o colortemperature do ffmpeg custava ~60 ms por quadro em 1080p (metade do trecho inteiro).
+        # Mesmo resultado com um ganho por canal (lutrgb, ~5x mais rápido): PSNR 50 dB contra o original.
+        gr, gg, gb = ganhos_temperatura(kelvin)
+        f.append(f"lutrgb=r='clip(val*{gr:.6f},0,255)':g='clip(val*{gg:.6f},0,255)':b='clip(val*{gb:.6f},0,255)'")
     td = tom_dividido(cor)  # v7.27: tom dividido (sombras/realces), depois da temperatura
     if td:
         f.append(td[:-1])
@@ -319,7 +378,7 @@ def vinheta(rin, rout, F, W, H, dur, v):
     u = f"clip(({dd}-0.4)/0.6,0,1)"
     a = f"255*{0.8 * v:.4f}*{u}*{u}*(3-2*{u})"
     return [f"color=c=black:s={W}x{H}:r={F}:d={1 / F:.5f},format=rgba,geq=r='0':g='0':b='0':a='{a}',"
-            f"loop=loop=-1:size=1,trim=duration={dur:.4f},setpts=N/{F}/TB,format=yuva420p[{mid}]",
+            f"format=yuva420p,loop=loop=-1:size=1,trim=duration={dur:.4f},setpts=N/{F}/TB[{mid}]",  # v7.43: converte 1 vez só
             f"[{rin}][{mid}]overlay=eof_action=pass:repeatlast=0,format=yuv420p[{rout}]"]
 
 

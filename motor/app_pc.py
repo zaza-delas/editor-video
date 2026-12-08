@@ -104,8 +104,16 @@ def executar_exportacao(nome, job_id, rascunho=False, tipo="mp4", qualidade="pad
         motor = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(motor)
 
+        resumo = []  # v7.43: tempos de cada parte, mostrados no fim (pra saber onde o export demora no PC)
+        chaves = ("processador", "placa de vídeo", "textos prontos", "trechos prontos", "por cima com movimento",
+                  "janela(s)", "vídeo montado", "pronto:", "falhou")
+
         def registrar_log(*args):
-            estado_exportacao(job_id, detalhe=" ".join(str(x) for x in args)[-300:])
+            linha = " ".join(str(x) for x in args)
+            if any(k in linha for k in chaves):
+                resumo.append(os.path.basename(linha) if linha.startswith("pronto:") else linha[-200:])
+                estado_exportacao(job_id, resumo="\n".join(resumo[-12:]))
+            estado_exportacao(job_id, detalhe=linha[-300:])
 
         def registrar_progresso(pct, etapa):
             # a parte do render vai até 97%; o resto é do passo final (extrair áudio/vídeo, copiar)

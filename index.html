@@ -141,6 +141,7 @@ body.arrastando-div.lin, body.arrastando-div.lin * { cursor: row-resize !importa
 .prog.erro .prog-pct { color: #ff6b6b; }
 .prog-etapa { font-size: 14px; color: var(--texto); min-height: 18px; margin-top: 4px; overflow-wrap: anywhere; }
 .prog-tempo { font-size: 12px; color: var(--fraco); min-height: 15px; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.prog-resumo { margin: 6px 0 0; padding: 6px 10px; background: #12141c; border: 1px solid #262a38; border-radius: 6px; color: #8d93a8; font-size: 11px; line-height: 1.5; white-space: pre-wrap; max-height: 140px; overflow: auto; }
 .prog-erro { max-height: 160px; overflow: auto; margin: 4px 0 0; padding: 8px 10px; background: #1a0f12; border: 1px solid #5a2a30; border-radius: 6px; color: #ffb4b4; font-size: 12px; white-space: pre-wrap; }
 .janela.prog footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; padding: 0; border: 0; }
 .janela.exp footer { display: flex; justify-content: flex-end; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--linha); }
@@ -4601,6 +4602,7 @@ if (DADOS.pc_projeto !== undefined) {
       <div class="prog-etapa">Salvando o projeto</div>
       <div class="prog-tempo"></div>
       <pre class="prog-erro" hidden></pre>
+      <pre class="prog-resumo" hidden></pre>
       <footer></footer></div>`;
     document.body.appendChild(j);
     j.addEventListener('click', async (e) => {
@@ -4649,6 +4651,7 @@ if (DADOS.pc_projeto !== undefined) {
     j.querySelector('.prog-etapa').textContent = etapa;
     j.querySelector('.prog-tempo').textContent = tempo;
     const pe = j.querySelector('.prog-erro'); pe.hidden = !(status === 'falhou' || status === 'erro'); pe.textContent = st.erro || '';
+    const pr = j.querySelector('.prog-resumo'); if (pr) { pr.hidden = !(status !== 'renderizando' && status !== 'na_fila' && status !== 'preparando' && st.resumo); pr.textContent = st.resumo || ''; }
     const rod = status === 'concluido' ? `<button type="button" data-ac="fechar">Fechar</button><button type="button" data-ac="pasta">Abrir pasta</button><button type="button" class="principal" data-ac="baixar">Baixar</button>`
       : (status === 'falhou' || status === 'erro') ? `<button type="button" class="principal" data-ac="fechar">Fechar</button>`
       : `<button type="button" data-ac="esconder" title="A exportação continua; clique em Exportar pra ver de novo">Esconder</button>`;
@@ -5238,6 +5241,6 @@ function ligarNuvem() {
 })();
 </script>
 
-<!-- editor v7.42 -->
+<!-- editor v7.43 -->
 </body>
 </html>

@@ -784,17 +784,20 @@ def video_trecho(p, t, entrada, out, W, H, F, rascunho, dur, rot, extras=True, z
     atual = base
     passos = []  # (função(rin, rout, px, py), por câmera?)
     if zoom_fixo and abs(zoom_fixo - 1) > 1e-4:
-        passos.append((lambda a, b, px, py, s_=zoom_fixo: FX.geo(a, b, F, 0, dur, s=f"{s_:.5f}", px=px, py=py), True))
+        passos.append((lambda a, b, px, py, s_=zoom_fixo: FX.geo(a, b, F, 0, dur, s=f"{s_:.5f}", px=px, py=py), True,
+                       lambda px, py, s_=zoom_fixo: {"s": f"{s_:.5f}", "px": px, "py": py}))
     if extras:
         mv = t.get("movimento") or {}
         if mv.get("tipo") in ("aproximar", "afastar"):
             fo = float(mv.get("forca", 0.08) or 0.08)
             de_, ate_ = (1.0, 1 + fo) if mv["tipo"] == "aproximar" else (1 + fo, 1.0)
             passos.append((lambda a, b, px, py, d=de_, e=ate_: FX.movimento(a, b, F, 0, dur, d, e, px, py,
-                                                                          fim=t.get("_src", dur)), True))
+                                                                          fim=t.get("_src", dur)), True,
+                           lambda px, py, d=de_, e=ate_: FX.movimento_p(0, dur, d, e, px, py, fim=t.get("_src", dur))))
         bal = float(t.get("balanco", 0) or 0)
         if bal > 0:
-            passos.append((lambda a, b, px, py, g=bal: FX.balanco(a, b, F, 0, dur, g, k_), True))
+            passos.append((lambda a, b, px, py, g=bal: FX.balanco(a, b, F, 0, dur, g, k_), True,
+                           lambda px, py, g=bal: FX.balanco_p(g, k_)))
         cg = t.get("congelar") or {}
         src = t.get("_src", dur)
         if t.get("_cong"):
@@ -806,6 +809,20 @@ def video_trecho(p, t, entrada, out, W, H, F, rascunho, dur, rot, extras=True, z
     vin = float((t.get("cor") or {}).get("vinheta") or 0)
     if vin > 1e-3:  # vinheta (v7.26) por último, no quadro inteiro do trecho
         passos.append((lambda a, b, px, py, v=vin: FX.vinheta(a, b, F, W, H, dur, v), False))
+    # v7.43: zoom fixo + movimento + balanço (mesma janela, 0 a dur) viram um perspective só
+    juntos = []
+    for ps in passos:
+        if len(ps) > 2 and juntos and len(juntos[-1]) > 2:
+            juntos[-1] = juntos[-1] + (ps[2],)
+        else:
+            juntos.append(ps)
+    passos = []
+    for ps in juntos:
+        if len(ps) > 3:
+            gps = ps[2:]
+            passos.append((lambda a, b, px, py, gps=gps: FX.geo_cadeia(a, b, F, 0, dur, [g(px, py) for g in gps]), True))
+        else:
+            passos.append(ps[:2])
     bs = bandas(p, t, H)
     for j, (fn, por_cam) in enumerate(passos):
         prox = f"{out}_p{j}"
@@ -1570,7 +1587,7 @@ def em_passadas(p, textos, rascunho, pre, tmp, janelas, saida, qualidade="padrao
     rodar_varios(tarefas, "Aplicando efeitos")  # v7.42: janelas independentes, várias juntas no PC
     for i, novo in trocas:
         arquivos[i] = novo
-    log(f"{len(janelas)} janela(s) com efeito prontas")
+    log(f"{len(janelas)} janela(s) com efeito prontas ({time.time() - p.get('_t0', time.time()):.1f}s)")
     # 3) junta + granulado + textos
     sub_etapa(pai, 0.65, 1.0, "Juntando tudo e codificando")
     lista = os.path.join(tmp, "pedacos.ffconcat")
@@ -1603,8 +1620,11 @@ def render(p, saida, rascunho, qualidade="padrao"):
     tmp = tempfile.mkdtemp(prefix="render_")
     _PROG.update(a=0.0, b=1.0, ult=0.0, etapa="")
     _GPU["ok"] = None  # testa a placa de novo a cada render (driver pode ter mudado)
+    p["_t0"] = t0
     try:
         p["_tmp"] = tmp
+        log(f"processador: {NUCLEOS} núcleos, {PARALELO} por vez" + (" (máquina pequena)" if PEQUENA else ""))
+        gpu_ok()
         etapa(0.0, 0.08, "Desenhando os textos")
         textos = desenhar_textos(p, tmp)
         log(f"textos prontos ({time.time() - t0:.1f}s)")
