@@ -137,19 +137,150 @@ def avancar(frac):
             pass
 
 
-def ffmpeg_rodar(cmd, dur=None):
-    """Roda o ffmpeg. Com dur (segundos de vídeo que ele vai gerar), lê o -progress e anda a barra. Devolve o returncode."""
-    if not dur or dur <= 0 or PROGRESSO is None:
+def _executar(cmd, segundos=None):
+    """Roda um ffmpeg. segundos(s) recebe quanto do vídeo ele já fez (lido do -progress); None = sem barra."""
+    if segundos is None:
         return subprocess.run(cmd).returncode
-    cmd = cmd[:1] + ["-progress", "pipe:1", "-nostats"] + [c for c in cmd[1:] if c != "-stats"]
-    pr = subprocess.Popen(cmd, stdout=subprocess.PIPE, text=True, encoding="utf-8", errors="replace")
-    for linha in pr.stdout:
-        if linha.startswith(("out_time_us=", "out_time_ms=")):
+    c = cmd[:1] + ["-progress", "pipe:1", "-nostats"] + [x for x in cmd[1:] if x != "-stats"]
+    with subprocess.Popen(c, stdout=subprocess.PIPE, text=True, encoding="utf-8", errors="replace") as pr:
+        for linha in pr.stdout:
+            if linha.startswith("out_time_us="):
+                try:
+                    segundos(int(linha.split("=", 1)[1]) / 1e6)
+                except ValueError:
+                    pass
+        return pr.wait()
+
+
+def ffmpeg_rodar(cmd, dur=None):
+    """Roda o ffmpeg. Com dur (segundos de vídeo que ele vai gerar), lê o -progress e anda a barra. Devolve o returncode.
+    v7.42: na placa NVIDIA codifica pelo NVENC; se der erro, refaz na CPU (com_plano_b)."""
+    if not dur or dur <= 0 or PROGRESSO is None:
+        return com_plano_b(cmd, None)
+    return com_plano_b(cmd, lambda s: avancar(s / dur))
+
+
+# ---------------------------------------------------------------- quanto do processador usar (v7.42)
+# O motor nasceu na máquina dos agentes (2 núcleos e 2 GB pra todos): um ffmpeg por vez, 2 threads cada.
+# No PC do Zaza isso deixava quase todo o processador parado e 1 min de vídeo levava 10+ min.
+# Agora: máquina pequena continua igual; máquina com folga roda vários pré-renders juntos e solta as threads.
+
+def _maquina_pequena():
+    forcado = os.environ.get("ZAZA_RENDER_PEQUENO")  # "1" ou "0" força (testes)
+    if forcado in ("0", "1"):
+        return forcado == "1"
+    try:  # agentes: Linux com limite de memória (cgroup v2) de até 3 GB
+        with open("/sys/fs/cgroup/memory.max", encoding="utf-8") as f:
+            v = f.read().strip()
+        return v != "max" and int(v) <= 3 * 1024 ** 3
+    except (OSError, ValueError):
+        return False
+
+
+NUCLEOS = os.cpu_count() or 2
+PEQUENA = _maquina_pequena() or NUCLEOS <= 2
+try:
+    PARALELO = max(1, int(os.environ["ZAZA_RENDER_PARALELO"]))
+except (KeyError, ValueError):
+    PARALELO = 1 if PEQUENA else max(1, min(6, NUCLEOS // 2))
+FT = "2" if PEQUENA else str(NUCLEOS)                                  # threads de um ffmpeg sozinho
+FT_PAR = "2" if PEQUENA else str(max(2, NUCLEOS // max(1, PARALELO)))  # threads de cada um quando vários rodam juntos
+X264_T = "2" if PEQUENA else "0"                                       # 0 = o x264 escolhe (todos os núcleos)
+
+
+# ---------------------------------------------------------------- placa de vídeo (v7.42)
+# O pesado (borrado, zoom, cor) é filtro do ffmpeg e roda na CPU; a placa NVIDIA (NVENC) assume a parte de
+# codificar o vídeo. Testada uma vez por render; qualquer ffmpeg que falhar com ela é refeito na CPU, e daí
+# em diante o render inteiro segue na CPU. Desligar: ZAZA_RENDER_GPU=0.
+_GPU = {"ok": None}
+
+
+def gpu_ok():
+    if _GPU["ok"] is None:
+        _GPU["ok"] = False
+        if not PEQUENA and os.environ.get("ZAZA_RENDER_GPU") != "0":
             try:
-                avancar(int(linha.split("=", 1)[1]) / 1e6 / dur)
-            except ValueError:
+                r = subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-f", "lavfi",
+                                    "-i", "color=c=black:s=640x360:r=30:d=0.3", "-c:v", "h264_nvenc", "-f", "null", "-"],
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
+                _GPU["ok"] = r.returncode == 0
+            except (OSError, subprocess.SubprocessError):
                 pass
-    return pr.wait()
+        log("placa de vídeo (NVENC): " + ("sim, codificando nela" if _GPU["ok"] else "não, codificando na CPU"))
+    return _GPU["ok"]
+
+
+def com_gpu(cmd):
+    """O mesmo comando com o NVENC no lugar do libx264 (qualidade parecida: -cq = o crf), ou None se não tem libx264."""
+    if "libx264" not in cmd:
+        return None
+    i = cmd.index("libx264")
+    depois, crf, rapido, j = [], 18.0, False, i + 1
+    while j < len(cmd):
+        a = cmd[j]
+        if a in ("-preset", "-crf", "-x264-params", "-tune", "-threads") and j + 1 < len(cmd):
+            if a == "-crf":
+                crf = float(cmd[j + 1])
+            if a == "-preset":
+                rapido = cmd[j + 1] in ("ultrafast", "superfast")
+            j += 2
+            continue
+        depois.append(a)
+        j += 1
+    enc = ["h264_nvenc", "-preset", "p2" if rapido else "p5", "-tune", "hq", "-rc", "vbr",
+           "-cq", str(int(round(crf))), "-b:v", "0"]
+    if "-force_key_frames" in depois:  # o corte em pedaços (segment) precisa de quadro-chave de verdade nas marcas
+        enc += ["-forced-idr", "1"]
+    return cmd[:i] + enc + depois
+
+
+def com_plano_b(cmd, segundos=None):
+    g = com_gpu(cmd) if gpu_ok() else None
+    if g:
+        rc = _executar(g, segundos)
+        if rc == 0:
+            return 0
+        if _GPU["ok"]:
+            _GPU["ok"] = False
+            log("a placa de vídeo falhou nesse passo; refazendo e seguindo na CPU")
+    return _executar(cmd, segundos)
+
+
+def rodar_varios(tarefas, nome):
+    """Roda vários ffmpeg independentes, até PARALELO ao mesmo tempo (1 na máquina pequena = um por vez, como antes).
+    tarefas: lista de (cmd, dur, msg_erro). A barra anda pela soma do que cada um já fez."""
+    import concurrent.futures as cf
+    import threading
+    if not tarefas:
+        return
+    soma = sum(max(1e-3, d or 0) for _, d, _ in tarefas)
+    feito = [0.0] * len(tarefas)
+    prontos = [0]
+    trava = threading.Lock()
+
+    def andou(i, s):
+        with trava:
+            feito[i] = min(max(1e-3, tarefas[i][1] or 0), s)
+            _PROG["etapa"] = f"{nome} ({prontos[0]} de {len(tarefas)})"
+            avancar(sum(feito) / soma)
+
+    def um(i):
+        cmd, dur, _ = tarefas[i]
+        rc = com_plano_b(cmd, None if PROGRESSO is None or not dur else (lambda s: andou(i, s)))
+        if rc == 0:
+            with trava:
+                prontos[0] += 1
+            andou(i, 1e9)
+        return rc
+
+    # NVENC de GeForce aceita poucas codificações ao mesmo tempo (3 a 8, conforme o driver): com a placa, até 3 juntas
+    with cf.ThreadPoolExecutor(max_workers=min(PARALELO, 3) if gpu_ok() else PARALELO) as ex:
+        futuros = {ex.submit(um, i): i for i in range(len(tarefas))}
+        for fu in cf.as_completed(futuros):
+            if fu.result() != 0:
+                for outro in futuros:
+                    outro.cancel()
+                raise ErroProjeto(tarefas[futuros[fu]][2])
 
 
 # ---------------------------------------------------------------- leitura
@@ -698,7 +829,7 @@ def rodar_grafo(entradas, filtros, saida_args, oque, dur=None):
     script = os.path.join(tempfile.gettempdir(), f"grafo_{os.getpid()}_{time.time_ns()}.txt")
     with open(script, "w", encoding="utf-8") as f:
         f.write(";\n".join(filtros))
-    cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-filter_complex_threads", "2"]
+    cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-filter_complex_threads", FT]
     for e in entradas:
         cmd += e
     rc = ffmpeg_rodar(cmd + ["-filter_complex_script", script] + saida_args, dur)
@@ -1232,6 +1363,7 @@ def pre_render_sobre(p, rascunho, tmp):
     lista = [o for o in p.get("sobre", []) if not o.get("desativado") and not pista_oculta(p, "sobre", o.get("pista", 0))
              and FX.sobre_anima(o) and o.get("metade") not in ("esquerda", "direita", "cima", "baixo")]
     t0 = time.time()
+    tarefas = []
     for n, o in enumerate(lista):
         cam = p["_midia"][o["midia"]]
         dur = o["_dur"]
@@ -1244,16 +1376,15 @@ def pre_render_sobre(p, rascunho, tmp):
         with open(script, "w", encoding="utf-8") as f:
             f.write(";\n".join(fs))
         out = os.path.join(tmp, f"sobre_mov_{n:03d}.mkv")
-        cmd = (["ffmpeg", "-y", "-hide_banner", "-loglevel", "error"] + ent +
+        cmd = (["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-filter_complex_threads", FT_PAR] + ent +
                ["-filter_complex_script", script, "-map", "[mfim]", "-c:v", "ffv1", "-pix_fmt", "yuva420p", "-r", str(F),
                 "-frames:v", str(max(1, int(round(dur * F))))])
         if not o["_imagem"] and o["_info"].get("audios"):
             cmd += ["-map", "0:a?", "-c:a", "pcm_s16le"]
         cmd += [out]
-        r = subprocess.run(cmd)
-        if r.returncode != 0:
-            raise ErroProjeto(f"ffmpeg falhou no movimento do clipe por cima {o['midia']} em {o.get('em', 0)}s")
+        tarefas.append((cmd, dur, f"ffmpeg falhou no movimento do clipe por cima {o['midia']} em {o.get('em', 0)}s"))
         o["_pre"] = {"arq": out, "xy": (rx0, ry0)}
+    rodar_varios(tarefas, "Preparando os clipes por cima")  # v7.42: vários juntos no PC
     if lista:
         log(f"{len(lista)} clipe(s) por cima com movimento prontos ({time.time() - t0:.1f}s)")
 
@@ -1268,43 +1399,38 @@ def pre_render_trechos(p, rascunho, tmp):
     W, H = p["formato"]["largura"], p["formato"]["altura"]
     if rascunho:
         W, H = W // 2, H // 2
-    pai = faixa_atual()
-    n = len(p["trechos"])
-    pesos = [t.get("_antes", 0) + t["_dur"] for t in p["trechos"]]
-    soma = sum(pesos) or 1.0
-    feito = 0.0
+    tarefas = []
     for k, t in enumerate(p["trechos"]):
-        sub_etapa(pai, feito / soma, (feito + pesos[k]) / soma, f"Preparando clipe {k + 1} de {n}")
-        feito += pesos[k]
         if t.get("_antes"):  # buraco: arquivo preto e mudo com o mesmo formato dos trechos
             gap = os.path.join(tmp, f"vazio_{k:03d}.mkv")
-            r = subprocess.run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
-                                "-f", "lavfi", "-i", f"color=c=black:s={W}x{H}:r={F}:d={t['_antes']:.4f}",
-                                "-f", "lavfi", "-i", f"anullsrc=r=48000:cl=stereo",
-                                "-c:v", "libx264", "-preset", "ultrafast", "-crf", "24" if rascunho else "12", "-pix_fmt", "yuv420p",
-                                "-r", str(F), "-g", str(F), "-c:a", "pcm_f32le", "-ar", "48000", "-ac", "2", "-t", f"{t['_antes']:.4f}", gap])
-            if r.returncode != 0:
-                raise ErroProjeto(f"ffmpeg falhou no vazio antes do trecho {k}")
+            tarefas.append((["ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+                             "-f", "lavfi", "-i", f"color=c=black:s={W}x{H}:r={F}:d={t['_antes']:.4f}",
+                             "-f", "lavfi", "-i", f"anullsrc=r=48000:cl=stereo",
+                             "-c:v", "libx264", "-preset", "ultrafast", "-crf", "24" if rascunho else "12", "-threads", FT_PAR,
+                             "-pix_fmt", "yuv420p", "-r", str(F), "-g", str(F), "-c:a", "pcm_f32le", "-ar", "48000", "-ac", "2",
+                             "-t", f"{t['_antes']:.4f}", gap], t["_antes"], f"ffmpeg falhou no vazio antes do trecho {k}"))
             lista += [f"file '{ff_caminho(gap)}'", f"duration {t['_antes']:.6f}"]
+        # o grafo de cada trecho é montado aqui, um por vez (os nomes dos filtros vêm de um contador global);
+        # só os ffmpeg rodam juntos
         entradas, filtros = montar(p, None, rascunho, so_trecho=k)
         script = os.path.join(tmp, f"trecho_{k:03d}.txt")
         with open(script, "w", encoding="utf-8") as f:
             f.write(";\n".join(filtros))
         out = os.path.join(tmp, f"trecho_{k:03d}.mkv")
-        cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-filter_complex_threads", "2"]
+        cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-filter_complex_threads", FT_PAR]
         for e in entradas:
             cmd += e
         cmd += ["-filter_complex_script", script, "-map", "[vf]", "-map", "[af]",
-                "-c:v", "libx264", "-preset", "ultrafast", "-crf", "24" if rascunho else "12", "-threads", "2",
+                "-c:v", "libx264", "-preset", "ultrafast", "-crf", "24" if rascunho else "12", "-threads", FT_PAR,
                 "-pix_fmt", "yuv420p", "-r", str(F), "-g", str(F),
                 "-c:a", "pcm_f32le", "-ar", "48000", "-ac", "2", "-t", f"{t['_dur']:.3f}", out]
-        if ffmpeg_rodar(cmd, t["_dur"]) != 0:
-            raise ErroProjeto(f"ffmpeg falhou no pré-render do trecho {k}")
+        tarefas.append((cmd, t["_dur"], f"ffmpeg falhou no pré-render do trecho {k}"))
         lista += [f"file '{ff_caminho(out)}'", f"duration {t['_dur']:.6f}"]
+    rodar_varios(tarefas, "Preparando os clipes")  # v7.42: no PC, vários trechos ao mesmo tempo
     cam = os.path.join(tmp, "trechos.ffconcat")
     with open(cam, "w", encoding="utf-8") as f:
         f.write("\n".join(lista) + "\n")
-    log(f"{len(p['trechos'])} trechos prontos um a um ({time.time() - t0:.1f}s)")
+    log(f"{len(p['trechos'])} trechos prontos, {PARALELO} por vez ({time.time() - t0:.1f}s)")
     return cam
 
 
@@ -1325,15 +1451,15 @@ def encode_final(p, rascunho, qualidade="padrao"):
     # Rascunho mantém o comportamento rápido histórico, independentemente do preset escolhido.
     if rascunho:
         if tem_ruido(p):
-            return ["-preset", "veryfast", "-threads", "2", "-crf", "26"]
-        return ["-preset", "ultrafast", "-threads", "2", "-x264-params", "rc-lookahead=10", "-crf", "28"]
+            return ["-preset", "veryfast", "-threads", X264_T, "-crf", "26"]
+        return ["-preset", "ultrafast", "-threads", X264_T, "-x264-params", "rc-lookahead=10", "-crf", "28"]
     if tem_ruido(p):
         crf = {"padrao": "20", "alta": "18", "compacta": "26"}[qualidade]
-        return ["-preset", "veryfast", "-threads", "2", "-crf", crf]
+        return ["-preset", "veryfast", "-threads", X264_T, "-crf", crf]
     if qualidade == "padrao":
-        return ["-preset", "ultrafast", "-threads", "2", "-x264-params", "rc-lookahead=10", "-crf", "18"]
+        return ["-preset", "ultrafast", "-threads", X264_T, "-x264-params", "rc-lookahead=10", "-crf", "18"]
     crf = {"alta": "16", "compacta": "24"}[qualidade]
-    return ["-preset", "medium", "-threads", "2", "-crf", crf]
+    return ["-preset", "medium", "-threads", X264_T, "-crf", crf]
 
 def passada_unica(p, entradas, filtros, rascunho, tmp, saida, qualidade="padrao"):
     """O grafo inteiro num ffmpeg só (projeto sem efeito de linha do tempo/transição)."""
@@ -1343,7 +1469,7 @@ def passada_unica(p, entradas, filtros, rascunho, tmp, saida, qualidade="padrao"
     bruto = os.path.join(tmp, "sem_loudnorm.mp4")
     F = p["formato"]["fps"]
     # a máquina dos agentes tem 2 GB pra todos: limita threads e buffers do ffmpeg
-    cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-stats", "-filter_complex_threads", "2"]
+    cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-stats", "-filter_complex_threads", FT]
     for e in entradas:
         cmd += e
     cmd += ["-filter_complex_script", script, "-map", "[vf]", "-map", "[af]"] + (["-map", "[efx]"] if p.get("_duck") else []) + [
@@ -1421,9 +1547,9 @@ def em_passadas(p, textos, rascunho, pre, tmp, janelas, saida, qualidade="padrao
         raise ErroProjeto(f"passada 1: esperava {len(pontas_todas) - 1} pedaços e saíram {len(pedacos)}")
     arquivos = [os.path.join(tmp, f) for f in pedacos]
     # 2) janelas
+    sub_etapa(pai, 0.45, 0.65, "Aplicando efeitos")
+    tarefas, trocas = [], []
     for n_j, (a, b) in enumerate(janelas):
-        sub_etapa(pai, 0.45 + 0.2 * n_j / len(janelas), 0.45 + 0.2 * (n_j + 1) / len(janelas),
-                  f"Aplicando efeitos ({n_j + 1} de {len(janelas)})")
         i = min(range(len(pontas_todas) - 1), key=lambda i: abs(pontas_todas[i] - a))
         ent = [["-threads", "1", "-i", arquivos[i]]]
         fil = [f"[0:v]setpts=PTS-STARTPTS,fps={F}[w0]"]
@@ -1431,8 +1557,18 @@ def em_passadas(p, textos, rascunho, pre, tmp, janelas, saida, qualidade="padrao
         atual = efeitos_linha(p, ent, fil, atual, W, H, F, off=a, jan=(a, b))
         fil.append(f"[{atual}]format=yuv420p[vf]")
         novo = os.path.join(tmp, f"janela_{i:04d}.mkv")
-        rodar_grafo(ent, fil, ["-map", "[vf]", "-c:v", "libx264", "-preset", "ultrafast", "-crf", crf, "-pix_fmt", "yuv420p",
-                               "-r", str(F), "-t", f"{b - a:.4f}", novo], f"efeitos de {a:.2f}s a {b:.2f}s", b - a)
+        script = os.path.join(tmp, f"janela_{i:04d}.txt")
+        with open(script, "w", encoding="utf-8") as f:
+            f.write(";\n".join(fil))
+        cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-filter_complex_threads", FT_PAR]
+        for e in ent:
+            cmd += e
+        cmd += ["-filter_complex_script", script, "-map", "[vf]", "-c:v", "libx264", "-preset", "ultrafast", "-crf", crf,
+                "-threads", FT_PAR, "-pix_fmt", "yuv420p", "-r", str(F), "-t", f"{b - a:.4f}", novo]
+        tarefas.append((cmd, b - a, f"ffmpeg falhou (efeitos de {a:.2f}s a {b:.2f}s)"))
+        trocas.append((i, novo))
+    rodar_varios(tarefas, "Aplicando efeitos")  # v7.42: janelas independentes, várias juntas no PC
+    for i, novo in trocas:
         arquivos[i] = novo
     log(f"{len(janelas)} janela(s) com efeito prontas")
     # 3) junta + granulado + textos
@@ -1466,6 +1602,7 @@ def render(p, saida, rascunho, qualidade="padrao"):
     t0 = time.time()
     tmp = tempfile.mkdtemp(prefix="render_")
     _PROG.update(a=0.0, b=1.0, ult=0.0, etapa="")
+    _GPU["ok"] = None  # testa a placa de novo a cada render (driver pode ter mudado)
     try:
         p["_tmp"] = tmp
         etapa(0.0, 0.08, "Desenhando os textos")
