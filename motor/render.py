@@ -113,7 +113,7 @@ _PROG = {"a": 0.0, "b": 1.0, "ult": 0.0, "etapa": ""}
 
 
 def etapa(a, b, nome):
-    _PROG.update(a=a, b=b, etapa=nome)
+    _PROG.update(a=a, b=b, etapa=nome + _PROG.get("aviso", ""))
     avancar(0.0)
 
 
@@ -186,6 +186,45 @@ except (KeyError, ValueError):
 FT = "2" if PEQUENA else str(NUCLEOS)                                  # threads de um ffmpeg sozinho
 FT_PAR = "2" if PEQUENA else str(max(2, NUCLEOS // max(1, PARALELO)))  # threads de cada um quando vários rodam juntos
 X264_T = "2" if PEQUENA else "0"                                       # 0 = o x264 escolhe (todos os núcleos)
+
+
+def memoria_livre():
+    """RAM livre em bytes (None se não deu pra medir). v7.44: com a RAM cheia (jogo/navegador abertos) o Windows
+    joga tudo pro disco e o export para (Zaza, 08/12: 99% de memória, 1 h parado em 63%)."""
+    try:
+        if os.name == "nt":
+            import ctypes
+
+            class MS(ctypes.Structure):
+                _fields_ = [("dwLength", ctypes.c_ulong), ("dwMemoryLoad", ctypes.c_ulong),
+                            ("ullTotalPhys", ctypes.c_ulonglong), ("ullAvailPhys", ctypes.c_ulonglong),
+                            ("ullTotalPageFile", ctypes.c_ulonglong), ("ullAvailPageFile", ctypes.c_ulonglong),
+                            ("ullTotalVirtual", ctypes.c_ulonglong), ("ullAvailVirtual", ctypes.c_ulonglong),
+                            ("ullAvailExtendedVirtual", ctypes.c_ulonglong)]
+            m = MS()
+            m.dwLength = ctypes.sizeof(MS)
+            if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m)):
+                return int(m.ullAvailPhys)
+            return None
+        with open("/proc/meminfo", encoding="utf-8") as f:
+            for linha in f:
+                if linha.startswith("MemAvailable:"):
+                    return int(linha.split()[1]) * 1024
+    except Exception:
+        return None
+    return None
+
+
+MB_POR_FFMPEG = 350 * 1024 ** 2  # um pré-render 1080p usa ~250 MB (medido); folga pro Windows
+
+
+def quantos_juntos():
+    """Quantos ffmpeg rodam juntos agora: PARALELO, menos se a RAM livre não dá (deixa ~600 MB pro sistema)."""
+    n = PARALELO
+    livre = memoria_livre()
+    if livre is not None and not PEQUENA:
+        n = max(1, min(n, int((livre - 600 * 1024 ** 2) // MB_POR_FFMPEG)))
+    return n
 
 
 # ---------------------------------------------------------------- placa de vídeo (v7.42)
@@ -261,7 +300,7 @@ def rodar_varios(tarefas, nome):
     def andou(i, s):
         with trava:
             feito[i] = min(max(1e-3, tarefas[i][1] or 0), s)
-            _PROG["etapa"] = f"{nome} ({prontos[0]} de {len(tarefas)})"
+            _PROG["etapa"] = f"{nome} ({prontos[0]} de {len(tarefas)})" + _PROG.get("aviso", "")
             avancar(sum(feito) / soma)
 
     def um(i):
@@ -274,7 +313,10 @@ def rodar_varios(tarefas, nome):
         return rc
 
     # NVENC de GeForce aceita poucas codificações ao mesmo tempo (3 a 8, conforme o driver): com a placa, até 3 juntas
-    with cf.ThreadPoolExecutor(max_workers=min(PARALELO, 3) if gpu_ok() else PARALELO) as ex:
+    n = quantos_juntos()
+    if n < PARALELO:
+        log(f"memória livre baixa: {n} por vez em vez de {PARALELO}")
+    with cf.ThreadPoolExecutor(max_workers=min(n, 3) if gpu_ok() else n) as ex:
         futuros = {ex.submit(um, i): i for i in range(len(tarefas))}
         for fu in cf.as_completed(futuros):
             if fu.result() != 0:
@@ -1623,7 +1665,12 @@ def render(p, saida, rascunho, qualidade="padrao"):
     p["_t0"] = t0
     try:
         p["_tmp"] = tmp
-        log(f"processador: {NUCLEOS} núcleos, {PARALELO} por vez" + (" (máquina pequena)" if PEQUENA else ""))
+        livre = memoria_livre()
+        log(f"processador: {NUCLEOS} núcleos, {PARALELO} por vez" + (" (máquina pequena)" if PEQUENA else "")
+            + (f"; memória livre {livre / 1024 ** 3:.1f} GB" if livre is not None else ""))
+        _PROG["aviso"] = ""
+        if livre is not None and not PEQUENA and livre < 1.5 * 1024 ** 3:
+            _PROG["aviso"] = " · pouca memória livre: feche jogos e navegadores pra ir mais rápido"
         gpu_ok()
         etapa(0.0, 0.08, "Desenhando os textos")
         textos = desenhar_textos(p, tmp)

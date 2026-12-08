@@ -106,7 +106,7 @@ def executar_exportacao(nome, job_id, rascunho=False, tipo="mp4", qualidade="pad
 
         resumo = []  # v7.43: tempos de cada parte, mostrados no fim (pra saber onde o export demora no PC)
         chaves = ("processador", "placa de vídeo", "textos prontos", "trechos prontos", "por cima com movimento",
-                  "janela(s)", "vídeo montado", "pronto:", "falhou")
+                  "janela(s)", "vídeo montado", "pronto:", "falhou", "memória livre baixa")
 
         def registrar_log(*args):
             linha = " ".join(str(x) for x in args)

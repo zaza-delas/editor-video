@@ -105,5 +105,26 @@ class PlacaDeVideoTests(unittest.TestCase):
             render.PEQUENA = antes
 
 
+class MemoriaTests(unittest.TestCase):
+    def test_pouca_memoria_roda_menos_juntos(self):
+        antes = (render.PARALELO, render.PEQUENA, render.memoria_livre)
+        try:
+            render.PARALELO, render.PEQUENA = 6, False
+            render.memoria_livre = lambda: 1024 ** 3  # 1 GB livre
+            self.assertEqual(render.quantos_juntos(), 1)
+            render.memoria_livre = lambda: 2 * 1024 ** 3  # (2048 - 600) / 350 = 4
+            self.assertEqual(render.quantos_juntos(), 4)
+            render.memoria_livre = lambda: 64 * 1024 ** 3
+            self.assertEqual(render.quantos_juntos(), 6)
+            render.memoria_livre = lambda: None
+            self.assertEqual(render.quantos_juntos(), 6)
+        finally:
+            render.PARALELO, render.PEQUENA, render.memoria_livre = antes
+
+    def test_mede_memoria_aqui(self):
+        m = render.memoria_livre()
+        self.assertTrue(m is None or m > 0)
+
+
 if __name__ == "__main__":
     unittest.main()
