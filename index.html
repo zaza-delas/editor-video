@@ -637,7 +637,7 @@ button.perigo:hover:not(:disabled) { color: #fff; border-color: #b45467; backgro
     <button id="pc-salvar" class="principal" hidden>Salvar</button>
     <button id="pc-sync" hidden>Sincronizar</button>
     <select id="pc-export-tipo" hidden aria-label="Formato da exportação" style="width:128px">
-      <option value="mp4">Vídeo + áudio</option><option value="video">Só vídeo</option><option value="audio">Só áudio</option><option value="legendas">Legendas SRT</option>
+      <option value="mp4">Vídeo + áudio</option><option value="video">Só vídeo</option><option value="audio">Só áudio</option><option value="legendas">Legendas SRT</option><option value="xml">Premiere (XML)</option>
     </select>
     <select id="pc-export-qualidade" hidden aria-label="Qualidade da exportação" style="width:92px">
       <option value="padrao">Padrão</option><option value="alta">Alta</option><option value="compacta">Compacta</option>
@@ -4538,7 +4538,7 @@ if (DADOS.pc_projeto !== undefined) {
   const selExportTipo = $('pc-export-tipo'), selExportQualidade = $('pc-export-qualidade');
   selProj.hidden = false; btSalvar.hidden = false; btSync.hidden = false; btExportar.hidden = false;
   // v7.33: formato e qualidade ficam num pop-up que abre no Exportar (os selects escondidos só guardam a escolha)
-  selExportTipo.onchange = () => { selExportQualidade.disabled = selExportTipo.value === 'legendas'; };
+  selExportTipo.onchange = () => { selExportQualidade.disabled = selExportTipo.value === 'legendas' || selExportTipo.value === 'xml'; };
   selExportTipo.onchange();
   if (btBaixar) btBaixar.style.display = 'none';
 
@@ -4637,7 +4637,7 @@ if (DADOS.pc_projeto !== undefined) {
     const dec = (Date.now() - expAtual.t0) / 1000;
     let etapa = st.mensagem || 'Preparando', tempo = 'Tempo: ' + fmtTempo(dec);
     if (status === 'concluido') {
-      j.querySelector('.prog-titulo').textContent = 'Vídeo pronto';
+      j.querySelector('.prog-titulo').textContent = st.tipo === 'xml' ? 'XML pronto: abra a pasta e arraste o .xml no Premiere' : 'Vídeo pronto';
       etapa = (st.nome_arquivo || '') + (st.tamanho ? '  ·  ' + fmtTam(st.tamanho) : '');
       tempo = 'Levou ' + fmtTempo(dec) + (st.pasta ? '  ·  salvo em ' + st.pasta : '');
     } else if (status === 'falhou' || status === 'erro') {
@@ -4652,10 +4652,11 @@ if (DADOS.pc_projeto !== undefined) {
     j.querySelector('.prog-tempo').textContent = tempo;
     const pe = j.querySelector('.prog-erro'); pe.hidden = !(status === 'falhou' || status === 'erro'); pe.textContent = st.erro || '';
     const pr = j.querySelector('.prog-resumo'); if (pr) { pr.hidden = !(status !== 'renderizando' && status !== 'na_fila' && status !== 'preparando' && st.resumo); pr.textContent = st.resumo || ''; }
-    const rod = status === 'concluido' ? `<button type="button" data-ac="fechar">Fechar</button><button type="button" data-ac="pasta">Abrir pasta</button><button type="button" class="principal" data-ac="baixar">Baixar</button>`
+    const rod = status === 'concluido' && st.tipo === 'xml' ? `<button type="button" data-ac="fechar">Fechar</button><button type="button" class="principal" data-ac="pasta">Abrir pasta</button>`
+      : status === 'concluido' ? `<button type="button" data-ac="fechar">Fechar</button><button type="button" data-ac="pasta">Abrir pasta</button><button type="button" class="principal" data-ac="baixar">Baixar</button>`
       : (status === 'falhou' || status === 'erro') ? `<button type="button" class="principal" data-ac="fechar">Fechar</button>`
       : `<button type="button" data-ac="esconder" title="A exportação continua; clique em Exportar pra ver de novo">Esconder</button>`;
-    const f = j.querySelector('footer'); if (f.dataset.k !== status) { f.innerHTML = rod; f.dataset.k = status; }
+    const f = j.querySelector('footer'), kr = status + (st.tipo === 'xml' ? 'x' : ''); if (f.dataset.k !== kr) { f.innerHTML = rod; f.dataset.k = kr; }
   };
   const mostrarProgresso = () => { telaProgresso(); pintarProgresso(); };
   const pastaSaidaSalva = () => { try { return localStorage.getItem('zazaedit.pastaSaida') || ''; } catch (_) { return ''; } };
@@ -4663,8 +4664,8 @@ if (DADOS.pc_projeto !== undefined) {
   const exportarAgora = async () => {
     const nome = selProj.value || DADOS.pc_projeto || (P.nome || 'projeto').replace(/\s+/g, '_');
     const tipo = selExportTipo.value, qualidade = selExportQualidade.value;
-    const rotTipo = { mp4: 'Vídeo + áudio (MP4)', video: 'Só vídeo (MP4)', audio: 'Só áudio (M4A)', legendas: 'Legendas (SRT)' }[tipo] || tipo;
-    const rotQual = tipo === 'legendas' ? '' : ' · ' + ({ alta: 'Alta', padrao: 'Padrão', compacta: 'Compacta' }[qualidade] || qualidade);
+    const rotTipo = { mp4: 'Vídeo + áudio (MP4)', video: 'Só vídeo (MP4)', audio: 'Só áudio (M4A)', legendas: 'Legendas (SRT)', xml: 'Premiere (XML)' }[tipo] || tipo;
+    const rotQual = tipo === 'legendas' || tipo === 'xml' ? '' : ' · ' + ({ alta: 'Alta', padrao: 'Padrão', compacta: 'Compacta' }[qualidade] || qualidade);
     expAtual = { id: null, nome, t0: Date.now(), rotulo: nome + ' · ' + rotTipo + rotQual, estado: { status: 'preparando', progresso: 0, mensagem: 'Salvando o projeto' }, textoBotao: 'Exportando 0%' };
     document.getElementById('janela-progresso')?.remove();
     mostrarProgresso();
@@ -4715,12 +4716,12 @@ if (DADOS.pc_projeto !== undefined) {
     const op = (grupo, sel, lista) => `<div class="exp-grupo" data-g="${grupo}">${lista.map(([v, r, d]) => `<button type="button" class="exp-op${sel.value === v ? ' on' : ''}" data-v="${v}"><b>${r}</b><small>${d}</small></button>`).join('')}</div>`;
     const j = document.createElement('div'); j.className = 'janela-fundo'; j.id = 'janela-export';
     j.innerHTML = `<div class="janela exp" role="dialog" aria-modal="true" aria-label="Exportar"><header><h2>Exportar</h2><button class="icone" data-fechar title="Fechar (Esc)" aria-label="Fechar">✕</button></header>
-      <div class="exp-corpo"><h3>Formato</h3>${op('tipo', selExportTipo, [['mp4', 'Vídeo + áudio', 'MP4'], ['video', 'Só vídeo', 'MP4 mudo'], ['audio', 'Só áudio', 'M4A'], ['legendas', 'Legendas', 'SRT']])}
+      <div class="exp-corpo"><h3>Formato</h3>${op('tipo', selExportTipo, [['mp4', 'Vídeo + áudio', 'MP4'], ['video', 'Só vídeo', 'MP4 mudo'], ['audio', 'Só áudio', 'M4A'], ['legendas', 'Legendas', 'SRT'], ['xml', 'Premiere', 'XML']])}
       <h3>Qualidade</h3>${op('qualidade', selExportQualidade, [['alta', 'Alta', 'arquivo maior'], ['padrao', 'Padrão', 'equilibrado'], ['compacta', 'Compacta', 'arquivo menor']])}
       <h3>Salvar em</h3><div class="exp-pasta"><input type="text" class="exp-pasta-cam" spellcheck="false" placeholder="Pasta padrão"><button type="button" data-escolher>Escolher pasta…</button></div></div>
       <footer><button type="button" data-fechar>Cancelar</button><button type="button" class="principal" data-ir>Exportar</button></footer></div>`;
     document.body.appendChild(j);
-    const qual = () => j.querySelector('[data-g="qualidade"]').classList.toggle('desligado', selExportTipo.value === 'legendas');
+    const qual = () => j.querySelector('[data-g="qualidade"]').classList.toggle('desligado', selExportTipo.value === 'legendas' || selExportTipo.value === 'xml');
     qual();
     const campo = j.querySelector('.exp-pasta-cam');
     campo.value = pastaSaidaSalva();
@@ -5241,6 +5242,6 @@ function ligarNuvem() {
 })();
 </script>
 
-<!-- editor v7.44 -->
+<!-- editor v7.45 -->
 </body>
 </html>

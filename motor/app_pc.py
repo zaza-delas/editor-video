@@ -84,9 +84,9 @@ def executar_exportacao(nome, job_id, rascunho=False, tipo="mp4", qualidade="pad
 
     projeto = os.path.join(pasta_do(nome), "projeto.json")
     pasta_saida = pasta_saida or pasta_saida_padrao()
-    tipos = {"mp4", "video", "audio", "legendas"}
+    tipos = {"mp4", "video", "audio", "legendas", "xml"}
     qualidades = {"padrao", "alta", "compacta"}
-    sufixo = {"mp4": ".mp4", "video": "_video.mp4", "audio": "_audio.m4a", "legendas": ".srt"}
+    sufixo = {"mp4": ".mp4", "video": "_video.mp4", "audio": "_audio.m4a", "legendas": ".srt", "xml": "_premiere"}
     pasta_tmp = None
     try:
         if tipo not in tipos:
@@ -125,7 +125,14 @@ def executar_exportacao(nome, job_id, rascunho=False, tipo="mp4", qualidade="pad
                           inicio=time.time())
         p = motor.ler_projeto(projeto)
 
-        if tipo == "legendas":
+        if tipo == "xml":  # v7.45: pasta <nome>_premiere com o .xml (aponta pros arquivos deste PC) + imagens dos textos
+            estado_exportacao(job_id, progresso=30, mensagem="Gerando o XML do Premiere")
+            spec_x = importlib.util.spec_from_file_location("zaza_premiere_" + job_id, os.path.join(AQUI, "premiere.py"))
+            premiere = importlib.util.module_from_spec(spec_x)
+            spec_x.loader.exec_module(premiere)
+            premiere.log = registrar_log
+            saida = premiere.exportar(projeto, relativo=False, saida=saida, zipar=False)
+        elif tipo == "legendas":
             estado_exportacao(job_id, progresso=50, mensagem="Gerando arquivo de legendas SRT")
             quantidade = motor.gerar_legendas_srt(p, saida)
             if quantidade == 0:
@@ -1327,7 +1334,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                     return self._json(400, {"ok": False, "erro": f"Não consegui usar a pasta {pasta_saida}: {e.strerror or e}"})
                 if not os.access(pasta_saida, os.W_OK):
                     return self._json(400, {"ok": False, "erro": f"Sem permissão pra salvar em {pasta_saida}."})
-            if tipo not in ("mp4", "video", "audio", "legendas"):
+            if tipo not in ("mp4", "video", "audio", "legendas", "xml"):
                 return self._json(400, {"ok": False, "erro": "Tipo de exportação inválido."})
             if qualidade not in ("padrao", "alta", "compacta"):
                 return self._json(400, {"ok": False, "erro": "Qualidade de exportação inválida."})
