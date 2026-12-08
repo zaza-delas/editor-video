@@ -119,10 +119,30 @@ body.arrastando-div.lin, body.arrastando-div.lin * { cursor: row-resize !importa
 .exp-corpo { padding: 6px 16px 14px; }
 .exp-corpo h3 { margin: 12px 0 8px; }
 .exp-grupo { display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 8px; }
+.exp-pasta { display: flex; gap: 8px; }
+.exp-pasta-cam { flex: 1; min-width: 0; font-size: 12px; padding: 7px 9px; }
 .exp-grupo.desligado { opacity: .35; pointer-events: none; }
 .exp-op { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 9px 10px; border: 1px solid #3c3c40; border-radius: 6px; background: #202024; text-align: left; }
 .exp-op b { font-size: 13px; font-weight: 600; white-space: nowrap; color: var(--texto); } .exp-op small { font-size: 11px; color: var(--fraco); }
 .exp-op.on { border-color: var(--destaque); background: #272541; }
+.janela.prog { width: min(520px, 100%); padding: 18px 20px 14px; gap: 8px; }
+.prog-topo { display: flex; flex-direction: column; gap: 2px; }
+.prog-titulo { font-size: 17px; font-weight: 700; }
+.prog-arq { font-size: 12px; color: var(--fraco); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prog-pct { font: 800 44px/1.1 var(--ui); letter-spacing: -.02em; font-variant-numeric: tabular-nums; margin-top: 6px; }
+.prog-barra { position: relative; height: 22px; border-radius: 11px; background: #0b0d14; border: 2px solid #343a4d; overflow: hidden; box-shadow: inset 0 2px 6px rgba(0,0,0,.6); }
+.prog-enche { height: 100%; width: 0; border-radius: 9px; transition: width .6s ease;
+  background: repeating-linear-gradient(-45deg, rgba(255,255,255,.16) 0 10px, transparent 10px 20px), linear-gradient(180deg, #b3a8ff, var(--destaque) 55%, #5a49d6);
+  background-size: 28px 28px, 100% 100%; animation: prog-listras .8s linear infinite; box-shadow: 0 0 14px rgba(139,124,246,.55); }
+@keyframes prog-listras { to { background-position: 28px 0, 0 0; } }
+.prog.ok .prog-enche { animation: none; background: linear-gradient(180deg, #8ff0b0, #2fbf6a 55%, #1d8f4c); box-shadow: 0 0 14px rgba(47,191,106,.5); }
+.prog.ok .prog-pct { color: #4fd88a; }
+.prog.erro .prog-enche { animation: none; background: linear-gradient(180deg, #ff9a9a, #e04848 55%, #a82c2c); box-shadow: none; }
+.prog.erro .prog-pct { color: #ff6b6b; }
+.prog-etapa { font-size: 14px; color: var(--texto); min-height: 18px; margin-top: 4px; overflow-wrap: anywhere; }
+.prog-tempo { font-size: 12px; color: var(--fraco); min-height: 15px; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.prog-erro { max-height: 160px; overflow: auto; margin: 4px 0 0; padding: 8px 10px; background: #1a0f12; border: 1px solid #5a2a30; border-radius: 6px; color: #ffb4b4; font-size: 12px; white-space: pre-wrap; }
+.janela.prog footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; padding: 0; border: 0; }
 .janela.exp footer { display: flex; justify-content: flex-end; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--linha); }
 .janela .corpo { overflow-y: auto; padding: 10px 14px 16px; columns: 2 320px; column-gap: 24px; }
 .janela section { break-inside: avoid; margin-bottom: 12px; }
@@ -4502,73 +4522,159 @@ if (DADOS.pc_projeto !== undefined) {
     btSync.disabled = false; btSync.textContent = 'Sincronizar';
   };
 
-  // Exportação: salva primeiro, acompanha o job e baixa o formato escolhido.
-  let exportacaoPronta = null;
-  btExportar.onclick = async () => {
-    const nome = selProj.value || DADOS.pc_projeto || (P.nome || 'projeto').replace(/\s+/g, '_');
-    if (exportacaoPronta) {
-      const a = document.createElement('a');
-      a.href = '/api/exportacao/' + encodeURIComponent(exportacaoPronta.id) + '/arquivo';
-      a.download = exportacaoPronta.nomeArquivo;
-      document.body.appendChild(a); a.click(); a.remove();
-      exportacaoPronta = null; btExportar.textContent = 'Exportar'; aviso('Download iniciado'); return;
+  // Exportação: salva primeiro, inicia o job e mostra a janela de progresso (barra com %) até dar certo ou falhar.
+  let expAtual = null; // {id, nome, estado, tela}
+  const fmtTempo = (s) => { s = Math.max(0, Math.round(s)); const m = Math.floor(s / 60), h = Math.floor(m / 60); return h ? `${h}:${String(m % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}` : `${m}:${String(s % 60).padStart(2, '0')}`; };
+  const fmtTam = (b) => !b ? '' : b > 1e9 ? (b / 1e9).toFixed(2) + ' GB' : b > 1e6 ? (b / 1e6).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1e3)) + ' KB';
+  const telaProgresso = () => {
+    let j = document.getElementById('janela-progresso');
+    if (j) return j;
+    j = document.createElement('div'); j.className = 'janela-fundo'; j.id = 'janela-progresso';
+    j.innerHTML = `<div class="janela prog" role="dialog" aria-modal="true" aria-label="Exportando">
+      <div class="prog-topo"><span class="prog-titulo">Exportando</span><span class="prog-arq"></span></div>
+      <div class="prog-pct">0%</div>
+      <div class="prog-barra"><div class="prog-enche"></div></div>
+      <div class="prog-etapa">Salvando o projeto</div>
+      <div class="prog-tempo"></div>
+      <pre class="prog-erro" hidden></pre>
+      <footer></footer></div>`;
+    document.body.appendChild(j);
+    j.addEventListener('click', async (e) => {
+      const b = e.target.closest('[data-ac]'); if (!b || !expAtual) return;
+      const ac = b.dataset.ac;
+      if (ac === 'esconder') { j.remove(); return; }
+      if (ac === 'fechar') { j.remove(); if (expAtual.estado?.status !== 'renderizando' && expAtual.estado?.status !== 'na_fila') { expAtual = null; btExportar.textContent = 'Exportar'; } return; }
+      if (ac === 'baixar') {
+        const a = document.createElement('a');
+        a.href = '/api/exportacao/' + encodeURIComponent(expAtual.id) + '/arquivo';
+        a.download = expAtual.estado?.nome_arquivo || 'video.mp4';
+        document.body.appendChild(a); a.click(); a.remove(); aviso('Download iniciado'); return;
+      }
+      if (ac === 'pasta') {
+        try { const r = await fetch('/api/exportacao/' + encodeURIComponent(expAtual.id) + '/pasta', { method: 'POST' }); const res = await r.json(); if (!res.ok) aviso('Não consegui abrir a pasta: ' + (res.erro || '')); }
+        catch (_) { aviso('Não consegui abrir a pasta'); }
+      }
+    });
+    return j;
+  };
+  const pintarProgresso = () => {
+    if (!expAtual) return;
+    btExportar.textContent = expAtual.textoBotao || 'Exportar';
+    const j = document.getElementById('janela-progresso'); if (!j) return;
+    const st = expAtual.estado || {}, status = st.status || 'preparando';
+    const pct = status === 'concluido' ? 100 : Math.max(0, Math.min(100, Number(st.progresso) || 0));
+    const card = j.querySelector('.prog');
+    card.classList.toggle('ok', status === 'concluido'); card.classList.toggle('erro', status === 'falhou' || status === 'erro');
+    j.querySelector('.prog-arq').textContent = expAtual.rotulo || '';
+    j.querySelector('.prog-pct').textContent = status === 'falhou' || status === 'erro' ? '✕' : status === 'concluido' ? '✓ 100%' : Math.floor(pct) + '%';
+    j.querySelector('.prog-enche').style.width = (status === 'falhou' || status === 'erro' ? Math.max(pct, 4) : pct) + '%';
+    const dec = (Date.now() - expAtual.t0) / 1000;
+    let etapa = st.mensagem || 'Preparando', tempo = 'Tempo: ' + fmtTempo(dec);
+    if (status === 'concluido') {
+      j.querySelector('.prog-titulo').textContent = 'Vídeo pronto';
+      etapa = (st.nome_arquivo || '') + (st.tamanho ? '  ·  ' + fmtTam(st.tamanho) : '');
+      tempo = 'Levou ' + fmtTempo(dec) + (st.pasta ? '  ·  salvo em ' + st.pasta : '');
+    } else if (status === 'falhou' || status === 'erro') {
+      j.querySelector('.prog-titulo').textContent = 'Deu erro na exportação';
+      etapa = 'Parou em ' + Math.floor(pct) + '%. O motivo está abaixo.';
+      tempo = '';
+    } else {
+      j.querySelector('.prog-titulo').textContent = 'Exportando';
+      if (pct >= 3 && dec > 5) tempo += '  ·  faltam ~' + fmtTempo(dec * (100 - pct) / pct);
     }
+    j.querySelector('.prog-etapa').textContent = etapa;
+    j.querySelector('.prog-tempo').textContent = tempo;
+    const pe = j.querySelector('.prog-erro'); pe.hidden = !(status === 'falhou' || status === 'erro'); pe.textContent = st.erro || '';
+    const rod = status === 'concluido' ? `<button type="button" data-ac="fechar">Fechar</button><button type="button" data-ac="pasta">Abrir pasta</button><button type="button" class="principal" data-ac="baixar">Baixar</button>`
+      : (status === 'falhou' || status === 'erro') ? `<button type="button" class="principal" data-ac="fechar">Fechar</button>`
+      : `<button type="button" data-ac="esconder" title="A exportação continua; clique em Exportar pra ver de novo">Esconder</button>`;
+    const f = j.querySelector('footer'); if (f.dataset.k !== status) { f.innerHTML = rod; f.dataset.k = status; }
+  };
+  const mostrarProgresso = () => { telaProgresso(); pintarProgresso(); };
+  const pastaSaidaSalva = () => { try { return localStorage.getItem('zazaedit.pastaSaida') || ''; } catch (_) { return ''; } };
+  const guardarPastaSaida = (v) => { try { v = String(v || '').trim(); v ? localStorage.setItem('zazaedit.pastaSaida', v) : localStorage.removeItem('zazaedit.pastaSaida'); } catch (_) {} };
+  const exportarAgora = async () => {
+    const nome = selProj.value || DADOS.pc_projeto || (P.nome || 'projeto').replace(/\s+/g, '_');
     const tipo = selExportTipo.value, qualidade = selExportQualidade.value;
-    btExportar.disabled = true; btExportar.textContent = 'Salvando...';
+    const rotTipo = { mp4: 'Vídeo + áudio (MP4)', video: 'Só vídeo (MP4)', audio: 'Só áudio (M4A)', legendas: 'Legendas (SRT)' }[tipo] || tipo;
+    const rotQual = tipo === 'legendas' ? '' : ' · ' + ({ alta: 'Alta', padrao: 'Padrão', compacta: 'Compacta' }[qualidade] || qualidade);
+    expAtual = { id: null, nome, t0: Date.now(), rotulo: nome + ' · ' + rotTipo + rotQual, estado: { status: 'preparando', progresso: 0, mensagem: 'Salvando o projeto' }, textoBotao: 'Exportando 0%' };
+    document.getElementById('janela-progresso')?.remove();
+    mostrarProgresso();
     try {
       fecharPendente();
       const sr = await salvarNoPC(nome);
       const salvo = await sr.json();
       if (!sr.ok || !salvo.ok) throw new Error(salvo.erro || 'Não consegui salvar o projeto');
       ultimoBaixado = JSON.stringify(P);
-      btExportar.textContent = 'Preparando...';
+      expAtual.estado = { status: 'preparando', progresso: 0, mensagem: 'Iniciando a exportação' }; pintarProgresso();
       const er = await fetch('/api/exportar/' + encodeURIComponent(nome), {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rascunho: false, tipo, qualidade })
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rascunho: false, tipo, qualidade, pasta_saida: pastaSaidaSalva() })
       });
       const inicio = await er.json();
       if (!er.ok && !(er.status === 409 && inicio.id)) throw new Error(inicio.erro || 'Não consegui iniciar a exportação');
       const job = inicio.id;
       if (!job) throw new Error('O servidor não retornou o identificador da exportação');
-      btExportar.textContent = 'Exportando...';
-      let estado;
-      do {
-        await new Promise(ok => setTimeout(ok, 1500));
-        const pr = await fetch('/api/exportacao/' + encodeURIComponent(job));
-        estado = await pr.json();
-        if (!pr.ok) throw new Error(estado.erro || 'Perdi a conexão com a exportação');
-        btExportar.textContent = estado.mensagem ? estado.mensagem.slice(0, 36) : 'Exportando...';
-      } while (estado.status === 'na_fila' || estado.status === 'renderizando');
+      expAtual.id = job;
+      let falhasSeguidas = 0, estado = expAtual.estado;
+      const relogio = setInterval(pintarProgresso, 1000);
+      try {
+        do {
+          await new Promise(ok => setTimeout(ok, 700));
+          try {
+            const pr = await fetch('/api/exportacao/' + encodeURIComponent(job));
+            const novo = await pr.json();
+            if (!pr.ok) throw new Error(novo.erro || 'Perdi a conexão com a exportação');
+            estado = novo; falhasSeguidas = 0;
+            if (estado.inicio && estado.status === 'renderizando') expAtual.t0 = Math.min(expAtual.t0, estado.inicio * 1000);
+          } catch (e) { if (++falhasSeguidas >= 8) throw e; }
+          expAtual.estado = estado;
+          expAtual.textoBotao = 'Exportando ' + Math.floor(Number(estado.progresso) || 0) + '%';
+          pintarProgresso();
+        } while (estado.status === 'na_fila' || estado.status === 'renderizando');
+      } finally { clearInterval(relogio); }
       if (estado.status !== 'concluido') throw new Error(estado.erro || estado.mensagem || 'A exportação falhou');
-      exportacaoPronta = { id: job, nomeArquivo: estado.nome_arquivo || (nome + '.mp4') };
-      btExportar.textContent = 'Baixar arquivo';
-      aviso('Arquivo pronto: ' + exportacaoPronta.nomeArquivo);
+      expAtual.textoBotao = 'Exportação pronta ✓';
+      mostrarProgresso();
     } catch (e) {
-      aviso('Exportação: ' + (e.message || 'erro'));
-      btExportar.textContent = 'Exportar';
-    } finally {
-      btExportar.disabled = false;
+      expAtual.estado = { ...(expAtual.estado || {}), status: 'falhou', erro: e.message || 'erro' };
+      expAtual.textoBotao = 'Exportação falhou';
+      mostrarProgresso();
     }
   };
-  const exportarAgora = btExportar.onclick;
   btExportar.onclick = () => {
-    if (exportacaoPronta || btExportar.disabled) return exportarAgora();
+    if (expAtual) return mostrarProgresso();
     document.getElementById('janela-export')?.remove();
     const op = (grupo, sel, lista) => `<div class="exp-grupo" data-g="${grupo}">${lista.map(([v, r, d]) => `<button type="button" class="exp-op${sel.value === v ? ' on' : ''}" data-v="${v}"><b>${r}</b><small>${d}</small></button>`).join('')}</div>`;
     const j = document.createElement('div'); j.className = 'janela-fundo'; j.id = 'janela-export';
     j.innerHTML = `<div class="janela exp" role="dialog" aria-modal="true" aria-label="Exportar"><header><h2>Exportar</h2><button class="icone" data-fechar title="Fechar (Esc)" aria-label="Fechar">✕</button></header>
       <div class="exp-corpo"><h3>Formato</h3>${op('tipo', selExportTipo, [['mp4', 'Vídeo + áudio', 'MP4'], ['video', 'Só vídeo', 'MP4 mudo'], ['audio', 'Só áudio', 'M4A'], ['legendas', 'Legendas', 'SRT']])}
-      <h3>Qualidade</h3>${op('qualidade', selExportQualidade, [['alta', 'Alta', 'arquivo maior'], ['padrao', 'Padrão', 'equilibrado'], ['compacta', 'Compacta', 'arquivo menor']])}</div>
+      <h3>Qualidade</h3>${op('qualidade', selExportQualidade, [['alta', 'Alta', 'arquivo maior'], ['padrao', 'Padrão', 'equilibrado'], ['compacta', 'Compacta', 'arquivo menor']])}
+      <h3>Salvar em</h3><div class="exp-pasta"><input type="text" class="exp-pasta-cam" spellcheck="false" placeholder="Pasta padrão"><button type="button" data-escolher>Escolher pasta…</button></div></div>
       <footer><button type="button" data-fechar>Cancelar</button><button type="button" class="principal" data-ir>Exportar</button></footer></div>`;
     document.body.appendChild(j);
     const qual = () => j.querySelector('[data-g="qualidade"]').classList.toggle('desligado', selExportTipo.value === 'legendas');
     qual();
+    const campo = j.querySelector('.exp-pasta-cam');
+    campo.value = pastaSaidaSalva();
+    if (!campo.value) fetch('/api/exportar-pasta').then((r) => r.json()).then((r) => { if (r.ok && !campo.value) campo.placeholder = r.pasta + '  (padrão)'; }).catch(() => {});
+    campo.addEventListener('change', () => guardarPastaSaida(campo.value));
+    campo.addEventListener('keydown', (e) => { if (e.key === 'Enter') guardarPastaSaida(campo.value); });
     const fechar = () => { j.remove(); document.removeEventListener('keydown', tecla, true); };
-    const tecla = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); fechar(); } else if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); fechar(); exportarAgora(); } };
+    const tecla = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); fechar(); } else if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); guardarPastaSaida(campo.value); fechar(); exportarAgora(); } };
     document.addEventListener('keydown', tecla, true);
     j.addEventListener('click', (e) => {
       const b = e.target.closest('.exp-op');
       if (b) { const g = b.parentElement.dataset.g, sel = g === 'tipo' ? selExportTipo : selExportQualidade; sel.value = b.dataset.v; b.parentElement.querySelectorAll('.exp-op').forEach((x) => x.classList.toggle('on', x === b)); selExportTipo.onchange(); qual(); return; }
-      if (e.target.closest('[data-ir]')) { fechar(); exportarAgora(); return; }
+      if (e.target.closest('[data-escolher]')) {
+        const bt = e.target.closest('[data-escolher]'); bt.disabled = true; bt.textContent = 'Escolhendo…';
+        fetch('/api/escolher?tipo=saida&inicial=' + encodeURIComponent(campo.value.trim())).then((r) => r.json()).then((r) => {
+          if (r.ok && r.caminho) { campo.value = r.caminho; guardarPastaSaida(r.caminho); }
+          else if (r.sem_dialogo) { aviso('Sem janela de escolher aqui: cole o caminho da pasta no campo'); campo.focus(); }
+        }).catch(() => aviso('Não consegui abrir a janela de escolher pasta')).finally(() => { bt.disabled = false; bt.textContent = 'Escolher pasta…'; });
+        return;
+      }
+      if (e.target.closest('[data-ir]')) { guardarPastaSaida(campo.value); fechar(); exportarAgora(); return; }
       if (e.target === j || e.target.closest('[data-fechar]')) fechar();
     });
   };

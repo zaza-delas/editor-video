@@ -59,12 +59,31 @@ def estado_exportacao(job_id, **campos):
             _EXPORTACOES[job_id].update(campos)
 
 
-def executar_exportacao(nome, job_id, rascunho=False, tipo="mp4", qualidade="padrao"):
+def pasta_saida_padrao():
+    """Onde a exportação salva se a pessoa não escolheu: Vídeos\\Zaza Edit (dá pra achar no Explorer);
+    sem pasta Vídeos, a pasta do app."""
+    videos = os.path.join(os.path.expanduser("~"), "Videos")
+    if EH_WINDOWS and os.path.isdir(videos):
+        return os.path.join(videos, "Zaza Edit")
+    return os.path.join(PASTA_APP, "exportacoes")
+
+
+def nome_livre(pasta, base, sufixo):
+    """nome.mp4, ou nome (2).mp4, (3)... se já existe arquivo com esse nome na pasta."""
+    cam = os.path.join(pasta, base + sufixo)
+    n = 2
+    while os.path.exists(cam):
+        cam = os.path.join(pasta, f"{base} ({n}){sufixo}")
+        n += 1
+    return cam
+
+
+def executar_exportacao(nome, job_id, rascunho=False, tipo="mp4", qualidade="padrao", pasta_saida=None):
     """Renderiza a exportação escolhida em segundo plano, fora da pasta sincronizada."""
     import shutil
 
     projeto = os.path.join(pasta_do(nome), "projeto.json")
-    pasta_saida = os.path.join(PASTA_APP, "exportacoes")
+    pasta_saida = pasta_saida or pasta_saida_padrao()
     tipos = {"mp4", "video", "audio", "legendas"}
     qualidades = {"padrao", "alta", "compacta"}
     sufixo = {"mp4": ".mp4", "video": "_video.mp4", "audio": "_audio.m4a", "legendas": ".srt"}
@@ -77,7 +96,7 @@ def executar_exportacao(nome, job_id, rascunho=False, tipo="mp4", qualidade="pad
         if not os.path.isfile(projeto):
             raise FileNotFoundError("Projeto não encontrado.")
         os.makedirs(pasta_saida, exist_ok=True)
-        saida = os.path.join(pasta_saida, nome + sufixo[tipo])
+        saida = nome_livre(pasta_saida, nome, sufixo[tipo])
         sys.path.insert(0, AQUI)
         spec = importlib.util.spec_from_file_location("zaza_render_" + job_id, os.path.join(AQUI, "render.py"))
         if not spec or not spec.loader:
@@ -85,15 +104,21 @@ def executar_exportacao(nome, job_id, rascunho=False, tipo="mp4", qualidade="pad
         motor = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(motor)
 
-        def registrar_progresso(*args):
-            estado_exportacao(job_id, mensagem=" ".join(str(x) for x in args)[-300:])
+        def registrar_log(*args):
+            estado_exportacao(job_id, detalhe=" ".join(str(x) for x in args)[-300:])
 
-        motor.log = registrar_progresso
-        estado_exportacao(job_id, status="renderizando", mensagem="Lendo o projeto e preparando a exportação")
+        def registrar_progresso(pct, etapa):
+            # a parte do render vai até 97%; o resto é do passo final (extrair áudio/vídeo, copiar)
+            estado_exportacao(job_id, progresso=round(min(97.0, pct * 0.97), 1), mensagem=etapa)
+
+        motor.log = registrar_log
+        motor.PROGRESSO = registrar_progresso
+        estado_exportacao(job_id, status="renderizando", progresso=0, mensagem="Lendo o projeto",
+                          inicio=time.time())
         p = motor.ler_projeto(projeto)
 
         if tipo == "legendas":
-            estado_exportacao(job_id, mensagem="Gerando arquivo de legendas SRT")
+            estado_exportacao(job_id, progresso=50, mensagem="Gerando arquivo de legendas SRT")
             quantidade = motor.gerar_legendas_srt(p, saida)
             if quantidade == 0:
                 try:
@@ -110,27 +135,29 @@ def executar_exportacao(nome, job_id, rascunho=False, tipo="mp4", qualidade="pad
             bitrate_audio = {"padrao": "192k", "alta": "256k", "compacta": "128k"}[qualidade]
 
             if tipo == "audio":
-                estado_exportacao(job_id, mensagem="Extraindo áudio AAC")
+                estado_exportacao(job_id, progresso=98, mensagem="Extraindo o áudio")
                 cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", master,
                        "-map", "0:a:0", "-vn", "-c:a", "aac", "-b:a", bitrate_audio,
                        "-movflags", "+faststart", saida]
                 subprocess.run(cmd, check=True)
             elif tipo == "video":
-                estado_exportacao(job_id, mensagem="Preparando vídeo sem áudio")
+                estado_exportacao(job_id, progresso=98, mensagem="Tirando o áudio do vídeo")
                 cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", master,
                        "-map", "0:v:0", "-an", "-c:v", "copy", "-movflags", "+faststart", saida]
                 subprocess.run(cmd, check=True)
             else:
                 # O motor já codificou o MP4 no CRF escolhido; copiar evita uma segunda perda por recompressão.
+                estado_exportacao(job_id, progresso=99, mensagem="Salvando o arquivo")
                 shutil.copy2(master, saida)
 
         if not os.path.isfile(saida) or os.path.getsize(saida) <= 0:
             raise RuntimeError("A exportação terminou sem gerar um arquivo.")
-        estado_exportacao(job_id, status="concluido", mensagem="Exportação pronta", arquivo=saida,
+        estado_exportacao(job_id, status="concluido", progresso=100, mensagem="Exportação pronta", arquivo=saida,
+                          pasta=os.path.dirname(saida), fim=time.time(),
                           nome_arquivo=os.path.basename(saida), tamanho=os.path.getsize(saida),
                           tipo=tipo, qualidade=qualidade)
     except Exception as e:
-        estado_exportacao(job_id, status="falhou", mensagem="Falha na exportação", erro=str(e)[-1800:])
+        estado_exportacao(job_id, status="falhou", mensagem="Falha na exportação", erro=str(e)[-1800:], fim=time.time())
     finally:
         if pasta_tmp:
             shutil.rmtree(pasta_tmp, ignore_errors=True)
@@ -542,7 +569,13 @@ Add-Type -AssemblyName System.Windows.Forms
 $dono = New-Object System.Windows.Forms.Form
 $dono.TopMost = $true; $dono.ShowInTaskbar = $false; $dono.Opacity = 0; $dono.StartPosition = 'CenterScreen'
 $dono.Show(); $dono.Activate()
-if ('__TIPO__' -eq 'pasta') {
+if ('__TIPO__' -eq 'saida') {
+  $d = New-Object System.Windows.Forms.FolderBrowserDialog
+  $d.Description = 'Pasta onde salvar o arquivo exportado'
+  $d.ShowNewFolderButton = $true
+  if ('__INICIAL__' -ne '') { $d.SelectedPath = '__INICIAL__' }
+  $r = $d.ShowDialog($dono); $saida = $d.SelectedPath
+} elseif ('__TIPO__' -eq 'pasta') {
   $d = New-Object System.Windows.Forms.FolderBrowserDialog
   $d.Description = 'Pasta onde estão as mídias do XML (procura nas subpastas também)'
   $d.ShowNewFolderButton = $false
@@ -558,7 +591,7 @@ if ($r -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $saida }
 """
 
 
-def escolher_nativo(tipo):
+def escolher_nativo(tipo, inicial=""):
     """Diálogo do Windows: tipo 'xml' (arquivo .xml/.zip) ou 'pasta'. Devolve o caminho, "" se cancelou,
     None se não tem diálogo aqui (a página usa o <input type=file>). Janela própria: diálogo do pywebview
     (fica preso na janela do Zaza Edit); plano B (Edge --app): diálogo do Windows pelo PowerShell."""
@@ -568,8 +601,9 @@ def escolher_nativo(tipo):
             if webview.windows:
                 w = webview.windows[0]
                 fd = getattr(webview, "FileDialog", None)
-                if tipo == "pasta":
-                    r = w.create_file_dialog(fd.FOLDER if fd else webview.FOLDER_DIALOG)
+                if tipo in ("pasta", "saida"):
+                    ini = inicial if inicial and os.path.isdir(inicial) else ""
+                    r = w.create_file_dialog(fd.FOLDER if fd else webview.FOLDER_DIALOG, directory=ini)
                 else:
                     r = w.create_file_dialog(fd.OPEN if fd else webview.OPEN_DIALOG, allow_multiple=False,
                                              file_types=("XML ou zip (*.xml;*.zip)", "Todos os arquivos (*.*)"))
@@ -581,7 +615,8 @@ def escolher_nativo(tipo):
     if EH_WINDOWS:
         try:
             r = subprocess.run(["powershell", "-NoProfile", "-STA", "-ExecutionPolicy", "Bypass", "-Command",
-                                PS_ESCOLHER.replace("__TIPO__", "pasta" if tipo == "pasta" else "xml")],
+                                PS_ESCOLHER.replace("__TIPO__", tipo if tipo in ("pasta", "saida") else "xml")
+                                .replace("__INICIAL__", (inicial if inicial and os.path.isdir(inicial) else "").replace("'", "''"))],
                                capture_output=True, timeout=1800, creationflags=SEM_JANELA)
             if r.returncode == 0:
                 return r.stdout.decode("utf-8", "replace").strip().lstrip("\ufeff")
@@ -1068,10 +1103,13 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._menu()
 
         if path == "/api/escolher":  # v7.27: diálogo do Windows (xml/zip ou pasta)
-            cam = escolher_nativo(qs.get("tipo", ["xml"])[0])
+            cam = escolher_nativo(qs.get("tipo", ["xml"])[0], qs.get("inicial", [""])[0])
             if cam is None:
                 return self._json(200, {"ok": False, "sem_dialogo": True})
             return self._json(200, {"ok": True, "caminho": cam})
+
+        if path == "/api/exportar-pasta":  # v7.40: pasta padrão de saída da exportação
+            return self._json(200, {"ok": True, "pasta": pasta_saida_padrao()})
 
         if path.startswith("/api/importacao/"):  # v7.27: avisos e mídia faltando de um projeto importado
             nome = urllib.parse.unquote(path[len("/api/importacao/"):]).strip("/")
@@ -1242,6 +1280,24 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             code, obj = criar_projeto(d.get("nome"), d.get("formato"))
             return self._json(code, obj)
 
+        if path.startswith("/api/exportacao/") and path.rstrip("/").endswith("/pasta"):
+            job_id = path.strip("/").split("/")[2]
+            with _TRAVA_EXPORTACOES:
+                estado = dict(_EXPORTACOES.get(job_id) or {})
+            cam = estado.get("arquivo")
+            if not cam or not os.path.isfile(cam):
+                return self._json(404, {"ok": False, "erro": "Arquivo não encontrado"})
+            try:
+                if os.name == "nt":
+                    subprocess.Popen(["explorer", "/select,", os.path.normpath(cam)])
+                elif sys.platform == "darwin":
+                    subprocess.Popen(["open", "-R", cam])
+                else:
+                    subprocess.Popen(["xdg-open", os.path.dirname(cam)])
+            except Exception as e:
+                return self._json(500, {"ok": False, "erro": str(e)[-300:]})
+            return self._json(200, {"ok": True})
+
         if path.startswith("/api/exportar/"):
             nome = urllib.parse.unquote(path[len("/api/exportar/"):]).strip("/")
             if not nome_valido(nome) or not os.path.isfile(os.path.join(pasta_do(nome), "projeto.json")):
@@ -1253,6 +1309,16 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             rascunho = bool(opcoes.get("rascunho"))
             tipo = opcoes.get("tipo", "mp4")
             qualidade = opcoes.get("qualidade", "padrao")
+            pasta_saida = str(opcoes.get("pasta_saida") or "").strip()
+            if pasta_saida:
+                if not os.path.isabs(pasta_saida):
+                    return self._json(400, {"ok": False, "erro": "A pasta de saída precisa ser um caminho completo (ex.: C:\\Users\\...)."})
+                try:
+                    os.makedirs(pasta_saida, exist_ok=True)
+                except OSError as e:
+                    return self._json(400, {"ok": False, "erro": f"Não consegui usar a pasta {pasta_saida}: {e.strerror or e}"})
+                if not os.access(pasta_saida, os.W_OK):
+                    return self._json(400, {"ok": False, "erro": f"Sem permissão pra salvar em {pasta_saida}."})
             if tipo not in ("mp4", "video", "audio", "legendas"):
                 return self._json(400, {"ok": False, "erro": "Tipo de exportação inválido."})
             if qualidade not in ("padrao", "alta", "compacta"):
@@ -1269,7 +1335,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 _EXPORTACOES[job_id] = {"id": job_id, "nome": nome, "status": "na_fila",
                                         "mensagem": "Exportação na fila", "rascunho": rascunho,
                                         "tipo": tipo, "qualidade": qualidade, "criado": time.time()}
-            threading.Thread(target=executar_exportacao, args=(nome, job_id, rascunho, tipo, qualidade), daemon=True).start()
+            threading.Thread(target=executar_exportacao, args=(nome, job_id, rascunho, tipo, qualidade),
+                             kwargs={"pasta_saida": pasta_saida} if pasta_saida else {}, daemon=True).start()
             return self._json(202, {"ok": True, "id": job_id, "status": "na_fila"})
 
         if path.startswith("/api/salvar/"):

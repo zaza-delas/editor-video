@@ -105,6 +105,53 @@ def log(*a):
     print(*a, file=sys.stderr, flush=True)
 
 
+# ---------------------------------------------------------------- progresso (barra da exportação)
+# O app define PROGRESSO = função(porcentagem 0-100, etapa). Cada parte do render ocupa uma faixa da barra;
+# o ffmpeg conta quanto do vídeo já fez (-progress) e a barra anda dentro da faixa. Nunca volta pra trás.
+PROGRESSO = None
+_PROG = {"a": 0.0, "b": 1.0, "ult": 0.0, "etapa": ""}
+
+
+def etapa(a, b, nome):
+    _PROG.update(a=a, b=b, etapa=nome)
+    avancar(0.0)
+
+
+def faixa_atual():
+    return _PROG["a"], _PROG["b"]
+
+
+def sub_etapa(pai, i0, i1, nome):
+    a, b = pai
+    etapa(a + (b - a) * i0, a + (b - a) * i1, nome)
+
+
+def avancar(frac):
+    a, b = _PROG["a"], _PROG["b"]
+    v = max(_PROG["ult"], min(b, a + (b - a) * max(0.0, min(1.0, frac))))
+    _PROG["ult"] = v
+    if PROGRESSO:
+        try:
+            PROGRESSO(round(v * 100, 1), _PROG["etapa"])
+        except Exception:
+            pass
+
+
+def ffmpeg_rodar(cmd, dur=None):
+    """Roda o ffmpeg. Com dur (segundos de vídeo que ele vai gerar), lê o -progress e anda a barra. Devolve o returncode."""
+    if not dur or dur <= 0 or PROGRESSO is None:
+        return subprocess.run(cmd).returncode
+    cmd = cmd[:1] + ["-progress", "pipe:1", "-nostats"] + [c for c in cmd[1:] if c != "-stats"]
+    pr = subprocess.Popen(cmd, stdout=subprocess.PIPE, text=True, encoding="utf-8", errors="replace")
+    for linha in pr.stdout:
+        if linha.startswith(("out_time_us=", "out_time_ms=")):
+            try:
+                avancar(int(linha.split("=", 1)[1]) / 1e6 / dur)
+            except ValueError:
+                pass
+    return pr.wait()
+
+
 # ---------------------------------------------------------------- leitura
 
 def ler_projeto(caminho):
@@ -443,7 +490,8 @@ html,body {{ margin:0; background: transparent; }}
         }""")
         if faltou:
             log("aviso: fontes que não carregaram: " + ", ".join(faltou))
-        for a, b in zip(pontos, pontos[1:]):
+        for n_int, (a, b) in enumerate(zip(pontos, pontos[1:])):
+            avancar(n_int / max(1, len(pontos) - 1))
             if b - a <= 0:
                 continue
             meio = (a + b) / 2
@@ -646,16 +694,16 @@ def video_trecho(p, t, entrada, out, W, H, F, rascunho, dur, rot, extras=True, z
     return f
 
 
-def rodar_grafo(entradas, filtros, saida_args, oque):
+def rodar_grafo(entradas, filtros, saida_args, oque, dur=None):
     script = os.path.join(tempfile.gettempdir(), f"grafo_{os.getpid()}_{time.time_ns()}.txt")
     with open(script, "w", encoding="utf-8") as f:
         f.write(";\n".join(filtros))
     cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-filter_complex_threads", "2"]
     for e in entradas:
         cmd += e
-    r = subprocess.run(cmd + ["-filter_complex_script", script] + saida_args)
+    rc = ffmpeg_rodar(cmd + ["-filter_complex_script", script] + saida_args, dur)
     os.remove(script)
-    if r.returncode != 0:
+    if rc != 0:
         raise ErroProjeto(f"ffmpeg falhou ({oque})")
 
 
@@ -1220,7 +1268,14 @@ def pre_render_trechos(p, rascunho, tmp):
     W, H = p["formato"]["largura"], p["formato"]["altura"]
     if rascunho:
         W, H = W // 2, H // 2
+    pai = faixa_atual()
+    n = len(p["trechos"])
+    pesos = [t.get("_antes", 0) + t["_dur"] for t in p["trechos"]]
+    soma = sum(pesos) or 1.0
+    feito = 0.0
     for k, t in enumerate(p["trechos"]):
+        sub_etapa(pai, feito / soma, (feito + pesos[k]) / soma, f"Preparando clipe {k + 1} de {n}")
+        feito += pesos[k]
         if t.get("_antes"):  # buraco: arquivo preto e mudo com o mesmo formato dos trechos
             gap = os.path.join(tmp, f"vazio_{k:03d}.mkv")
             r = subprocess.run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
@@ -1243,8 +1298,7 @@ def pre_render_trechos(p, rascunho, tmp):
                 "-c:v", "libx264", "-preset", "ultrafast", "-crf", "24" if rascunho else "12", "-threads", "2",
                 "-pix_fmt", "yuv420p", "-r", str(F), "-g", str(F),
                 "-c:a", "pcm_f32le", "-ar", "48000", "-ac", "2", "-t", f"{t['_dur']:.3f}", out]
-        r = subprocess.run(cmd)
-        if r.returncode != 0:
+        if ffmpeg_rodar(cmd, t["_dur"]) != 0:
             raise ErroProjeto(f"ffmpeg falhou no pré-render do trecho {k}")
         lista += [f"file '{ff_caminho(out)}'", f"duration {t['_dur']:.6f}"]
     cam = os.path.join(tmp, "trechos.ffconcat")
@@ -1296,8 +1350,7 @@ def passada_unica(p, entradas, filtros, rascunho, tmp, saida, qualidade="padrao"
             "-c:v", "libx264", *encode_final(p, rascunho, qualidade), "-pix_fmt", "yuv420p", "-r", str(F),
             "-c:a", "pcm_f32le", "-t", f"{p['_total']:.3f}", bruto.replace(".mp4", ".mkv")]
     bruto = bruto.replace(".mp4", ".mkv")
-    r = subprocess.run(cmd)
-    if r.returncode != 0:
+    if ffmpeg_rodar(cmd, p["_total"]) != 0:
         shutil.copy(script, os.path.join(os.path.dirname(os.path.abspath(saida)), "grafo_com_erro.txt"))
         with open(os.path.join(os.path.dirname(os.path.abspath(saida)), "comando_com_erro.json"), "w", encoding="utf-8") as f:
             json.dump(cmd, f)
@@ -1348,7 +1401,9 @@ def em_passadas(p, textos, rascunho, pre, tmp, janelas, saida, qualidade="padrao
     crf = "24" if rascunho else "12"
     pontas = sorted({x for w in janelas for x in w if 1 / F / 2 < x < total - 1 / F / 2})
     marcas = ",".join(f"{(round(x * F) - 0.1) / F:.6f}" for x in pontas)
+    pai = faixa_atual()
     # 1) base
+    sub_etapa(pai, 0.0, 0.45, "Montando o vídeo")
     entradas, filtros = montar(p, None, rascunho, prontos=pre, base_so=True)
     audio = os.path.join(tmp, "audio_base.mkv")
     saidas = ["-map", "[vf]", "-c:v", "libx264", "-preset", "ultrafast", "-crf", crf, "-pix_fmt", "yuv420p",
@@ -1359,14 +1414,16 @@ def em_passadas(p, textos, rascunho, pre, tmp, janelas, saida, qualidade="padrao
     else:
         saidas += [os.path.join(tmp, "pedaco_0000.mkv")]
     saidas += ["-map", "[af]"] + (["-map", "[efx]"] if p.get("_duck") else []) + ["-c:a", "pcm_f32le", "-t", f"{total:.4f}", audio]
-    rodar_grafo(entradas, filtros, saidas, "passada 1 (vídeo base)")
+    rodar_grafo(entradas, filtros, saidas, "passada 1 (vídeo base)", total)
     pedacos = sorted(f for f in os.listdir(tmp) if f.startswith("pedaco_") and f.endswith(".mkv"))
     pontas_todas = [0.0] + pontas + [total]
     if len(pedacos) != len(pontas_todas) - 1:
         raise ErroProjeto(f"passada 1: esperava {len(pontas_todas) - 1} pedaços e saíram {len(pedacos)}")
     arquivos = [os.path.join(tmp, f) for f in pedacos]
     # 2) janelas
-    for a, b in janelas:
+    for n_j, (a, b) in enumerate(janelas):
+        sub_etapa(pai, 0.45 + 0.2 * n_j / len(janelas), 0.45 + 0.2 * (n_j + 1) / len(janelas),
+                  f"Aplicando efeitos ({n_j + 1} de {len(janelas)})")
         i = min(range(len(pontas_todas) - 1), key=lambda i: abs(pontas_todas[i] - a))
         ent = [["-threads", "1", "-i", arquivos[i]]]
         fil = [f"[0:v]setpts=PTS-STARTPTS,fps={F}[w0]"]
@@ -1375,10 +1432,11 @@ def em_passadas(p, textos, rascunho, pre, tmp, janelas, saida, qualidade="padrao
         fil.append(f"[{atual}]format=yuv420p[vf]")
         novo = os.path.join(tmp, f"janela_{i:04d}.mkv")
         rodar_grafo(ent, fil, ["-map", "[vf]", "-c:v", "libx264", "-preset", "ultrafast", "-crf", crf, "-pix_fmt", "yuv420p",
-                               "-r", str(F), "-t", f"{b - a:.4f}", novo], f"efeitos de {a:.2f}s a {b:.2f}s")
+                               "-r", str(F), "-t", f"{b - a:.4f}", novo], f"efeitos de {a:.2f}s a {b:.2f}s", b - a)
         arquivos[i] = novo
     log(f"{len(janelas)} janela(s) com efeito prontas")
     # 3) junta + granulado + textos
+    sub_etapa(pai, 0.65, 1.0, "Juntando tudo e codificando")
     lista = os.path.join(tmp, "pedacos.ffconcat")
     with open(lista, "w", encoding="utf-8") as f:
         f.write("ffconcat version 1.0\n" + "".join(f"file '{ff_caminho(c)}'\n" for c in arquivos))
@@ -1398,7 +1456,7 @@ def em_passadas(p, textos, rascunho, pre, tmp, janelas, saida, qualidade="padrao
     fil.append(f"[{atual}]null[vf]")
     bruto = os.path.join(tmp, "sem_loudnorm.mkv")
     rodar_grafo(ent, fil, ["-map", "[vf]", "-map", "1:a", "-c:v", "libx264", *encode_final(p, rascunho, qualidade), "-pix_fmt", "yuv420p",
-                           "-r", str(F), "-c:a", "copy", "-t", f"{total:.3f}", bruto], "passada 3 (junta e textos)")
+                           "-r", str(F), "-c:a", "copy", "-t", f"{total:.3f}", bruto], "passada 3 (junta e textos)", total)
     return bruto
 
 
@@ -1407,14 +1465,22 @@ def render(p, saida, rascunho, qualidade="padrao"):
         raise ErroProjeto("Qualidade de exportação inválida.")
     t0 = time.time()
     tmp = tempfile.mkdtemp(prefix="render_")
+    _PROG.update(a=0.0, b=1.0, ult=0.0, etapa="")
     try:
         p["_tmp"] = tmp
+        etapa(0.0, 0.08, "Desenhando os textos")
         textos = desenhar_textos(p, tmp)
         log(f"textos prontos ({time.time() - t0:.1f}s)")
         pre = None
+        inicio = 0.08
         if len(p["trechos"]) > LIMITE_TRECHOS or any(efeito_no_trecho(t) for t in p["trechos"]):
+            etapa(0.08, 0.40, "Preparando os clipes")
             pre = pre_render_trechos(p, rascunho, tmp)
+            inicio = 0.40
+        etapa(inicio, inicio + 0.04, "Preparando os clipes por cima")
         pre_render_sobre(p, rascunho, tmp)  # v7.40
+        inicio += 0.04
+        etapa(inicio, 0.92, "Montando o vídeo")
         janelas = janelas_efeitos(p)
         if janelas:
             bruto = em_passadas(p, textos, rascunho, pre, tmp, janelas, saida, qualidade)
@@ -1425,6 +1491,7 @@ def render(p, saida, rascunho, qualidade="padrao"):
         if entradas is not None:
             bruto = passada_unica(p, entradas, filtros, rascunho, tmp, saida, qualidade)
         log(f"vídeo montado ({time.time() - t0:.1f}s)")
+        etapa(0.92, 1.0, "Ajustando o volume")
 
         # volume final: ganho fixo + limitador de pico, medido e corrigido. O loudnorm "linear" do ffmpeg
         # cai sozinho no modo dinâmico quando o pico ou a faixa dinâmica não deixam, e aí entregava
@@ -1437,7 +1504,9 @@ def render(p, saida, rascunho, qualidade="padrao"):
             subprocess.run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", bruto, "-filter_complex",
                             "[0:a:0]asplit=2[voz][chave];[0:a:1][chave]sidechaincompress=threshold=0.03:ratio=6:attack=15:release=250[efxd];"
                             "[voz][efxd]amix=inputs=2:normalize=0:duration=first[m]", "-map", "[m]", "-c:a", "pcm_f32le", fonte], check=True)
+        avancar(0.2)
         med = medir_lufs(fonte)
+        avancar(0.35)
         teto = 10 ** (-2.5 / 20)  # alimiter olha pico de amostra (e o AAC sobe ~0,5): 1 dB de folga pro pico real ficar < -1,5
         ganho = (alvo - float(med["input_i"])) if med and med["input_i"] not in ("-inf", "inf") else 0.0
         wav = os.path.join(tmp, "audio_final.wav")
@@ -1447,6 +1516,7 @@ def render(p, saida, rascunho, qualidade="padrao"):
             subprocess.run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", fonte, "-vn", "-af", af,
                             "-c:a", "pcm_f32le", wav], check=True)
             m = medir_lufs(wav)
+            avancar(0.35 + 0.15 * (passada + 1))
             if not m or m["input_i"] in ("-inf", "inf"):
                 break
             erro = alvo - float(m["input_i"])
@@ -1455,8 +1525,11 @@ def render(p, saida, rascunho, qualidade="padrao"):
             ganho += erro
         cmd2 = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", bruto, "-i", wav, "-map", "0:v", "-map", "1:a",
                 "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", saida]
+        etapa(0.97, 1.0, "Finalizando o arquivo")
         subprocess.run(cmd2, check=True)
+        avancar(0.6)
         fim = medir_lufs(saida)
+        avancar(1.0)
         log(f"pronto: {saida}  ({time.time() - t0:.1f}s, {fim['input_i'] if fim else '?'} LUFS)")
     finally:
         if not os.environ.get("KINGBOT_GUARDAR_TMP"):
