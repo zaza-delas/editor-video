@@ -296,17 +296,20 @@ def filtros_camada(c, W, H):
 
 def desenhar_itens(p, pasta):
     """Uma PNG transparente do tamanho do quadro por legenda e pelo balão. Devolve [(de, ate, png, nome)]."""
-    itens = R.html_textos(p)
-    if not itens:
-        return []
-    nomes = []
+    # v7.38: uma chamada por legenda/balão. Antes era zip(html_textos, nomes): legenda com animar "palavra" vira
+    # várias imagens (uma por palavra) e a lista de nomes andava torta, saindo só o "IT'S" e os nomes trocados.
+    pares = []
+    base = {k: v for k, v in p.items() if k not in ("legendas", "balao")}
     for l in p.get("legendas", []):
-        if l.get("desativado"):
-            continue
-        nomes.append("leg: " + " / ".join(x for x in (l.get("en"), l.get("pt")) if x))
+        nome = "leg: " + " / ".join(x for x in (l.get("en"), l.get("pt")) if x)
+        for it in R.html_textos(dict(base, legendas=[l])):
+            pares.append((it, nome))
     b = p.get("balao")
-    if b and b.get("texto") and not b.get("desativado"):
-        nomes.append("balão: " + b["texto"])
+    if b and b.get("texto"):
+        for it in R.html_textos(dict(base, legendas=[], balao=b)):
+            pares.append((it, "balão: " + b["texto"]))
+    if not pares:
+        return []
     from playwright.sync_api import sync_playwright
     W, H = p["formato"]["largura"], p["formato"]["altura"]
     css = open(R.CSS, encoding="utf-8").read()
@@ -331,7 +334,7 @@ html,body {{ margin:0; background: transparent; }}
                 f.write(doc)
             pg.goto(Path(cam_doc).resolve().as_uri())
             pg.evaluate("async () => { await Promise.all([...document.fonts].map(f => f.load().catch(() => null))); }")
-            for k, ((de, ate, h), nome) in enumerate(zip(itens, nomes)):
+            for k, ((de, ate, h), nome) in enumerate(pares):
                 png = os.path.join(pasta, f"{'balao' if nome.startswith('balão') else 'leg'}_{k + 1:03d}.png")
                 pg.evaluate("async (h) => { document.getElementById('q').innerHTML = h; await document.fonts.ready; "
                             "await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); }", h)
