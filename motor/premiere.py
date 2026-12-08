@@ -173,6 +173,64 @@ def f_movimento(escala, cx, cy, W, H):
             "</effect></filter>")
 
 
+def f_movimento_kf(chaves, W, H):
+    """Basic Motion com keyframes (v7.38): chaves = [(when, escala %, cx, cy, rotação graus)], when em quadros do
+    arquivo (in + deslocamento; PNG começa em 0). Interpolação linear entre as chaves."""
+    def par(pid, nome, fmt, extra=""):
+        kf = "".join(f"<keyframe><when>{w}</when><value>{fmt(c)}</value></keyframe>" for w, *c in chaves)
+        return (f'<parameter authoringApp="PremierePro"><parameterid>{pid}</parameterid><name>{nome}</name>{extra}'
+                f"<value>{fmt(chaves[0][1:])}</value>{kf}</parameter>")
+    centro = lambda c: f"<horiz>{(c[1] - W / 2) / W:.6f}</horiz><vert>{(c[2] - H / 2) / H:.6f}</vert>"
+    return ("<filter><effect><name>Basic Motion</name><effectid>basic</effectid><effectcategory>motion</effectcategory>"
+            "<effecttype>motion</effecttype><mediatype>video</mediatype>"
+            + par("scale", "Scale", lambda c: f"{c[0]:.4f}", "<valuemin>0</valuemin><valuemax>1000</valuemax>")
+            + par("rotation", "Rotation", lambda c: f"{c[3]:.4f}", "<valuemin>-8640</valuemin><valuemax>8640</valuemax>")
+            + par("center", "Center", centro)
+            + "</effect></filter>")
+
+
+def chaves_sobre(o, F, x0, y0, w, h, escala0, W, H, ent, n):
+    """Keyframes do movimento do clipe por cima (mesma conta do render: efeitos.plano_sobre/valores_sobre)."""
+    dur = n / F
+    pl = R.FX.plano_sobre(o, W, H, x0, y0, w, h, min(W, H) / 1080, dur)
+    de, ds = R.FX.dur_anim(o, "durEntrada", dur), R.FX.dur_anim(o, "durSaida", dur)
+    rapido = {"mola", "desfoque"}
+    passo = 2 if pl["A"] > 0 else 3
+    quadros = set(range(0, n, passo)) | {n - 1}
+    if o.get("entrada") in rapido:
+        quadros |= set(range(0, min(n, int(de * F) + 2)))
+    if o.get("saida") in rapido:
+        quadros |= set(range(max(0, n - int(ds * F) - 2), n))
+    Px, Py = pl["P"]
+    Cx, Cy = pl["Cv"]
+    g = pl["g"]
+    pcx, pcy = x0 + w / 2, y0 + h / 2
+    qx, qy = Cx + g * (pcx - Cx) - Px, Cy + g * (pcy - Cy) - Py
+    out = []
+    for q in sorted(quadros):
+        s, th, dx, dy = R.FX.valores_sobre(o, pl, F, dur, q / F)
+        c, sn = R.math.cos(th), R.math.sin(th)
+        out.append((ent + q, escala0 * s * g, Px + dx + s * (c * qx - sn * qy), Py + dy + s * (sn * qx + c * qy), R.math.degrees(th)))
+    return out
+
+
+def quadro_congelado(cam, t, png):
+    """Grava o quadro do arquivo em t (s). v7.38: se t passa do início do último quadro, o ffmpeg não grava nada e não
+    dá erro (o XML apontava pra um PNG que não existia): aí pega o último quadro de verdade (-sseof)."""
+    if os.path.exists(png):
+        os.remove(png)
+    subprocess.run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-ss", f"{max(0.0, t):.3f}", "-i", cam,
+                    "-frames:v", "1", "-update", "1", png], check=False)
+    if not os.path.exists(png) or os.path.getsize(png) == 0:
+        for volta in (0.5, 1.0, 2.0, 4.0):
+            subprocess.run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-sseof", f"-{volta}", "-i", cam,
+                            "-update", "1", "-q:v", "1", png], check=False)  # o último quadro decodificado fica
+            if os.path.exists(png) and os.path.getsize(png) > 0:
+                break
+    if not os.path.exists(png) or os.path.getsize(png) == 0:
+        raise RuntimeError(f"não consegui tirar o quadro congelado de {cam} em {t:.3f}s")
+
+
 def f_recorte(l, r, t, b):
     par = lambda k, v: (f"<parameter><parameterid>{k}</parameterid><name>{k}</name><valuemin>0</valuemin>"
                         f"<valuemax>100</valuemax><value>{v:.4f}</value></parameter>")
@@ -470,8 +528,7 @@ def exportar(caminho_projeto, relativo=None, saida=None, zipar=None, referencia=
         if n_tot > n:  # último quadro do trecho vira foto (mesmo tamanho do arquivo, mesmas camadas)
             os.makedirs(os.path.join(pasta, "midia"), exist_ok=True)
             congelado = os.path.join(pasta, "midia", f"congelado_T{k + 1:02d}.png")
-            subprocess.run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-ss", f"{float(t['de']) + t['_src'] - 1 / F:.3f}",
-                            "-i", cam0, "-frames:v", "1", congelado], check=True)
+            quadro_congelado(cam0, float(t["de"]) + t["_src"] - 1 / F, congelado)
         trans = (t.get("transicao") or {}) if k else {}
         cruza = trans.get("tipo") == "dissolver" and len(cams) == n_camadas_ant
         for j, c in enumerate(cams):
@@ -540,10 +597,13 @@ def exportar(caminho_projeto, relativo=None, saida=None, zipar=None, referencia=
         alt = vh * kk
         x0 = float(o.get("x", 0))
         y0 = float(o["y"]) if o.get("y") is not None else (H - alt) / 2
+        anima = R.FX.sobre_anima(o) and o["midia"] not in p["_layout"] and not o.get("metade")
         for c in base:
             c2 = dict(c, escala=c["escala"] * kk, cx=x0 + c["cx"] * kk, cy=y0 + c["cy"] * kk)
+            fil = (f_movimento_kf(chaves_sobre(o, F, x0, y0, larg, alt, c2["escala"], W, H, ent, n), W, H) if anima
+                   else filtros_camada(c2, W, H))  # v7.38: movimento/balanço/âncora viram keyframes do Basic Motion
             v_sobre.por(ini, ini + n, S.clip(f"por cima: {o['midia']}", cam, ini, ini + n, ent, dur_arq, tam=tam,
-                                             audios=o["_info"]["audios"], filtros=filtros_camada(c2, W, H), imagem=o["_imagem"]))
+                                             audios=o["_info"]["audios"], filtros=fil, imagem=o["_imagem"]))
         if not (o.get("mudo") or o["_imagem"] or o["_info"]["audios"] == 0):
             fx = (o.get("faixas") or [{"faixa": 0}])[0].get("faixa", 0)
             a_sobre.por(ini, ini + n, S.clip(f"por cima: {o['midia']} (som)", cam, ini, ini + n, ent, dur_arq, tam=tam,
@@ -595,6 +655,12 @@ def exportar(caminho_projeto, relativo=None, saida=None, zipar=None, referencia=
             fora.append(f"efeito {fx_txt(e) if e.get('tipo') in R.FX.TIPOS_FX else e.get('tipo')} {float(e.get('de', 0)):.2f}-{float(e.get('ate', 0)):.2f}s")
     for o in sobre:
         extras = [x for x in ("entrada", "saida", "metade", "espelhar", "cor") if o.get(x)]
+        if R.FX.sobre_anima(o) and o["midia"] not in p["_layout"] and not o.get("metade"):  # mola já vai nos keyframes
+            extras = [x for x in extras if not (x in ("entrada", "saida") and o.get(x) == "mola")]
+        if R.FX.sobre_anima(o) and (o["midia"] in p["_layout"] or o.get("metade")):
+            extras.append("movimento/flutuar")
+        if "desfoque" in (o.get("entrada"), o.get("saida")):
+            extras.append("desfoque e transparência da troca (o zoom dela vai nos keyframes)")
         extras += ["efeito " + fx_txt(e) for e in R.FX.fx_ativos(o.get("fx"))]
         if extras:
             fora.append(f"clipe por cima {o['midia']} em {float(o.get('em', 0)):.2f}-{float(o.get('em', 0)) + o['_dur']:.2f}s: {', '.join(extras)}")

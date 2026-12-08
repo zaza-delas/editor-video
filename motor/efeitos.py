@@ -335,20 +335,220 @@ def granulado(rin, rout, g, W, H, F):
             f"[{rin}][{gid}]blend=all_mode=overlay:all_opacity={0.2 + 0.6 * min(g, 1):.3f}:shortest=1,format=yuv420p[{rout}]"]
 
 
-def escala_mola(entrada, saida, dur, F, dur_entrada=0.2, dur_saida=0.2):
-    """Expressão (em t local) do tamanho relativo do clipe por cima; durações configuráveis."""
+def escala_mola(entrada, saida, dur, F, dur_entrada=0.2, dur_saida=0.2, t="t"):
+    """Expressão (em t local) do tamanho relativo do clipe por cima; durações configuráveis.
+    t: nome/expressão do tempo local (v7.38: o perspective usa (in/F))."""
     partes = []
     dur_entrada = min(dur, max(0.05, float(dur_entrada or 0.2)))
     dur_saida = min(dur, max(0.05, float(dur_saida or 0.2)))
     if entrada == "mola":
         F5, F7 = dur_entrada * 5 / 12, max(0.001, dur_entrada * 7 / 12)
-        u1 = f"clip(t/{F5:.4f},0,1)"
-        u2 = f"clip((t-{F5:.4f})/{F7:.4f},0,1)"
-        partes.append(f"if(lt(t,{F5:.4f}),0.5+0.7*(1-pow(1-{u1},2)),1.2-0.2*{u2}*{u2}*(3-2*{u2}))")
+        u1 = f"clip({t}/{F5:.4f},0,1)"
+        u2 = f"clip(({t}-{F5:.4f})/{F7:.4f},0,1)"
+        partes.append(f"if(lt({t},{F5:.4f}),0.5+0.7*(1-pow(1-{u1},2)),1.2-0.2*{u2}*{u2}*(3-2*{u2}))")
     if saida == "mola":
-        uo = f"clip((t-{max(dur - dur_saida, 0):.4f})/{dur_saida:.4f},0,1)"
+        uo = f"clip(({t}-{max(dur - dur_saida, 0):.4f})/{dur_saida:.4f},0,1)"
         partes.append(f"max(0.02,1-{uo}*{uo})")
     return "*".join(f"({p})" for p in partes) if partes else None
+
+
+# ================================================================ v7.38: movimento do clipe por cima (`sobre`)
+# Pedido do Zaza 08/12/2026 (mascote de canto por cima das cenas): zoom lento ancorado, flutuar/balanço sem zoom de
+# margem e troca de expressão com desfoque. Contas iguais às da página (editor_modelo.html, planoSobre/geoSobre).
+# Transformação, em px do quadro final (x para a direita, y para baixo):
+#   q   = Cv + g * (p - Cv)                      (g: margem só quando o clipe encosta em DUAS bordas opostas)
+#   out = P + D(t) + R(th(t)) * s(t) * (q - P)   (s = movimento x mola x desfoque; R gira em volta da âncora P)
+#   D(t) = balanço (dx, dy) + empurrão constante (bx, by) que não deixa a borda encostada descolar do quadro.
+ANCORAS = {"centro": (0.5, 0.5), "baixo": (0.5, 1.0), "cima": (0.5, 0.0), "esquerda": (0.0, 0.5), "direita": (1.0, 0.5),
+           "baixo_esquerda": (0.0, 1.0), "baixo_direita": (1.0, 1.0), "cima_esquerda": (0.0, 0.0), "cima_direita": (1.0, 0.0)}
+DESF_SIGMA = 12.0  # px de 1080 no começo da entrada / fim da saída "desfoque"
+DESF_ZOOM = 0.06   # o clipe chega 6% maior e sai crescendo 6%
+DESF_DUR = 0.25    # padrão de durEntrada/durSaida com desfoque
+BAL_A, BAL_ROT = 8.0, 0.4  # balanço 1 = 8 px de 1080 e 0,4 grau (igual ao do trecho)
+
+
+def _num(v, padrao, lo, hi):
+    try:
+        v = float(v)
+    except (TypeError, ValueError):
+        return padrao
+    return min(hi, max(lo, v)) if v == v else padrao
+
+
+def sobre_movimento(o):
+    mv = o.get("movimento") or {}
+    return mv.get("tipo") if mv.get("tipo") in ("aproximar", "afastar") else None
+
+
+def sobre_anima(o):
+    """True = clipe por cima vai pelo caminho novo (v7.38). Sem nenhum campo novo, sai igual à v7.37."""
+    return bool(sobre_movimento(o) or _num(o.get("balanco"), 0, 0, 3) > 0 or o.get("ancora")
+                or o.get("entrada") == "desfoque" or o.get("saida") == "desfoque")
+
+
+def dur_anim(o, campo, dur):
+    padrao = DESF_DUR if o.get("entrada" if campo == "durEntrada" else "saida") == "desfoque" else 0.2
+    v = o.get(campo)
+    v = padrao if v in (None, "", 0) else v
+    return min(dur, max(0.05, _num(v, padrao, 0.05, 60)))
+
+
+def plano_sobre(o, W, H, x0, y0, w, h, kpx, dur):
+    """Números fixos do movimento de um clipe por cima no quadro W x H (caixa x0, y0, w, h em px do quadro)."""
+    tol = 1.0
+    toca = {"b": y0 + h >= H - tol, "t": y0 <= tol, "l": x0 <= tol, "r": x0 + w >= W - tol}
+    vx0, vx1, vy0, vy1 = max(x0, 0.0), min(x0 + w, float(W)), max(y0, 0.0), min(y0 + h, float(H))
+    if vx1 - vx0 < 1 or vy1 - vy0 < 1:  # fora do quadro: usa a caixa inteira
+        vx0, vx1, vy0, vy1 = x0, x0 + w, y0, y0 + h
+    a = o.get("ancora") or "auto"
+    if isinstance(a, dict):
+        ax, ay = _num(a.get("x"), 0.5, 0, 1), _num(a.get("y"), 0.5, 0, 1)
+    elif a in ANCORAS:
+        ax, ay = ANCORAS[a]
+    else:  # auto: encosta no lado que toca a borda do quadro (mascote cortado embaixo = âncora embaixo)
+        ax = 0.0 if toca["l"] and not toca["r"] else 1.0 if toca["r"] and not toca["l"] else 0.5
+        ay = 0.0 if toca["t"] and not toca["b"] else 1.0 if toca["b"] and not toca["t"] else 0.5
+    Px, Py = vx0 + ax * (vx1 - vx0), vy0 + ay * (vy1 - vy0)
+    tipo = sobre_movimento(o)
+    f = _num((o.get("movimento") or {}).get("forca"), 0.08, 0.0, 0.5) if tipo else 0.0
+    b = _num(o.get("balanco"), 0, 0, 3)
+    A, rot = BAL_A * b * kpx, BAL_ROT * b
+    th = math.radians(rot)
+    s_max = (1 + f) * (1.2 if o.get("entrada") == "mola" else 1.0) * (1 + DESF_ZOOM if "desfoque" in (o.get("entrada"), o.get("saida")) else 1.0)
+    bx = by = 0.0
+    g = 1.0
+    if b > 0:
+        Lh = max(abs(vx0 - Px), abs(vx1 - Px))  # alcance horizontal da borda de baixo/cima a partir da âncora
+        Lv = max(abs(vy0 - Py), abs(vy1 - Py))
+
+        def solta(D, L, amp):  # quanto uma borda encostada pode entrar no quadro (px)
+            return amp + s_max * (L * math.sin(th) + abs(D) * (1 - math.cos(th)))
+        nb = solta(y0 + h - Py, Lh, 0.8 * A) - (y0 + h - H)  # 0.8 A = soma das senoides do dy
+        nt = solta(Py - y0, Lh, 0.8 * A) - (0 - y0)
+        nr = solta(x0 + w - Px, Lv, A) - (x0 + w - W)
+        nl = solta(Px - x0, Lv, A) - (0 - x0)
+        if toca["b"] and toca["t"]:
+            g = max(g, 1 + 2 * max(nb, nt, 0) / max(vy1 - vy0, 1))
+        elif toca["b"]:
+            by = max(0.0, nb)
+        elif toca["t"]:
+            by = -max(0.0, nt)
+        if toca["l"] and toca["r"]:
+            g = max(g, 1 + 2 * max(nl, nr, 0) / max(vx1 - vx0, 1))
+        elif toca["r"]:
+            bx = max(0.0, nr)
+        elif toca["l"]:
+            bx = -max(0.0, nl)
+    Cvx, Cvy = (vx0 + vx1) / 2, (vy0 + vy1) / 2
+    # tela de trabalho (em px do quadro): a caixa inteira + o que ela pode crescer/andar, com folga
+    st = s_max * g
+    cs = []
+    for (X, Y) in ((x0, y0), (x0 + w, y0), (x0, y0 + h), (x0 + w, y0 + h)):
+        qx, qy = Cvx + g * (X - Cvx), Cvy + g * (Y - Cvy)
+        cs.append((Px + s_max * (qx - Px), Py + s_max * (qy - Py)))
+    Lmax = max(math.hypot(X - Px, Y - Py) for X, Y in cs)
+    E = A + Lmax * math.sin(th) + abs(bx) + abs(by) + 4
+    rx0 = math.floor(min([x0] + [c[0] for c in cs]) - E)
+    ry0 = math.floor(min([y0] + [c[1] for c in cs]) - E)
+    rx1 = math.ceil(max([x0 + w] + [c[0] for c in cs]) + E)
+    ry1 = math.ceil(max([y0 + h] + [c[1] for c in cs]) + E)
+    # não precisa ir além do quadro + a caixa original (o que sai do quadro não aparece; a caixa tem que caber inteira)
+    rx0, ry0 = max(rx0, math.floor(min(x0, 0)) - 4), max(ry0, math.floor(min(y0, 0)) - 4)
+    rx1, ry1 = min(rx1, math.ceil(max(x0 + w, W)) + 4), min(ry1, math.ceil(max(y0 + h, H)) + 4)
+    # canto da tela em número PAR: o overlay em yuv420 arredonda x, y pra baixo até o par (1 px de diferença
+    # mostrava a borda de baixo do PNG); o subpixel fica todo no perspective
+    rx0, ry0 = rx0 - rx0 % 2, ry0 - ry0 % 2
+    Wc, Hc = (rx1 - rx0 + 1) // 2 * 2, (ry1 - ry0 + 1) // 2 * 2
+    return {"P": (Px, Py), "Cv": (Cvx, Cvy), "g": g, "tipo": tipo, "forca": f, "A": A, "rot": rot,
+            "bx": bx, "by": by, "tela": (rx0, ry0, Wc, Hc), "toca": toca, "dur": dur, "s_max": s_max}
+
+
+def expr_sobre(o, pl, F, dur, T):
+    """Expressões (em T = tempo local do clipe) de s, th (radianos), dx, dy."""
+    partes = []
+    if pl["tipo"]:
+        S = curva_s(clip01(f"{T}/{max(dur, 1e-3):.4f}"))
+        partes.append(f"(1+{pl['forca']:.5f}*{S})" if pl["tipo"] == "aproximar" else f"(1+{pl['forca']:.5f}*(1-{S}))")
+    de, ds = dur_anim(o, "durEntrada", dur), dur_anim(o, "durSaida", dur)
+    mola = escala_mola(o.get("entrada"), o.get("saida"), dur, F, de, ds, t=T)
+    if mola:
+        partes.append(f"({mola})")
+    if o.get("entrada") == "desfoque":
+        partes.append(f"(1+{DESF_ZOOM}*pow(1-{clip01(f'{T}/{de:.4f}')},2))")
+    if o.get("saida") == "desfoque":
+        partes.append(f"(1+{DESF_ZOOM}*pow({clip01(f'({T}-{max(dur - ds, 0):.4f})/{ds:.4f}')},2))")
+    s = "*".join(partes) if partes else "1"
+    A, rot = pl["A"], pl["rot"]
+    if A > 0:
+        dx = (f"({A:.4f}*(0.6*sin(2*PI*0.37*{T})+0.3*sin(2*PI*0.83*{T}+1)+0.1*sin(2*PI*1.3*{T}+2))+{pl['bx']:.4f})")
+        dy = (f"({A * 0.8:.4f}*(0.6*sin(2*PI*0.29*{T}+0.5)+0.3*sin(2*PI*0.71*{T}+2)+0.1*sin(2*PI*1.1*{T}))+{pl['by']:.4f})")
+        th = f"({rot:.4f}*(0.7*sin(2*PI*0.23*{T}+1.3)+0.3*sin(2*PI*0.61*{T}))*PI/180)"
+    else:
+        dx, dy, th = f"{pl['bx']:.4f}", f"{pl['by']:.4f}", "0"
+    return s, th, dx, dy
+
+
+def valores_sobre(o, pl, F, dur, T):
+    """Os mesmos números de expr_sobre (s, th em radianos, dx, dy) no instante T, calculados em Python."""
+    def _if(c, a, b):
+        return a if c else b
+    amb = {"clip": lambda x, a, b: min(b, max(a, x)), "sin": math.sin, "cos": math.cos, "pow": pow, "_if": _if,
+           "lt": lambda a, b: a < b, "max": max, "PI": math.pi}
+    return tuple(float(eval(e.replace("if(", "_if("), {"__builtins__": {}}, amb))
+                 for e in expr_sobre(o, pl, F, dur, f"({T:.6f})"))
+
+
+def geo_sobre(rin, rout, F, o, pl, dur, frac=(0.0, 0.0)):
+    """perspective (subpixel) na tela de trabalho. frac: quanto o clipe ficou à esquerda/acima do lugar exato
+    (foi posto em pixel inteiro na tela); entra no deslocamento."""
+    rx0, ry0, Wc, Hc = pl["tela"]
+    T = f"((in-1)/{F})"  # no perspective o `in` começa em 1 (frame_count_out + 1)
+    s, th, dx, dy = expr_sobre(o, pl, F, dur, T)
+    Pox, Poy = pl["P"][0] - rx0, pl["P"][1] - ry0           # âncora onde ela tem que aparecer
+    Pix, Piy = Pox - frac[0], Poy - frac[1]                 # âncora no conteúdo da tela (posto em pixel inteiro)
+    Cx, Cy = pl["Cv"][0] - rx0 - frac[0], pl["Cv"][1] - ry0 - frac[1]
+    g = pl["g"]
+    pts = []
+    for (u, v) in ((0, 0), (Wc, 0), (0, Hc), (Wc, Hc)):
+        ox = f"({u}-{Pox:.4f}-{dx})"
+        oy = f"({v}-{Poy:.4f}-{dy})"
+        qx = f"({Pix:.4f}+(cos({th})*{ox}+sin({th})*{oy})/({s}))"
+        qy = f"({Piy:.4f}+(-sin({th})*{ox}+cos({th})*{oy})/({s}))"
+        if abs(g - 1) > 1e-6:
+            qx, qy = f"({Cx:.4f}+({qx}-{Cx:.4f})/{g:.6f})", f"({Cy:.4f}+({qy}-{Cy:.4f})/{g:.6f})"
+        pts += [qx, qy]
+    nomes = ["x0", "y0", "x1", "y1", "x2", "y2", "x3", "y3"]
+    return [f"[{rin}]perspective=" + ":".join(f"{n}='{e}'" for n, e in zip(nomes, pts)) + f":eval=frame:interpolation=linear[{rout}]"]
+
+
+def desfoque_sobre(rin, rout, o, F, dur, kpx, alfa):
+    """Entrada/saída "desfoque": um filtro por quadro só no quadro dele. alfa=True: multiplica a transparência
+    (antes do premultiply); False: gblur (depois do premultiply, na tela de trabalho)."""
+    cadeia, atual = [], rin
+    n_tot = max(1, int(round(dur * F)))
+    de, ds = dur_anim(o, "durEntrada", dur), dur_anim(o, "durSaida", dur)
+    for n in range(n_tot):
+        T = n / F
+        a, sig = 1.0, 0.0
+        if o.get("entrada") == "desfoque" and T < de:
+            u = T / de
+            a *= 1 - (1 - u) ** 2
+            sig = max(sig, DESF_SIGMA * kpx * (1 - u) ** 1.5)
+        if o.get("saida") == "desfoque" and T > dur - ds:
+            u = min(1.0, (T - (dur - ds)) / ds)
+            a *= 1 - u * u
+            sig = max(sig, DESF_SIGMA * kpx * u ** 1.5)
+        en = f"enable='between(t,{T - 0.4 / F:.4f},{T + 0.4 / F:.4f})'"
+        prox = _id("ds")
+        if alfa and a < 0.999:
+            cadeia.append(f"[{atual}]lutyuv=a='val*{a:.4f}':{en}[{prox}]")
+        elif not alfa and sig >= 0.3:
+            cadeia.append(f"[{atual}]gblur=sigma={sig:.2f}:{en}[{prox}]")
+        else:
+            continue
+        atual = prox
+    cadeia.append(f"[{atual}]null[{rout}]")
+    return cadeia
 
 
 DUR_TRANSICAO = {  # (horizontal, vertical)

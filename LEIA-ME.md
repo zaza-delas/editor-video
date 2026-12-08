@@ -289,3 +289,15 @@ Pedido do Zaza: "efeito, filtro e transição são 3 coisas"; granulado escondid
 - Fechar: espera o salvar 12 s (`ESPERA_SALVAR_FECHAR`); sem resposta, pergunta "Fechar mesmo assim, sem salvar?". Se a janela não sumir em 6 s, o app desliga.
 - Cópia leve do vídeo roda em prioridade baixa no Windows (BELOW_NORMAL), pra não roubar o PC enquanto edita.
 - Teste (Linux): vídeo de 53 min abre, som carrega (3218 s, 22 kHz, 1 canal), onda aparece, Salvar em 0,6 s, export de 63,5 s em 1080p ok. Projeto do XML (43 arquivos): os mesmos 20 sons de antes carregam. Fechar pela janela própria não dá pra testar fora do Windows.
+
+## Zaza Edit v7.40 (08/12/2026): movimento no clipe por cima (mascote)
+Pedido do Zaza: o mascote PNG por cima dos clipes ganhar zoom lento, flutuar e troca de expressão com transição. Contrato completo: ESPEC-EFEITOS.md, seção v7.40.
+- `movimento: {"tipo": "aproximar"|"afastar", "forca": 0.08}` no `sobre`: zoom lento com curva S no clipe inteiro, crescendo a partir da `ancora`.
+- `balanco: 0..3` no `sobre`: flutuar (deriva lenta + giro de 0,4° × valor), sem zoom de margem. Borda que o clipe toca (mascote cortado embaixo) nunca descola: o flutuar só empurra pra fora.
+- `ancora`: "baixo", "baixo_direita"... ou `{"x", "y"}` (fração da parte visível do clipe). Sem campo = automático (o lado que toca a borda). Só `ancora` já faz a mola crescer dali.
+- `entrada`/`saida`: `"desfoque"` (0,25 s): desfoca + cresce 6% + some/aparece. Troca de expressão = A com saida desfoque e B numa pista acima, mesmo lugar, entrando 0,25 s antes do fim de A com entrada desfoque.
+- Página (Vídeo do clipe por cima): seção Movimento (Movimento, Força, Flutuar, Âncora) e "Desfoque (troca)" na Entrada/Saída. Prévia usa a mesma conta do render (planoSobre/valoresSobre).
+- Render: perspective com subpixel numa tela transparente pré-multiplicada (sem tremido nem franja na borda do PNG). Cada clipe com movimento é pré-renderizado sozinho (ffv1 com transparência) antes do grafo grande, pra memória não crescer com o número de mascotes (teste com 7: pico 302 MB; dentro do grafo seriam 686 MB). Custo: ~0,6x tempo real por clipe animado. Clipe por cima sem os campos novos sai igual antes.
+- XML do Premiere: movimento/flutuar/âncora viram keyframes de Scale/Rotation/Center; desfoque da troca vai no marcador Leia.
+- Também: XML com congelado no fim do arquivo (tempo depois do início do último quadro) gravava nada e apontava pra `congelado_TN.png` inexistente; agora cai pro último quadro de verdade (`-sseof`).
+- Teste (Linux, PNG de mascote 772×840 com sombra e cor lixo nas áreas transparentes, cortado embaixo/à direita/à esquerda, 1920×1080, 660 quadros): borda de baixo e laterais nunca aparecem (checado coluna a coluna em todos os quadros), passo do zoom liso (2ª diferença ≤ 0,13 px/quadro), sem franja magenta, prévia × render com o mesmo centro (≤ 0,5 px na prévia de 960×540) em 18 instantes, XML × render IoU 0,985.

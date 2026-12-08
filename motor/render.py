@@ -954,14 +954,18 @@ def montar(p, textos, rascunho, so_trecho=None, prontos=None, base_so=False):
         cam = p["_midia"][o["midia"]]
         dur, em = o["_dur"], float(o.get("em", 0))
         idx = len(entradas)
-        if o["_imagem"]:
+        if o.get("_pre"):  # v7.40: clipe com movimento já pronto (transparência + som do clipe)
+            entradas.append(["-threads", "1", "-i", o["_pre"]["arq"]])
+        elif o["_imagem"]:
             entradas.append(["-loop", "1", "-framerate", str(F), "-t", f"{dur:.3f}", "-i", cam])
         else:
             entradas.append(["-threads", "1", "-ss", f"{float(o.get('de', 0)):.3f}", "-t", f"{dur:.3f}", "-i", cam])
         k = W / p["formato"]["largura"]
         larg = par(float(o.get("largura", p["formato"]["largura"])) * k)
         pre = f"[{idx}:v]setpts=PTS-STARTPTS,fps={F}"
-        if o["midia"] in p["_layout"]:
+        anim = FX.sobre_anima(o) and o.get("metade") not in ("esquerda", "direita", "cima", "baixo")
+        pre_cru = pre  # v7.40: o caminho do movimento empilha por conta própria (ou já vem pronto)
+        if o["midia"] in p["_layout"] and not anim:
             filtros.append(f"{pre},{empilhar_filtro(p['_layout'][o['midia']], W, H, f'so{j}')}[soe{j}]")
             pre = f"[soe{j}]null"
         acab = FX.filtro_cor(o.get("cor"), sobre=True) + ("hflip," if o.get("espelhar") else "")
@@ -993,6 +997,15 @@ def montar(p, textos, rascunho, so_trecho=None, prontos=None, base_so=False):
             filtros.append(f"[sb{j}b]crop={hw}:{hh}:{(W - hw) // 2}:{(H - hh) // 2}[sb{j}c]")
             filtros.append(f"[sb{j}a][sb{j}c]overlay={bx}:{by}:{en}[sb{j}d]")
             filtros.append(f"[sb{j}d][so{j}]overlay={ox}:{oy}:eof_action=pass:{en}[vso{j}]")
+        elif FX.sobre_anima(o):  # v7.40: movimento/flutuar/âncora/desfoque (pré-renderizado em pre_render_sobre)
+            if o.get("_pre"):
+                filtros.append(f"[{idx}:v]setpts=PTS-STARTPTS+{em:.3f}/TB,format=yuva420p[so{j}]")
+                rx0, ry0 = o["_pre"]["xy"]
+            else:
+                fs, rx0, ry0 = filtros_sobre_anim(p, o, f"s{j}", pre_cru, W, H, F)
+                filtros += fs
+                filtros.append(f"[s{j}fim]setpts=PTS+{em:.3f}/TB[so{j}]")
+            filtros.append(f"[{atual}][so{j}]overlay=x={rx0}:y={ry0}:eof_action=pass:{en}[vso{j}]")
         else:
             mola = FX.escala_mola(o.get("entrada"), o.get("saida"), dur, F, o.get("durEntrada", 0.2), o.get("durSaida", 0.2))
             if fx_c:  # efeito no clipe já no tamanho dele; a transparência (PNG) volta depois
@@ -1106,6 +1119,95 @@ def efeito_no_trecho(t):
 
 
 LIMITE_TRECHOS = 6  # acima disso cada trecho é renderizado sozinho antes (um decodificador por vez)
+
+
+def filtros_sobre_anim(p, o, r, pre, W, H, F):
+    """v7.40: cadeia do clipe por cima com movimento. Entra em `pre` (rótulo do vídeo do clipe, sem o ']' final
+    fechado: "[N:v]setpts=...") e sai em [{r}fim], yuva420p com transparência normal, no tamanho da tela de
+    trabalho, que vai no quadro em (rx0, ry0). Devolve (filtros, rx0, ry0)."""
+    cam = p["_midia"][o["midia"]]
+    dur = o["_dur"]
+    k = W / p["formato"]["largura"]
+    kf = min(W, H) / 1080
+    larg = par(float(o.get("largura", p["formato"]["largura"])) * k)
+    f = []
+    if o["midia"] in p["_layout"]:
+        f.append(f"{pre},{empilhar_filtro(p['_layout'][o['midia']], W, H, f'{r}e')}[{r}emp]")
+        pre = f"[{r}emp]null"
+        sh = par(larg * H / W)
+    else:
+        iw_, ih_ = dims_reais(cam, o["_info"])
+        sh = par(larg * ih_ / iw_)
+    acab = FX.filtro_cor(o.get("cor"), sobre=True) + ("hflip," if o.get("espelhar") else "")
+    fx_c = [e for e in FX.fx_ativos(o.get("fx")) if e.get("area", "cena") != "tela"]
+    fades = []
+    if o.get("entrada") == "surgir":
+        d_ent = min(dur, max(0.05, float(o.get("durEntrada", 0.2) or 0.2)))
+        fades.append(f"fade=t=in:st=0:d={d_ent:.3f}:alpha=1")
+    if o.get("saida") == "sumir":
+        d_sai = min(dur, max(0.05, float(o.get("durSaida", 0.2) or 0.2)))
+        fades.append(f"fade=t=out:st={max(0, dur - d_sai):.3f}:d={d_sai:.3f}:alpha=1")
+    fades = "," + ",".join(fades) if fades else ""
+    x0 = float(o.get("x", 0)) * k
+    y0 = float(o["y"]) * k if o.get("y") is not None else (H - sh) / 2
+    pl = FX.plano_sobre(o, W, H, x0, y0, larg, sh, kf, dur)
+    rx0, ry0, Wc, Hc = pl["tela"]
+    ix, iy = math.floor(x0) - rx0, math.floor(y0) - ry0
+    frac = (x0 - math.floor(x0), y0 - math.floor(y0))
+    f.append(f"{pre},{acab}scale={larg}:{sh},setsar=1,format=yuva444p{fades}[{r}a]")
+    if fx_c:  # efeito no clipe já no tamanho dele; a transparência (PNG) volta depois
+        f.append(f"[{r}a]split[{r}xa][{r}xb]")
+        f.append(f"[{r}xb]alphaextract[{r}xm]")
+        f.append(f"[{r}xa]format=yuv420p[{r}xc]")
+        f += FX.cadeia_fx(f"{r}xc", f"{r}xd", fx_c, larg, sh, F, kf, 0.0, dur, p.get("_tmp"), fonte_mono())
+        f.append(f"[{r}xd]format=yuv444p[{r}xf];[{r}xf][{r}xm]alphamerge[{r}b]")
+    else:
+        f.append(f"[{r}a]null[{r}b]")
+    f += FX.desfoque_sobre(f"{r}b", f"{r}c", o, F, dur, kf, alfa=True)
+    # transparência pré-multiplicada pra girar/escalar/desfocar sem franja de cor na borda do PNG
+    f.append(f"[{r}c]premultiply=inplace=1,pad={Wc}:{Hc}:{ix}:{iy}:color=black@0[{r}d]")
+    f += FX.desfoque_sobre(f"{r}d", f"{r}e", o, F, dur, kf, alfa=False)
+    f += FX.geo_sobre(f"{r}e", f"{r}f", F, o, pl, dur, frac)
+    # overlay "premultiplied" do ffmpeg 5 erra o preto em YUV (16 vira 0): volta pra transparência normal
+    f.append(f"[{r}f]unpremultiply=inplace=1,format=yuva420p[{r}fim]")
+    return f, rx0, ry0
+
+
+def pre_render_sobre(p, rascunho, tmp):
+    """v7.40: cada clipe por cima com movimento sai pronto num arquivo (ffv1 com transparência + o som dele), um
+    ffmpeg por clipe. No grafo grande, a cadeia do movimento custava ~26 MB por clipe (tela, perspective, buffers)
+    e isso somava com dezenas de mascotes; assim o grafo grande só abre o arquivo, como um clipe comum."""
+    F = p["formato"]["fps"]
+    W, H = p["formato"]["largura"], p["formato"]["altura"]
+    if rascunho:
+        W, H = W // 2, H // 2
+    lista = [o for o in p.get("sobre", []) if not o.get("desativado") and not pista_oculta(p, "sobre", o.get("pista", 0))
+             and FX.sobre_anima(o) and o.get("metade") not in ("esquerda", "direita", "cima", "baixo")]
+    t0 = time.time()
+    for n, o in enumerate(lista):
+        cam = p["_midia"][o["midia"]]
+        dur = o["_dur"]
+        if o["_imagem"]:
+            ent = ["-loop", "1", "-framerate", str(F), "-t", f"{dur:.3f}", "-i", cam]
+        else:
+            ent = ["-threads", "1", "-ss", f"{float(o.get('de', 0)):.3f}", "-t", f"{dur:.3f}", "-i", cam]
+        fs, rx0, ry0 = filtros_sobre_anim(p, o, "m", f"[0:v]setpts=PTS-STARTPTS,fps={F}", W, H, F)
+        script = os.path.join(tmp, f"sobre_mov_{n:03d}.txt")
+        with open(script, "w", encoding="utf-8") as f:
+            f.write(";\n".join(fs))
+        out = os.path.join(tmp, f"sobre_mov_{n:03d}.mkv")
+        cmd = (["ffmpeg", "-y", "-hide_banner", "-loglevel", "error"] + ent +
+               ["-filter_complex_script", script, "-map", "[mfim]", "-c:v", "ffv1", "-pix_fmt", "yuva420p", "-r", str(F),
+                "-frames:v", str(max(1, int(round(dur * F))))])
+        if not o["_imagem"] and o["_info"].get("audios"):
+            cmd += ["-map", "0:a?", "-c:a", "pcm_s16le"]
+        cmd += [out]
+        r = subprocess.run(cmd)
+        if r.returncode != 0:
+            raise ErroProjeto(f"ffmpeg falhou no movimento do clipe por cima {o['midia']} em {o.get('em', 0)}s")
+        o["_pre"] = {"arq": out, "xy": (rx0, ry0)}
+    if lista:
+        log(f"{len(lista)} clipe(s) por cima com movimento prontos ({time.time() - t0:.1f}s)")
 
 
 def pre_render_trechos(p, rascunho, tmp):
@@ -1312,6 +1414,7 @@ def render(p, saida, rascunho, qualidade="padrao"):
         pre = None
         if len(p["trechos"]) > LIMITE_TRECHOS or any(efeito_no_trecho(t) for t in p["trechos"]):
             pre = pre_render_trechos(p, rascunho, tmp)
+        pre_render_sobre(p, rascunho, tmp)  # v7.40
         janelas = janelas_efeitos(p)
         if janelas:
             bruto = em_passadas(p, textos, rascunho, pre, tmp, janelas, saida, qualidade)

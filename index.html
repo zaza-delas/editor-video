@@ -1876,6 +1876,98 @@ function envSobre(o, tempo) { // tempos de entrada e saída editáveis (s)
   else if (o.saida === 'sumir') a *= cl01(fim / sai);
   return { s, a };
 }
+/* ---------- v7.38: movimento do clipe por cima (zoom ancorado, balanço, desfoque) ----------
+   Mesmas contas do motor (efeitos.py: plano_sobre / expr_sobre). out = P + D + R(th)·s·(q − P), q = Cv + g·(p − Cv).
+   P = âncora (na parte visível do clipe); D = balanço + empurrão que não deixa a borda encostada descolar. */
+const ANCORAS = { centro: [0.5, 0.5], baixo: [0.5, 1], cima: [0.5, 0], esquerda: [0, 0.5], direita: [1, 0.5], baixo_esquerda: [0, 1], baixo_direita: [1, 1], cima_esquerda: [0, 0], cima_direita: [1, 0] };
+const DESF_SIGMA = 12, DESF_ZOOM = 0.06, DESF_DUR = 0.25, BAL_A = 8, BAL_ROT = 0.4;
+const numEntre = (v, padrao, lo, hi) => { v = +v; return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : padrao; };
+const movSobre = (o) => { const t = (o.movimento || {}).tipo; return t === 'aproximar' || t === 'afastar' ? t : null; };
+function sobreAnima(o) { return !!(movSobre(o) || numEntre(o.balanco, 0, 0, 3) > 0 || o.ancora || o.entrada === 'desfoque' || o.saida === 'desfoque'); }
+function durAnim(o, campo, d) {
+  const padrao = o[campo === 'durEntrada' ? 'entrada' : 'saida'] === 'desfoque' ? DESF_DUR : 0.2;
+  const v = o[campo] == null || o[campo] === '' || +o[campo] === 0 ? padrao : o[campo];
+  return Math.min(d, Math.max(0.05, numEntre(v, padrao, 0.05, 60)));
+}
+function planoSobre(o, W, H, x0, y0, w, h, kp) {
+  const tol = 1, toca = { b: y0 + h >= H - tol, t: y0 <= tol, l: x0 <= tol, r: x0 + w >= W - tol };
+  let vx0 = Math.max(x0, 0), vx1 = Math.min(x0 + w, W), vy0 = Math.max(y0, 0), vy1 = Math.min(y0 + h, H);
+  if (vx1 - vx0 < 1 || vy1 - vy0 < 1) { vx0 = x0; vx1 = x0 + w; vy0 = y0; vy1 = y0 + h; }
+  const a = o.ancora || 'auto'; let ax, ay;
+  if (a && typeof a === 'object') { ax = numEntre(a.x, 0.5, 0, 1); ay = numEntre(a.y, 0.5, 0, 1); }
+  else if (ANCORAS[a]) [ax, ay] = ANCORAS[a];
+  else { ax = toca.l && !toca.r ? 0 : toca.r && !toca.l ? 1 : 0.5; ay = toca.t && !toca.b ? 0 : toca.b && !toca.t ? 1 : 0.5; }
+  const Px = vx0 + ax * (vx1 - vx0), Py = vy0 + ay * (vy1 - vy0), tipo = movSobre(o);
+  const f = tipo ? numEntre((o.movimento || {}).forca ?? 0.08, 0.08, 0, 0.5) : 0, b = numEntre(o.balanco, 0, 0, 3);
+  const A = BAL_A * b * kp, rot = BAL_ROT * b, th = rot * Math.PI / 180;
+  const sMax = (1 + f) * (o.entrada === 'mola' ? 1.2 : 1) * (o.entrada === 'desfoque' || o.saida === 'desfoque' ? 1 + DESF_ZOOM : 1);
+  let bx = 0, by = 0, g = 1;
+  if (b > 0) {
+    const Lh = Math.max(Math.abs(vx0 - Px), Math.abs(vx1 - Px)), Lv = Math.max(Math.abs(vy0 - Py), Math.abs(vy1 - Py));
+    const solta = (D, L, amp) => amp + sMax * (L * Math.sin(th) + Math.abs(D) * (1 - Math.cos(th)));
+    const nb = solta(y0 + h - Py, Lh, 0.8 * A) - (y0 + h - H), nt = solta(Py - y0, Lh, 0.8 * A) - (0 - y0);
+    const nr = solta(x0 + w - Px, Lv, A) - (x0 + w - W), nl = solta(Px - x0, Lv, A) - (0 - x0);
+    if (toca.b && toca.t) g = Math.max(g, 1 + 2 * Math.max(nb, nt, 0) / Math.max(vy1 - vy0, 1));
+    else if (toca.b) by = Math.max(0, nb); else if (toca.t) by = -Math.max(0, nt);
+    if (toca.l && toca.r) g = Math.max(g, 1 + 2 * Math.max(nl, nr, 0) / Math.max(vx1 - vx0, 1));
+    else if (toca.r) bx = Math.max(0, nr); else if (toca.l) bx = -Math.max(0, nl);
+  }
+  return { Px, Py, Cx: (vx0 + vx1) / 2, Cy: (vy0 + vy1) / 2, g, tipo, f, A, rot, bx, by };
+}
+function valoresSobre(o, pl, d, T) { // [s, th (rad), dx, dy, alfa, sigma em px de 1080]
+  let s = 1, a = 1, sig = 0;
+  if (pl.tipo) { const S = curvaS(T / Math.max(d, 1e-3)); s *= pl.tipo === 'aproximar' ? 1 + pl.f * S : 1 + pl.f * (1 - S); }
+  const ent = durAnim(o, 'durEntrada', d), sai = durAnim(o, 'durSaida', d);
+  if (o.entrada === 'mola') {
+    const F5 = ent * 5 / 12, F7 = Math.max(0.001, ent * 7 / 12);
+    s *= T < F5 ? 0.5 + 0.7 * (1 - Math.pow(1 - cl01(T / F5), 2)) : (() => { const u2 = cl01((T - F5) / F7); return 1.2 - 0.2 * u2 * u2 * (3 - 2 * u2); })();
+  } else if (o.entrada === 'desfoque') { const u = cl01(T / ent); s *= 1 + DESF_ZOOM * (1 - u) * (1 - u); if (T < ent) { a *= 1 - (1 - u) * (1 - u); sig = Math.max(sig, DESF_SIGMA * Math.pow(1 - u, 1.5)); } }
+  if (o.saida === 'mola') { const uo = cl01((T - Math.max(d - sai, 0)) / sai); s *= Math.max(0.02, 1 - uo * uo); }
+  else if (o.saida === 'desfoque') { const u = cl01((T - Math.max(d - sai, 0)) / sai); s *= 1 + DESF_ZOOM * u * u; if (T > d - sai) { a *= 1 - u * u; sig = Math.max(sig, DESF_SIGMA * Math.pow(u, 1.5)); } }
+  let th = 0, dx = pl.bx, dy = pl.by;
+  if (pl.A > 0) {
+    const P2 = 2 * Math.PI;
+    dx += pl.A * (0.6 * Math.sin(P2 * 0.37 * T) + 0.3 * Math.sin(P2 * 0.83 * T + 1) + 0.1 * Math.sin(P2 * 1.3 * T + 2));
+    dy += pl.A * 0.8 * (0.6 * Math.sin(P2 * 0.29 * T + 0.5) + 0.3 * Math.sin(P2 * 0.71 * T + 2) + 0.1 * Math.sin(P2 * 1.1 * T));
+    th = pl.rot * (0.7 * Math.sin(P2 * 0.23 * T + 1.3) + 0.3 * Math.sin(P2 * 0.61 * T)) * Math.PI / 180;
+  }
+  return [s, th, dx, dy, a, sig];
+}
+const parPx = (n) => { n = Math.ceil(n - 1e-9); return n + (n % 2); }; // igual ao par() do render
+function caixaSobre(o, el) { // caixa do clipe no canvas, como o render (largura/altura em número par)
+  const W = cv.width, H = cv.height, k = W / FW(), iw = el.videoWidth || el.naturalWidth, ih = el.videoHeight || el.naturalHeight;
+  const w = parPx((o.largura || FW()) * k), h = parPx(w * ih / iw);
+  return { x: (o.x || 0) * k, y: o.y == null ? (H - h) / 2 : o.y * k, w, h };
+}
+function desenharSobreAnimado(o, el) {
+  const W = cv.width, H = cv.height, d = durSobre(o), TG = T, tl = Math.round((TG - o.em) * FPS) / FPS; // tempo no quadro, como o render
+  const { x, y, w, h } = caixaSobre(o, el), kp = kpx(), pl = planoSobre(o, W, H, x, y, w, h, kp);
+  const [s, th, dx, dy, aD, sig] = valoresSobre(o, pl, d, Math.max(0, tl));
+  const e = envSobre(o, TG), alfa = (o.entrada === 'surgir' || o.saida === 'sumir' ? e.a : 1) * aD;
+  if (alfa <= 0 || s <= 0) return;
+  const pos = (g) => {
+    g.translate(pl.Px + dx, pl.Py + dy); g.rotate(th); g.scale(s, s); g.translate(-pl.Px, -pl.Py);
+    if (pl.g !== 1) { g.translate(pl.Cx, pl.Cy); g.scale(pl.g, pl.g); g.translate(-pl.Cx, -pl.Cy); }
+    g.translate(x + w / 2, y + h / 2); if (o.espelhar) g.scale(-1, 1);
+  };
+  const pinta = (g, filtro) => { g.save(); pos(g); if (filtro) g.filter = filtro; g.drawImage(el, -w / 2, -h / 2, w, h); g.restore(); };
+  // retângulo em volta do clipe já mexido (cor/efeito por cima usam um retângulo)
+  const c = Math.cos(th), sn = Math.sin(th), pts = [[x, y], [x + w, y], [x, y + h], [x + w, y + h]].map(([X, Y]) => {
+    const qx = pl.Cx + pl.g * (X - pl.Cx) - pl.Px, qy = pl.Cy + pl.g * (Y - pl.Cy) - pl.Py;
+    return [pl.Px + dx + s * (c * qx - sn * qy), pl.Py + dy + s * (sn * qx + c * qy)];
+  });
+  const rx = Math.min(...pts.map((p) => p[0])), ry = Math.min(...pts.map((p) => p[1]));
+  const R = [rx, ry, Math.max(...pts.map((p) => p[0])) - rx, Math.max(...pts.map((p) => p[1])) - ry];
+  const tmp = aux(1); tmp.g.clearRect(0, 0, W, H);
+  pinta(tmp.g, filtroCor(o)); corPorCima(tmp.g, o, R[0], R[1], R[2], R[3], pinta);
+  if (temFx(o)) {
+    aplicarFxLista(tmp.g, o.fx, { R, t: tl, dur: d, q: Math.round(TG * FPS), sig: glLento ? [TG, JSON.stringify(o), el.currentTime || 0, el.readyState || 0, 'm'].join('|') : null });
+    tmp.g.save(); tmp.g.globalCompositeOperation = 'destination-in'; pinta(tmp.g, ''); tmp.g.restore();
+  }
+  let fonte = tmp.c;
+  if (sig * kp >= 0.3 && FILTRO_OK) { const b2 = aux(7); b2.g.clearRect(0, 0, W, H); b2.g.filter = `blur(${(sig * kp).toFixed(2)}px)`; b2.g.drawImage(tmp.c, 0, 0); b2.g.filter = 'none'; fonte = b2.c; }
+  cx.globalAlpha = alfa; cx.drawImage(fonte, 0, 0); cx.globalAlpha = 1;
+}
 const METADES = { esquerda: [0, 0, 0.5, 1], direita: [0.5, 0, 0.5, 1], cima: [0, 0, 1, 0.5], baixo: [0, 0.5, 1, 0.5] };
 const OPOSTA = { esquerda: 'direita', direita: 'esquerda', cima: 'baixo', baixo: 'cima' };
 function desenharSobre() {
@@ -1903,6 +1995,7 @@ function desenharSobre() {
   for (const o of lista) {
     if (o === div) continue;
     const el = prep(o); if (!el) continue;
+    if (sobreAnima(o)) { desenharSobreAnimado(o, el); continue; } // v7.38
     const iw = el.videoWidth || el.naturalWidth, ih = el.videoHeight || el.naturalHeight;
     const w = (o.largura || FW()) * k, h = w * ih / iw, x = (o.x || 0) * k, y = o.y == null ? (H - h) / 2 : o.y * k;
     const e = envSobre(o, T); if (e.a <= 0 || e.s <= 0) continue;
@@ -3189,6 +3282,17 @@ function corpoVideoTrecho(t, x, m) {
       `<div class="grade2"><label>Início no original (s)<input type="number" step="0.01" data-c="de" value="${n3(t.de)}"></label><label>Fim no original (s)<input type="number" step="0.01" data-c="ate" value="${n3(t.ate)}"></label></div>`}
     ${secoesTrecho(t, x, m)}`;
 }
+function secMovSobre(o) { // v7.38: movimento do clipe por cima
+  const mv = o.movimento || {}, opc = (v, atual, rot) => `<option value="${v}" ${v === atual ? 'selected' : ''}>${rot}</option>`;
+  const an = typeof o.ancora === 'string' ? o.ancora : o.ancora ? 'ponto' : '';
+  const nomes = { '': 'Automática (borda que encosta)', centro: 'Centro', baixo: 'Embaixo', cima: 'Em cima', esquerda: 'Esquerda', direita: 'Direita', baixo_esquerda: 'Embaixo à esquerda', baixo_direita: 'Embaixo à direita', cima_esquerda: 'Em cima à esquerda', cima_direita: 'Em cima à direita' };
+  const rMov = [mv.tipo, o.balanco ? 'balanço' : ''].filter(Boolean).join(', ');
+  return sec('movs', 'Movimento', `<label>Movimento<select data-c="mov:tipo">${opc('', mv.tipo || '', 'Nenhum')}${opc('aproximar', mv.tipo, 'Aproximar (zoom lento)')}${opc('afastar', mv.tipo, 'Afastar')}</select></label>
+    ${mv.tipo ? barra('Força', 'mov:forca', mv.forca ?? 0.08, 0.02, 0.3, 0.01, (v) => '+' + Math.round(v * 100) + '%') : ''}
+    ${barra('Flutuar', 'balanco', o.balanco || 0, 0, 3, 0.1, (v) => (+v ? (+v).toFixed(1) : 'não'))}
+    <label>Âncora<select data-c="ancora">${Object.entries(nomes).map(([v, r]) => opc(v, an, r)).join('')}${an === 'ponto' ? opc('ponto', an, 'Ponto (do projeto)') : ''}</select></label>
+    <p class="dica">O zoom cresce a partir da âncora. Clipe cortado pela borda do vídeo nunca descola dela: no flutuar ele só se afasta pra fora.</p>`, rMov);
+}
 function corpoVideoSobre(o, m) {
   const op = (c, v, rot) => `<option value="${v}" ${(o[c] || '') === v ? 'selected' : ''}>${rot}</option>`;
   return `${`<label class="alternar"><input type="checkbox" data-c="desativado" ${o.desativado ? 'checked' : ''}> Desativado</label>`}
@@ -3198,10 +3302,12 @@ function corpoVideoSobre(o, m) {
     ${barra('Altura', 'ytopo', Math.round(o.y ?? -1), -1, FH() - 20, 5, (v) => (v < 0 ? 'centro' : v))}
     <div class="grade2"><label>Entra em (s)<input type="number" step="0.01" data-c="em" value="${n3(o.em)}"></label>
     ${m.tipo === 'imagem' ? `<label>Duração (s)<input type="number" step="0.05" data-c="duracao" value="${n3(o.duracao || 2)}"></label>` : `<label>Começa no original (s)<input type="number" step="0.01" data-c="de" value="${n3(o.de || 0)}"></label>`}</div>
-    ${sec('anim', 'Entrada, saída e tela dividida', `<div class="grade2"><label>Entrada<select data-c="entrada">${op('entrada', '', 'Nenhuma')}${op('entrada', 'mola', 'Mola (pop)')}${op('entrada', 'surgir', 'Surgir (fade)')}</select></label>
-      <label>Saída<select data-c="saida">${op('saida', '', 'Nenhuma')}${op('saida', 'mola', 'Mola (encolhe)')}${op('saida', 'sumir', 'Sumir (fade)')}</select></label></div>
-      ${o.entrada ? `<label>Tempo de entrada (s)<input type="number" min="0.05" max="10" step="0.05" data-c="durEntrada" value="${n3(o.durEntrada ?? 0.2)}"></label>` : ''}
-      ${o.saida ? `<label>Tempo de saída (s)<input type="number" min="0.05" max="10" step="0.05" data-c="durSaida" value="${n3(o.durSaida ?? 0.2)}"></label>` : ''}
+    ${o.metade ? '' : secMovSobre(o)}
+    ${sec('anim', 'Entrada, saída e tela dividida', `<div class="grade2"><label>Entrada<select data-c="entrada">${op('entrada', '', 'Nenhuma')}${op('entrada', 'mola', 'Mola (pop)')}${op('entrada', 'surgir', 'Surgir (fade)')}${op('entrada', 'desfoque', 'Desfoque (troca)')}</select></label>
+      <label>Saída<select data-c="saida">${op('saida', '', 'Nenhuma')}${op('saida', 'mola', 'Mola (encolhe)')}${op('saida', 'sumir', 'Sumir (fade)')}${op('saida', 'desfoque', 'Desfoque (troca)')}</select></label></div>
+      ${o.entrada ? `<label>Tempo de entrada (s)<input type="number" min="0.05" max="10" step="0.05" data-c="durEntrada" value="${n3(o.durEntrada ?? (o.entrada === 'desfoque' ? DESF_DUR : 0.2))}"></label>` : ''}
+      ${o.saida ? `<label>Tempo de saída (s)<input type="number" min="0.05" max="10" step="0.05" data-c="durSaida" value="${n3(o.durSaida ?? (o.saida === 'desfoque' ? DESF_DUR : 0.2))}"></label>` : ''}
+      ${o.entrada === 'desfoque' || o.saida === 'desfoque' ? '<p class="dica">Troca de expressão: no clipe que sai, Saída = Desfoque; no que entra (numa faixa acima, no mesmo lugar), Entrada = Desfoque começando o mesmo tempo antes do fim do outro.</p>' : ''}
       <label class="alternar"><input type="checkbox" data-c="espelhar" ${o.espelhar ? 'checked' : ''}> Espelhar (virar na horizontal)</label>
       <label>Tela dividida<select data-c="metade">${op('metade', '', 'Não (clipe por cima)')}${op('metade', 'esquerda', 'Clipe na esquerda')}${op('metade', 'direita', 'Clipe na direita')}${op('metade', 'cima', 'Clipe em cima')}${op('metade', 'baixo', 'Clipe embaixo')}</select></label>
       ${o.metade ? '<p class="dica">Tela dividida: o clipe cobre a metade dele e o vídeo principal vai pra outra (recorte do centro). Tamanho, Esquerda e Altura não valem.</p>' : ''}`,
@@ -3398,6 +3504,7 @@ function aplicar(c, v) {
   if (c === 'mov:tipo') { if (!v) delete o.movimento; else o.movimento = { tipo: v, forca: (o.movimento || {}).forca ?? 0.08 }; return; }
   if (c === 'mov:forca') { if (o.movimento) o.movimento.forca = +v; return; }
   if (c === 'balanco') { if (+v > 0) o.balanco = +v; else delete o.balanco; return; }
+  if (c === 'ancora') { if (v === 'ponto') return; if (v) o.ancora = v; else delete o.ancora; return; } // v7.38
   if (c === 'espelhar') { if (v) o.espelhar = true; else delete o.espelhar; return; }
   if (c === 'foco:x' || c === 'foco:y') { o.foco = { x: (o.foco || {}).x ?? 0.5, y: (o.foco || {}).y ?? 0.5 }; o.foco[c.slice(5)] = +v; return; }
   if (c === 'tr:tipo') { if (!v) delete o.transicao; else o.transicao = { tipo: v, dur: durTransPadrao(v) }; return; }
@@ -5025,6 +5132,6 @@ function ligarNuvem() {
 })();
 </script>
 
-<!-- editor v7.39 -->
+<!-- editor v7.40 -->
 </body>
 </html>

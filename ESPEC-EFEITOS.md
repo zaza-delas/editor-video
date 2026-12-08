@@ -50,8 +50,9 @@ quando o trecho embaixo é empilhado; x, y continuam fração do quadro inteiro.
 
 | campo | exemplo | o que faz |
 |---|---|---|
-| `entrada` | `"mola"` ou `"surgir"` | mola: 50% -> 120% em 5 quadros e assenta em 100% em mais 7. surgir: fade de 0,2 s. |
-| `saida` | `"mola"` ou `"sumir"` | mola: encolhe até sumir nos últimos 0,2 s. sumir: fade de 0,2 s. |
+| `entrada` | `"mola"`, `"surgir"` ou `"desfoque"` | mola: 50% -> 120% em 5 quadros e assenta em 100% em mais 7. surgir: fade de 0,2 s. desfoque (v7.40): ver seção v7.40. |
+| `saida` | `"mola"`, `"sumir"` ou `"desfoque"` | mola: encolhe até sumir nos últimos 0,2 s. sumir: fade de 0,2 s. desfoque (v7.40): ver seção v7.40. |
+| `movimento`, `balanco`, `ancora` | ver seção v7.40 | zoom lento ancorado e flutuar no clipe por cima. |
 | `espelhar`, `cor` | igual ao trecho | |
 | `metade` | `"direita"` / `"esquerda"` / `"cima"` / `"baixo"` | TELA DIVIDIDA: o clipe preenche essa metade (cobrindo, centro) e o vídeo principal vai pra outra metade (recorte do centro). Ignora largura/x/y. |
 
@@ -146,3 +147,29 @@ Sem mudar campo nem semântica: é como o render faz cada tipo, pra prévia imit
 - `contorno`: edgedetect (limiares 0,06 / 0,2), bordas brancas sobre preto, mistura f.
 - Tom dividido (`tom_sombras`/`tom_realces`): colorbalance logo depois da temperatura (antes de nitidez e vinheta). c = RGB do matiz (saturação e valor 1); sombras rs,gs,bs e realces rh,gh,bh = 0,3·forca·(c − média(c)). Ex.: teal_orange (190, 30) com forca 1: sombras (−0,183, 0,067, 0,117), realces (0,15, 0, −0,15).
 - Encode: com granulado no projeto ou qualquer efeito com ruído (granulado, tv_antiga, vhs, vigilancia, filme_antigo) em trecho, clipe por cima ou camada, o mp4 final sai em veryfast crf 20 (rascunho crf 26), como o granulado de v7.23.1.
+
+## v7.40 (pedido do Zaza 08/12/2026): movimento no clipe por cima (`sobre`)
+Pra o mascote de canto (PNG com transparência, cortado pela borda de baixo): zoom lento, flutuar e troca de expressão.
+Clipe por cima SEM nenhum destes campos sai igual à v7.39 (mesmo caminho do render). Não vale com `metade` (tela dividida).
+
+| campo | exemplo | o que faz |
+|---|---|---|
+| `movimento` | `{"tipo": "aproximar", "forca": 0.08}` | zoom lento durante o clipe inteiro, curva S (igual ao do trecho). `aproximar`: 1 -> 1+forca; `afastar`: 1+forca -> 1. forca 0 a 0.5 (padrão 0.08). Cresce a partir da `ancora`. |
+| `balanco` | `1` | flutuar: deriva lenta (as mesmas senoides do balanço do trecho: dx 8 px de 1080 × valor, dy 0,8 disso, giro 0,4° × valor em volta da âncora). 0 a 3. SEM zoom de margem. |
+| `ancora` | `"baixo"` / `{"x": 0.5, "y": 1}` | ponto fixo do zoom, da mola e do giro, em fração da PARTE VISÍVEL do clipe (o pedaço dele dentro do quadro). Nomes: centro, baixo, cima, esquerda, direita, baixo_esquerda, baixo_direita, cima_esquerda, cima_direita. Sem campo = automático: encosta no lado que toca a borda do quadro (clipe cortado embaixo = y 1; cortado à direita = x 1; nenhum = centro). |
+| `entrada: "desfoque"` | `durEntrada` padrão 0.25 | chega desfocado (sigma 12 px de 1080 -> 0, curva (1-u)^1,5), 6% maior (1 + 0,06(1-u)²) e transparência 1-(1-u)². |
+| `saida: "desfoque"` | `durSaida` padrão 0.25 | o contrário: sigma 12·u^1,5, cresce 1 + 0,06u², transparência 1-u². |
+
+Só ter `ancora` (sem movimento) já liga o caminho novo: aí a `mola` cresce a partir da âncora (no mascote cortado embaixo, a mola não mostra mais a borda de baixo do PNG).
+
+Conta (render = página = XML), em px do quadro, x pra direita, y pra baixo. Caixa do clipe: x0 = x·k, y0 = y·k (sem `y`: (H-h)/2), w = par(largura·k), h = par(w·altura/largura do arquivo); par = arredonda pra cima até o par.
+- Parte visível: [max(x0,0), min(x0+w,W)] × [max(y0,0), min(y0+h,H)]; âncora P = canto da parte visível + (ax, ay) × tamanho dela. "Toca" uma borda = a caixa chega a 1 px dela ou passa.
+- s(t) = movimento × mola × zoom do desfoque (t = tempo no clipe, quadro n = n/fps). th(t) = 0,4·b·(0,7 sin(2π·0,23t + 1,3) + 0,3 sin(2π·0,61t)) graus. dx = 8bk·(0,6 sin(2π·0,37t) + 0,3 sin(2π·0,83t + 1) + 0,1 sin(2π·1,3t + 2)) + bx; dy = 6,4bk·(0,6 sin(2π·0,29t + 0,5) + 0,3 sin(2π·0,71t + 2) + 0,1 sin(2π·1,1t)) + by (k = lado menor / 1080).
+- Ponto p do clipe vai pra: P + (dx, dy) + R(th)·s·(q − P), com q = Cv + g·(p − Cv) (Cv = centro da parte visível).
+- Borda que não descola: com balanço, pra cada borda que o clipe toca, o quanto ela poderia entrar no quadro = amplitude (0,8A em y, A em x) + s_max·(L·sin th_max + D·(1 − cos th_max)), menos o quanto a caixa já passa da borda (L = maior distância horizontal/vertical da âncora até a ponta da parte visível, D = distância da âncora até aquela borda, s_max = (1+forca)·(1,2 se mola)·(1,06 se desfoque)). Se der > 0, o clipe é empurrado pra fora por esse tanto, constante (by > 0 se toca embaixo, < 0 em cima; bx > 0 à direita, < 0 à esquerda). Tocando DUAS bordas opostas (ex.: imagem da altura do quadro), em vez de empurrar usa g = 1 + 2·max(entra)/tamanho visível naquele eixo (zoom de margem em volta de Cv). O zoom do movimento nunca descola a borda: s ≥ 1 em volta de um ponto dentro do clipe só empurra as bordas pra fora.
+- Render: clipe no tamanho w×h em yuva444p → fades/transparência do desfoque → premultiply → numa tela transparente (caixa + o que ela cresce/anda + folga, canto em número par) → gblur por quadro (desfoque) → perspective (eval=frame, linear: subpixel, sem tremer) → unpremultiply. Cada clipe desses sai antes num arquivo (ffv1 com transparência + som do clipe, `pre_render_sobre`, um ffmpeg por clipe) e o grafo grande só põe por cima no canto da tela: no grafo grande a cadeia custava ~26 MB por clipe (7 clipes: pico 686 MB; pré-renderizado: 302 MB). Custo: ~0,6x tempo real por clipe. Transparência pré-multiplicada = sem franja de cor na borda do PNG ao girar/escalar/desfocar. (O overlay `alpha=premultiplied` do ffmpeg 5 erra o preto em YUV; por isso volta pra normal antes.)
+
+Troca de expressão: clipe A com `saida: "desfoque"`; clipe B numa pista ACIMA, mesmo lugar, `entrada: "desfoque"`, com `em` = fim de A − 0,25 (o mesmo `durEntrada`/`durSaida`). No meio da troca os dois estão meio transparentes (soma ~0,94 de cobertura no pior quadro). `surgir`/`sumir` sobrepostos também funcionam, mas cruzam linear (cobertura cai pra 0,75 no meio) e sem desfoque.
+
+Premiere (XML): `movimento`, `balanco`, `ancora` e o zoom da `mola`/`desfoque` viram keyframes do Basic Motion (Scale, Rotation, Center) a cada 2 quadros com balanço (3 sem), e quadro a quadro na entrada/saída; `when` = in do arquivo + quadro (PNG começa em 0). O desfoque e a transparência da troca e os fades vão no marcador Leia. Sentido do giro (horário positivo) e o `when` relativo ao in não foram conferidos num Premiere de verdade; giro é pequeno (0,4° × balanço).
+
