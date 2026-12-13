@@ -2021,10 +2021,13 @@ function esperarVideo(v, ev, ms) { // espera um evento do vídeo (ou o erro / o 
 }
 function usarExp(el, pt, vel, de) {
   /* quadro certo como o ffmpeg: o trecho começa no 1º quadro do arquivo em/depois de "de" e o fps do render pega,
-     pro quadro n, o último quadro do arquivo antes de n + 0,5 (em quadros do projeto). Aqui: seek pro meio disso. */
+     pro quadro n, o último quadro do arquivo ANTES de n + 0,5 (em quadros do projeto; o fps arredonda pro mais perto
+     e o mais novo ganha). Aqui: pede o último com tempo <= isso menos um tiquinho (0,1 ms no decodificador, que usa o
+     tempo de cada pacote; 1 ms no seek do <video>). Antes era -0,25 quadro do arquivo: em 30 -> 24 fps pegava o
+     quadro anterior ao do render em 1 de cada 4 quadros (13/12). */
   const f = el._fps || 0;
   let alvo = pt;
-  if (f > 0 && de != null) alvo = Math.ceil(de * f - 1e-3) / f + (pt - de) + 0.5 * vel / FPS - 0.25 / f;
+  if (f > 0 && de != null) alvo = Math.ceil(de * f - 1e-3) / f + (pt - de) + 0.5 * vel / FPS - (el._exp ? 1e-4 : 1e-3);
   else alvo = pt + 0.25 / FPS;
   if (el.duration > 0) alvo = Math.min(alvo, el.duration - 1e-3);
   if (el._exp) { // decodificando em sequência: pede o quadro (o último com tempo <= alvo)
