@@ -68,6 +68,7 @@ const FPS = 30;
 const M = {under:{tipo:'video'}, moved:{tipo:'video'}, still:{tipo:'imagem'}};
 const r3 = n => Math.round(n * 1000) / 1000;
 const clone = o => JSON.parse(JSON.stringify(o));
+const velDe = o => (+(o && o.velocidade) || 1);  // v7.46
 function estrutura(ts) {
   let fim = 0;
   return ts.map(t => {

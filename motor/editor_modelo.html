@@ -715,7 +715,9 @@ function validarSel() {
 }
 
 // ---------- linha do tempo ----------
-function durBase(t) { return (M[t.midia] || {}).tipo === 'imagem' || t.ate == null ? (t.duracao || 1) : (t.ate - (t.de || 0)); } // ate vazio: imagem que ainda não carregou
+// v7.46: velocidade (0.5 = câmera lenta: o trecho dura o dobro na timeline). Imagem não tem.
+function velDe(o) { const v = +(o && o.velocidade) || 1; return (M[o.midia] || {}).tipo === 'imagem' || !(v >= 0.05 && v <= 20) ? 1 : v; }
+function durBase(t) { return (M[t.midia] || {}).tipo === 'imagem' || t.ate == null ? (t.duracao || 1) : (t.ate - (t.de || 0)) / velDe(t); } // ate vazio: imagem que ainda não carregou
 function durCong(t) { return t.congelar && (M[t.midia] || {}).tipo !== 'imagem' ? Math.max(0, +t.congelar.dur || 0) : 0; }
 // v7.23: o congelar (último quadro parado) conta na duração do trecho; base = parte que anda
 function durTrecho(t) { return durBase(t) + durCong(t); }
@@ -742,7 +744,7 @@ function durSfx(s) { // som sem duracao: até 12 s (a cópia leve do áudio tem 
   const m = M[s.midia] || {}, tot = m.duracao || (s.duracao ? (s.inicio || 0) + s.duracao : 1);
   return Math.max(0.05, Math.min(s.duracao || 99, (s.duracao || m.tipo === 'video' ? tot : Math.min(tot, 12)) - (s.inicio || 0)));
 }
-function durSobre(o) { return (M[o.midia] || {}).tipo === 'imagem' || o.ate == null ? (o.duracao || 2) : (o.ate - (o.de || 0)); }
+function durSobre(o) { return (M[o.midia] || {}).tipo === 'imagem' || o.ate == null ? (o.duracao || 2) : (o.ate - (o.de || 0)) / velDe(o); }
 // The proxy map only describes encoded preview ranges; it is not the source duration.
 function segmentoCompleto(m) {
   const dur = Number(m && m.duracao);
@@ -1009,11 +1011,13 @@ function agendarBuf(nome, quando, offset, dur, vol, fx) {
   const nr = fx ? Math.min(1, fx.nr || 0) : 0;
   if (nr > 0 && !bufsNR[nome]) prepararRuido(nome);
   const partes = nr > 0 && bufsNR[nome] ? [[b, 1 - nr, offset], [bufsNR[nome], nr, offset + RNN_ATRASO]] : [[b, 1, offset]];
+  const vl = (fx && fx.vel) || 1; // v7.46: velocidade (na prévia o tom muda junto; o vídeo final mantém o tom)
   for (const [buf, ganho, off] of partes) {
     if (ganho <= 0) continue;
     const s = actx.createBufferSource(), gg = actx.createGain(); s.buffer = buf; gg.gain.value = ganho;
+    if (vl !== 1) s.playbackRate.value = vl;
     s.connect(gg).connect(g);
-    s.start(quando, Math.max(0, off), dur); fontes.push(s);
+    s.start(quando, Math.max(0, off), dur * vl); fontes.push(s);
     s.onended = () => { fontes = fontes.filter((x) => x !== s); };
   }
 }
@@ -1049,16 +1053,16 @@ function somDe(nome, faixa) {
   return nome;
 }
 function agendarFonte(nome, chave, quando, srcIni, dur, vol, fx) { // srcIni = segundo do arquivo original; vídeo passa pelo mapa da cópia leve
-  const m = M[nome] || {};
+  const m = M[nome] || {}, vl = (fx && fx.vel) || 1; // dur = tempo na timeline; com velocidade o arquivo anda vl x mais (v7.46)
   if (m.tipo !== 'video' || !m.mapa || chave !== nome) return agendarBuf(chave, quando, srcIni, dur, vol, fx); // chave != nome: som do original/faixa, tempo do arquivo
   let ini = 0, voltas = 0;
   while (ini < dur - 0.005 && voltas++ < 100) { // "< s.b - 0.002": no fim exato de um pedaço o arredondamento achava o mesmo pedaço
-    const src = srcIni + ini, seg = m.mapa.find((x) => src >= x.a - 0.005 && src < x.b - 0.002);
+    const src = srcIni + ini * vl, seg = m.mapa.find((x) => src >= x.a - 0.005 && src < x.b - 0.002);
     if (!seg) { // v7.35: buraco na cópia leve: pula até o próximo pedaço (antes parava e o resto do trecho ficava mudo)
       const prox = m.mapa.filter((x) => x.a > src).sort((x, y) => x.a - y.a)[0]; if (!prox) break;
-      ini += prox.a - src; continue;
+      ini += (prox.a - src) / vl; continue;
     }
-    const d = Math.min(dur - ini, seg.b - src);
+    const d = Math.min(dur - ini, (seg.b - src) / vl);
     agendarBuf(chave, quando + ini, seg.o + (src - seg.a), d, vol, fx); ini += d;
   }
 }
@@ -1114,7 +1118,7 @@ function agendarTudo() {
     const ini = Math.max(x.ini, T0), fxs = t.faixas && t.faixas.length ? t.faixas : [{ faixa: 0 }], chs = fxs.map((f) => somDe(t.midia, f.faixa));
     // cada faixa com o seu som quando dá; se todas caem no mesmo som (cópia leve já misturada), toca uma vez
     const lista = new Set(chs).size === chs.length ? fxs.map((f, j) => [chs[j], (t.volume ?? 1) * (f.volume ?? 1)]) : [[chs[0], t.volume ?? 1]];
-    for (const [ch, vol] of lista) agendarFonte(t.midia, ch, ctx0 + (ini - T0), x.de + (ini - x.ini), fimSom - ini, vol, { ...fxDe(t), bus: busVoz });
+    for (const [ch, vol] of lista) agendarFonte(t.midia, ch, ctx0 + (ini - T0), x.de + (ini - x.ini) * velDe(t), fimSom - ini, vol, { ...fxDe(t), bus: busVoz, vel: velDe(t) });
   }
   const juntos = new Set(); // som separado (v7.25) de um trecho com 2 faixas: na cópia leve misturada toca uma vez só
   for (const s of P.sfx) {
@@ -1128,7 +1132,7 @@ function agendarTudo() {
     const m = M[o.midia] || {}; if (o.desativado || o.mudo || m.tipo !== 'video' || pistaOculta('sobre', o.pista || 0) || pistaMuda('asob', o.pista || 0)) continue;
     const d = durSobre(o); if (o.em + d <= T0) continue;
     const ini = Math.max(o.em, T0);
-    agendarFonte(o.midia, somDe(o.midia, ((o.faixas || [])[0] || {}).faixa), ctx0 + (ini - T0), (o.de || 0) + (ini - o.em), o.em + d - ini, o.volume ?? 1, { ...fxDe(o), bus: busEfx });
+    agendarFonte(o.midia, somDe(o.midia, ((o.faixas || [])[0] || {}).faixa), ctx0 + (ini - T0), (o.de || 0) + (ini - o.em) * velDe(o), o.em + d - ini, o.volume ?? 1, { ...fxDe(o), bus: busEfx, vel: velDe(o) });
   }
   agendarMusica(L);
   chaveSom = JSON.stringify([P.trechos, P.sfx, P.sobre, P.musica]);
@@ -1179,15 +1183,32 @@ function empilhado(el, W, H) { // mesmo recorte do render (empilhar_filtro): cad
   });
   return cvEmp;
 }
-function desenharMidia(g, el, encaixe, zoom, foco) { // foco (v7.23): ponto que fica parado no zoom (fração do quadro)
+function desenharMidia(g, el, encaixe, zoom, foco, cena) { // foco (v7.23): ponto que fica parado no zoom (fração do quadro)
   if (el._emp) el = empilhado(el, cv.width, cv.height);
   const W = cv.width, H = cv.height, iw = el.videoWidth || el.naturalWidth || el.width, ih = el.videoHeight || el.naturalHeight || el.height;
   if (!iw) return;
   const z = zoom || 1, fx = foco ? foco.x * W : W / 2, fy = foco ? foco.y * H : H / 2;
   const cobrir = Math.max(W / iw, H / ih), conter = Math.min(W / iw, H / ih);
-  const pinta = (s, zz) => { const w = iw * s, h = ih * s; g.drawImage(el, fx + zz * ((W - w) / 2 - fx), fy + zz * ((H - h) / 2 - fy), w * zz, h * zz); };
-  if (encaixe === 'borrado') { g.save(); if (FILTRO_OK) g.filter = (g.filter && g.filter !== 'none' ? g.filter + ' ' : '') + 'blur(20px) brightness(0.92)'; pinta(cobrir * 1.05, 1); g.restore(); pinta(conter, z); }
-  else if (encaixe === 'conter') pinta(conter, z); else pinta(cobrir, z);
+  const pinta = (s, zz, cz) => {
+    const w = iw * s, h = ih * s, x = fx + zz * ((W - w) / 2 - fx), y = fy + zz * ((H - h) / 2 - fy), ww = w * zz, hh = h * zz;
+    if (!cz) return g.drawImage(el, x, y, ww, hh);
+    // v7.46: zoom dentro da moldura (Transform do Premiere): a caixa fica no lugar, a imagem cresce em volta do ponto x, y
+    const px = x + cz.x * ww, py = y + cz.y * hh;
+    g.save(); g.beginPath(); g.rect(x, y, ww, hh); g.clip();
+    g.drawImage(el, px - cz.z * (px - x), py - cz.z * (py - y), ww * cz.z, hh * cz.z); g.restore();
+  };
+  if (encaixe === 'borrado') { g.save(); if (FILTRO_OK) g.filter = (g.filter && g.filter !== 'none' ? g.filter + ' ' : '') + 'blur(20px) brightness(0.92)'; pinta(cobrir * 1.05, 1); g.restore(); pinta(conter, z, cena); }
+  else if (encaixe === 'conter') pinta(conter, z, cena); else pinta(cobrir, z);
+}
+function cenaEm(o, u) { // v7.46: zoom_cena no segundo u do trecho (chaves em linha reta, como o render e o Premiere)
+  let zc = o && o.zoom_cena; if (typeof zc === 'number') zc = { zoom: zc }; if (!zc) return null;
+  const ch = (zc.chaves || []).filter((c) => Array.isArray(c) && c.length >= 4).sort((a, b) => a[0] - b[0]);
+  if (ch.length >= 2) {
+    let k = 0; while (k < ch.length - 2 && u > ch[k + 1][0]) k++;
+    const a = ch[k], b = ch[k + 1], w = b[0] > a[0] ? cl01((u - a[0]) / (b[0] - a[0])) : 1;
+    return { z: a[1] + (b[1] - a[1]) * w, x: a[2] + (b[2] - a[2]) * w, y: a[3] + (b[3] - a[3]) * w };
+  }
+  const z = +zc.zoom || 1; return Math.abs(z - 1) < 1e-4 ? null : { z, x: zc.x ?? 0.5, y: zc.y ?? 0.5 };
 }
 function foraDaCopia(g = cx) {
   g.fillStyle = '#000'; g.fillRect(0, 0, cv.width, cv.height); g.fillStyle = '#8a8a96';
@@ -1328,12 +1349,13 @@ function subtrair(g, r, gg, b) { // x - c = 1 - ((1 - x) + c): inverte, soma, in
   const cheio = (st) => { g.fillStyle = st; g.fillRect(-4 * cv.width, -4 * cv.height, 9 * cv.width, 9 * cv.height); };
   g.globalCompositeOperation = 'difference'; cheio('#fff'); g.globalCompositeOperation = 'lighter'; cheio(`rgb(${r},${gg},${b})`); g.globalCompositeOperation = 'difference'; cheio('#fff');
 }
-function pintaComCor(g, el, o, encaixe, zoom, foco) { // espelhar + cor (eq + temperatura como no render) + encaixe
+function pintaComCor(g, el, o, encaixe, zoom, foco, u = 0) { // espelhar + cor (eq + temperatura como no render) + encaixe
   const cor = corDe(o);
   g.save();
   const fc = filtroCanvas(cor); if (fc) g.filter = fc;
-  if (o.espelhar) { g.translate(cv.width, 0); g.scale(-1, 1); if (foco) foco = { x: 1 - foco.x, y: foco.y }; }
-  desenharMidia(g, el, encaixe, zoom, foco);
+  let cz = cenaEm(o, u);
+  if (o.espelhar) { g.translate(cv.width, 0); g.scale(-1, 1); if (foco) foco = { x: 1 - foco.x, y: foco.y }; if (cz) cz = { ...cz, x: 1 - cz.x }; }
+  desenharMidia(g, el, encaixe, zoom, foco, cz);
   g.restore();
   if (!cor) return;
   g.save(); g.filter = 'none';
@@ -1345,10 +1367,11 @@ function pintaComCor(g, el, o, encaixe, zoom, foco) { // espelhar + cor (eq + te
   g.restore();
 }
 let usados = new Set();
-function usar(el, pt, parado) { // sincroniza um <video> com o tempo pt da cópia leve
+function usar(el, pt, parado, vel = 1) { // sincroniza um <video> com o tempo pt da cópia leve (vel: velocidade do clipe, v7.46)
   if (!(el instanceof HTMLVideoElement)) return;
   usados.add(el);
   const anda = tocando && !parado;
+  if (Math.abs((el.playbackRate || 1) - vel) > 1e-3) try { el.playbackRate = vel; } catch (e) {}
   if (Math.abs(el.currentTime - pt) > (anda ? 0.15 : 0.02)) el.currentTime = pt;
   if (anda && el.paused) el.play().catch(() => {});
   if (!anda && !el.paused) el.pause();
@@ -1359,21 +1382,21 @@ function pintarTrecho(g, x, u, el, tempo) { // um trecho no tempo local u (u < 0
   const t = x.t, m = M[t.midia] || {}, W = cv.width, H = cv.height;
   if (!el) return;
   if (m.tipo === 'video') {
-    const ult = x.de + x.base - 1 / FPS, parado = u >= x.base, src = parado ? ult : x.de + u;
+    const vl = velDe(t), ult = x.de + x.base * vl - 1 / FPS, parado = u >= x.base, src = parado ? ult : x.de + u * vl;
     let pt = proxyT(t.midia, src); if (pt == null) pt = proxyT(t.midia, Math.min(Math.max(src, x.de), ult));
     if (pt == null) { foraDaCopia(g); return; }
-    usar(el, pt, parado);
+    usar(el, pt, parado, vl);
   }
   const n = nCam(t.midia), fx = efeitosEm(tempo), camOk = (f) => n > 1 && f.camera != null && f.camera >= 0 && f.camera < n;
   g.save();
   for (const f of fx) if (!camOk(f)) for (const z of geoEfeito(f, tempo, W, H)) zoomEm(g, ...z);
-  if (n < 2) { for (const z of geoTrecho(x, u, W, H)) zoomEm(g, ...z); pintaComCor(g, el, t, t.encaixe, t.zoom, t.foco); }
+  if (n < 2) { for (const z of geoTrecho(x, u, W, H)) zoomEm(g, ...z); pintaComCor(g, el, t, t.encaixe, t.zoom, t.foco, u); }
   else for (let i = 0; i < n; i++) { // OmeTV empilhado: movimento, balanço e efeito com câmera agem em cada faixa
     const [y0, y1] = faixaCam(i, n, H);
     g.save(); g.beginPath(); g.rect(0, y0, W, y1 - y0); g.clip();
     for (const z of geoTrecho(x, u, W, H, (y0 + y1) / 2)) zoomEm(g, ...z);
     for (const f of fx) if (camOk(f) && f.camera === i) for (const z of geoEfeito(f, tempo, W, H)) zoomEm(g, ...z);
-    pintaComCor(g, el, t, t.encaixe, t.zoom, t.foco);
+    pintaComCor(g, el, t, t.encaixe, t.zoom, t.foco, u);
     g.restore();
   }
   g.restore();
@@ -1755,12 +1778,12 @@ function camadasFx(tempo) { // fx novos na camada (P.efeitos com de/ate): pegam 
   const sig = glLento ? [tempo, JSON.stringify(P), [...usados].map((e) => (e.currentTime || 0).toFixed(3) + ':' + (e.readyState || 0)).join(',')].join('|') : null;
   lista.forEach((f, j) => aplicarFxLista(cx, [f], { t: tempo - f.de, dur: f.ate - f.de, q, sig: sig && sig + '|c' + j }));
 }
-const VL = { y: '--leg-y', largura: '--leg-largura', tam_en: '--tam-en', tam_pt: '--tam-pt', cor_en: '--cor-en', cor_pt: '--cor-pt', contorno_en: '--contorno-en', contorno_pt: '--contorno-pt', espaco: '--leg-espaco', fonte_en: '--fonte-en', fonte_pt: '--fonte-pt' };
+const VL = { y: '--leg-y', largura: '--leg-largura', tam_en: '--tam-en', tam_pt: '--tam-pt', cor_en: '--cor-en', cor_pt: '--cor-pt', contorno_en: '--contorno-en', contorno_pt: '--contorno-pt', espaco: '--leg-espaco', fonte_en: '--fonte-en', fonte_pt: '--fonte-pt', x: '--leg-x', peso_en: '--peso-en' };
 const VB = { y: '--balao-y', largura: '--balao-largura', tam: '--balao-tam', fundo: '--balao-fundo', cor: '--balao-cor', fonte: '--balao-fonte' };
 const FONTES = ['Montserrat', 'Poppins', 'Oswald', 'Anton', 'Bebas Neue', 'Bangers', 'Luckiest Guy', 'Archivo Black', 'Lilita One', 'Permanent Marker',
   // v7.26: pack de fontes (serifa de vídeo-ensaio, condensadas, arredondadas, manuscritas)
   'Playfair Display', 'DM Serif Display', 'Abril Fatface', 'Merriweather', 'Lora', 'Cormorant', 'Roboto Condensed', 'Barlow Condensed', 'Archivo Narrow', 'Teko', 'Rubik', 'Nunito', 'Kanit', 'Caveat', 'Pacifico'];
-function cssVars(est, mapa) { return Object.entries(est || {}).filter(([k]) => mapa[k]).map(([k, v]) => `${mapa[k]}:${k.startsWith('fonte') ? `'${String(v).replace(/['"]/g, '')}'` : typeof v === 'number' ? v + 'px' : v}`).join(';'); }
+function cssVars(est, mapa) { return Object.entries(est || {}).filter(([k]) => mapa[k]).map(([k, v]) => `${mapa[k]}:${k.startsWith('fonte') ? `'${String(v).replace(/['"]/g, '')}'` : typeof v === 'number' && k !== 'peso_en' ? v + 'px' : v}`).join(';'); }
 let textoAtual = null;
 /* palavra a palavra (v7.23): cada palavra aparece com fade + desfoque de 0,12 s, espalhadas nos primeiros
    70% do item (no máximo 0,35 s por palavra); com EN e PT, palavra i de cada linha no mesmo passo proporcional */
@@ -1781,7 +1804,8 @@ function desenharTextos(tempo) {
     const soPt = ({ ...(P.estilo.legenda || {}), ...(l.estilo || {}) }).so_pt, tpt = soPt ? (l.pt || l.en) : l.pt;
     const ten = l.en && !soPt ? l.en : '';
     const [hen, hpt] = animado(l, P.estilo.legenda) ? palavrasAnim([ten, tpt], q(l.de), q(l.ate), tq) : [esc(ten), esc(tpt)];
-    h += `<div class="legenda" style="${st}">${ten ? `<div class="en">${hen}</div>` : ''}${tpt ? `<div class="pt">${hpt}</div>` : ''}</div>`;
+    const livre = ({ ...(P.estilo.legenda || {}), ...(l.estilo || {}) }).livre; // v7.46: texto do Premiere (meio em x,y)
+    h += `<div class="legenda${livre ? ' livre' : ''}" style="${st}">${ten ? `<div class="en">${hen}</div>` : ''}${tpt ? `<div class="pt">${hpt}</div>` : ''}</div>`;
   }
   const b = P.balao;
   if (b && b.texto && !b.desativado && !pistaOculta('balao', 0) && q(b.de || 0) <= tq && tq < q(b.ate ?? 3.5)) {
@@ -1932,7 +1956,7 @@ function desenharSobre() {
   const lista = P.sobre.filter((o) => !o.desativado && !pistaOculta('sobre', o.pista || 0) && o.em <= T && T < o.em + durSobre(o)).sort((a, b) => (a.pista || 0) - (b.pista || 0));
   const prep = (o) => { // sincroniza e devolve o elemento (ou null)
     const m = M[o.midia] || {}, el = elsS[o.midia]; if (!el) return null;
-    if (m.tipo === 'video') { const pt = proxyT(o.midia, (o.de || 0) + (T - o.em)); if (pt == null) return null; usar(el, pt, false); }
+    if (m.tipo === 'video') { const vl = velDe(o), pt = proxyT(o.midia, (o.de || 0) + (T - o.em) * vl); if (pt == null) return null; usar(el, pt, false, vl); }
     return (el.videoWidth || el.naturalWidth) ? el : null;
   };
   const div = lista.find((o) => METADES[o.metade]);
@@ -2402,10 +2426,10 @@ function aplicarArraste(dt) {
     else if (arr.modo === 'ini') {
       const d0 = durSobre(o); let delta = comIma(o.em + dt) - o.em;
       delta = Math.min(Math.max(delta, img ? -o.em : Math.max(-(o.de || 0), -o.em)), d0 - 0.1);
-      o.em = r3(o.em + delta); if (img) o.duracao = r3(d0 - delta); else o.de = r3((o.de || 0) + delta);
+      o.em = r3(o.em + delta); if (img) o.duracao = r3(d0 - delta); else o.de = r3((o.de || 0) + delta * velDe(o));
     } else {
       let fim = comIma(o.em + durSobre(o) + dt) - o.em;
-      if (img) o.duracao = r3(Math.max(0.1, fim)); else o.ate = r3(Math.max(Math.min((o.de || 0) + fim, m.duracao || 1e9), (o.de || 0) + 0.1));
+      if (img) o.duracao = r3(Math.max(0.1, fim)); else o.ate = r3(Math.max(Math.min((o.de || 0) + fim * velDe(o), m.duracao || 1e9), (o.de || 0) + 0.1));
     }
     sel = { tipo: 'sobre', i: arr.i };
   } else if (arr.tipo === 'balao') {
@@ -2487,8 +2511,8 @@ function aplicarArraste(dt) {
   } else if (arr.tipo === 'trecho') {
     const t = P.trechos[arr.i], m = M[t.midia] || {};
     if (m.tipo === 'imagem') { if (arr.modo === 'fim') t.duracao = r3(Math.max(0.1, (t.duracao || 1) + dt)); }
-    else if (arr.modo === 'ini') t.de = r3(Math.min(Math.max(0, t.de + dt), t.ate - 0.1));
-    else { const x = estrutura(P.trechos)[arr.i], cg = durCong(t); let ate = t.ate + dt; const fimTl = comIma(x.ini + (ate - t.de) + cg); ate = t.de + (fimTl - x.ini - cg); t.ate = r3(Math.max(Math.min(ate, m.duracao || 1e9), t.de + 0.1)); }
+    else if (arr.modo === 'ini') t.de = r3(Math.min(Math.max(0, t.de + dt * velDe(t)), t.ate - 0.1));
+    else { const x = estrutura(P.trechos)[arr.i], cg = durCong(t), vl = velDe(t); let ate = t.ate + dt * vl; const fimTl = comIma(x.ini + (ate - t.de) / vl + cg); ate = t.de + (fimTl - x.ini - cg) * vl; t.ate = r3(Math.max(Math.min(ate, m.duracao || 1e9), t.de + 0.1)); }
     if (!imaLigado) { // ímã desligado: aparar deixa vazio no lugar (o resto não anda)
       const b0 = B.trechos[arr.i], L0 = estrutura(B.trechos), dIni = (t.de || 0) - (b0.de || 0), dDur = durTrecho(t) - durTrecho(b0);
       if (arr.modo === 'ini' && m.tipo !== 'imagem') { const a = r3(Math.max(0, L0[arr.i].antes + dIni)); if (a > 0.0005) t.antes = a; else delete t.antes; }
@@ -2519,7 +2543,7 @@ function dividir(tempo = T, alvoD = sel) { // corta no tempo (agulha, navalha ou
   }
   if (tipo === 'sobre' && dentro) { // clipe por cima: os dois pedaços ficam na mesma pista
     const o = P.sobre[alvoD.i], d = durSobre(o), c = tq - o.em, img = (M[o.midia] || {}).tipo === 'imagem';
-    mudar(() => { const b = clone(o); b.em = tq; if (img) { o.duracao = r3(c); b.duracao = r3(d - c); } else { o.ate = r3((o.de || 0) + c); b.de = r3((o.de || 0) + c); } delete o.saida; delete b.entrada; P.sobre.push(b); sel = { tipo: 'sobre', i: P.sobre.length - 1 }; multi = []; tudo(); });
+    mudar(() => { const b = clone(o); b.em = tq; if (img) { o.duracao = r3(c); b.duracao = r3(d - c); } else { o.ate = r3((o.de || 0) + c * velDe(o)); b.de = r3((o.de || 0) + c * velDe(o)); } delete o.saida; delete b.entrada; P.sobre.push(b); sel = { tipo: 'sobre', i: P.sobre.length - 1 }; multi = []; tudo(); });
     return aviso('Clipe dividido');
   }
   const L = linha(), k = trechoEm(tempo, L.tr, false), x = L.tr[k];
@@ -2527,7 +2551,7 @@ function dividir(tempo = T, alvoD = sel) { // corta no tempo (agulha, navalha ou
   if (tempo < x.ini - 1e-6) return aviso('Aqui é vazio: nada pra cortar');
   if (x.dur > x.base && tempo - x.ini > x.base - 0.05) return aviso('O congelado não divide: diminua ou tire o congelar');
   if (tempo - x.ini < 0.05 || x.ini + x.dur - tempo < 0.05) return aviso('Ponha a agulha mais pro meio do trecho');
-  mudar(() => { const t = P.trechos[k], b = partir(t, r3(x.de + (tempo - x.ini))); P.trechos.splice(k + 1, 0, b); sel = { tipo: 'trecho', i: k + 1 }; multi = []; tudo(); });
+  mudar(() => { const t = P.trechos[k], b = partir(t, r3(x.de + (tempo - x.ini) * velDe(t))); P.trechos.splice(k + 1, 0, b); sel = { tipo: 'trecho', i: k + 1 }; multi = []; tudo(); });
   aviso('Dividido');
 }
 function partir(t, c) { // divide o trecho no segundo c do original: transição fica no 1º pedaço, congelar no 2º
@@ -2544,14 +2568,14 @@ function fatiarTrechoTemporal(t, x, inicio, fim, lado) {
   if (midia.tipo === 'imagem') {
     c.duracao = r3(dur);
   } else {
-    const base = Math.max(0, x.base || (t.ate - (t.de || 0))), frame = 1 / FPS;
+    const base = Math.max(0, x.base || (t.ate - (t.de || 0)) / velDe(t)), frame = 1 / FPS, vl = velDe(t);
     if (a >= base - 1e-6) {
       c.de = r3(Math.max(0, (t.ate || frame) - frame));
       c.ate = r3(t.ate || frame);
       c.congelar = { ...(t.congelar || {}), dur: r3(Math.max(0, dur - frame)) };
     } else {
-      c.de = r3((t.de || 0) + a);
-      c.ate = r3((t.de || 0) + Math.min(b, base));
+      c.de = r3((t.de || 0) + a * vl);
+      c.ate = r3((t.de || 0) + Math.min(b, base) * vl);
       const congelado = Math.max(0, b - base);
       if (congelado > 0.0005) c.congelar = { ...(t.congelar || {}), dur: r3(congelado) };
       else delete c.congelar;
@@ -2770,7 +2794,7 @@ function inserirNoVideoEm(nome, T, prontos) { // no tempo T (agulha ou onde solt
     else if (x.ini + x.dur - T < 0.05 || m.tipo === 'imagem' && (M[x.t.midia] || {}).tipo === 'imagem') j = k + 1;
     else if ((M[x.t.midia] || {}).tipo === 'imagem') j = k + 1;
     else if (T - x.ini > x.base - 0.05) j = k + 1; // agulha no congelado: entra depois
-    else { const b = partir(P.trechos[k], r3(x.de + (T - x.ini))); P.trechos.splice(k + 1, 0, b); j = k + 1; }
+    else { const b = partir(P.trechos[k], r3(x.de + (T - x.ini) * velDe(P.trechos[k]))); P.trechos.splice(k + 1, 0, b); j = k + 1; }
     let novos;
     if (prontos) novos = prontos.map((p) => { const c = clone(p); delete c.antes; delete c.vinculo; return c; });
     else { const t = { midia: nome }; if (m.tipo === 'imagem') t.duracao = 2; else { t.de = r3(segNovo.a); t.ate = r3(segNovo.b); } novos = [t]; }
@@ -3233,11 +3257,21 @@ function resumoProjeto() { // nada selecionado: só uma dica e o resumo (sem con
 const ABAS_CLIPE = [['video', 'Vídeo'], ['cor', 'Cor'], ['filtro', 'Filtro'], ['efeitos', 'Efeitos'], ['som', 'Som']];
 function corpoVideoTrecho(t, x, m) {
   const vz = vazioAntes(t) ? `<div class="linha-botoes" style="align-items:center"><span class="dica" style="flex:1">Vazio antes: ${curto(vazioAntes(t))} (preto, sem som)</span><button data-acao="fechar-vazio">Fechar o vazio</button></div>` : '';
-  return `${vz}${barra('Zoom', 'zoom', Math.round((t.zoom || 1) * 100), 100, 250, 1, pct)}
+  return `${vz}${barra('Zoom', 'zoom', Math.round((t.zoom || 1) * 100), t.encaixe === 'borrado' || t.encaixe === 'conter' ? 50 : 100, 250, 1, pct)}
     <label>Encaixe<select data-c="encaixe"><option value="">Cobrir a tela</option><option value="borrado" ${t.encaixe === 'borrado' ? 'selected' : ''}>Inteiro, fundo borrado</option><option value="conter" ${t.encaixe === 'conter' ? 'selected' : ''}>Inteiro, faixas pretas</option></select></label>
     ${m.tipo === 'imagem' ? `<label>Duração (s)<input type="number" step="0.05" data-c="duracao" value="${n3(t.duracao || 1)}"></label>` :
-      `<div class="grade2"><label>Início no original (s)<input type="number" step="0.01" data-c="de" value="${n3(t.de)}"></label><label>Fim no original (s)<input type="number" step="0.01" data-c="ate" value="${n3(t.ate)}"></label></div>`}
+      `<div class="grade2"><label>Início no original (s)<input type="number" step="0.01" data-c="de" value="${n3(t.de)}"></label><label>Fim no original (s)<input type="number" step="0.01" data-c="ate" value="${n3(t.ate)}"></label></div>
+      <div class="grade2"><label>Velocidade (%)<input type="number" step="1" min="5" max="2000" data-c="velocidade" value="${Math.round(velDe(t) * 100)}"></label>${velDe(t) < 1 ? `<label class="alternar"><input type="checkbox" data-c="interpolar" ${t.interpolar ? 'checked' : ''}> Câmera lenta suave</label>` : ''}</div>`}
+    ${t.encaixe === 'borrado' || t.encaixe === 'conter' ? secCena(t) : ''}
     ${secoesTrecho(t, x, m)}`;
+}
+function secCena(t) { // v7.46: zoom dentro da moldura (o Transform do Premiere no clipe de 86%)
+  let zc = t.zoom_cena; if (typeof zc === 'number') zc = { zoom: zc }; zc = zc || {};
+  const ch = (zc.chaves || []).length, pc = (v) => Math.round(v) + '%';
+  return sec('cena', 'Zoom dentro da moldura', `${barra('Zoom', 'cena:zoom', Math.round((zc.zoom || 1) * 100), 100, 300, 1, pct)}
+    ${barra('Ponto X', 'cena:x', Math.round((zc.x ?? 0.5) * 100), 0, 100, 1, pc)}${barra('Ponto Y', 'cena:y', Math.round((zc.y ?? 0.5) * 100), 0, 100, 1, pc)}
+    <p class="dica">${ch ? `Veio animado do Premiere (${ch} keyframes, em linha reta). Mexer aqui deixa parado.` : 'Aproxima a imagem dentro da caixa (no rosto, por exemplo); o fundo e a moldura ficam iguais. O ponto é o que fica parado.'}</p>`,
+    ch ? 'animado' : (zc.zoom > 1 ? pct(Math.round(zc.zoom * 100)) : ''));
 }
 function secMovSobre(o) { // v7.38: movimento do clipe por cima
   const mv = o.movimento || {}, opc = (v, atual, rot) => `<option value="${v}" ${v === atual ? 'selected' : ''}>${rot}</option>`;
@@ -3381,8 +3415,9 @@ function props() {
       <label>Inglês<textarea data-c="en">${esc(g.en)}</textarea></label>
       <label>Português<textarea data-c="pt">${esc(g.pt)}</textarea></label>
       ${selAnim(g, P.estilo.legenda)}
-      ${sec('estleg', 'Estilo desta legenda', `${barra('Altura na tela', 'y', val('y', 960), 60, FH() - 60, 5, (v) => v)}
-        ${barra('Inglês', 'le:tam_en', val('tam_en', 40), 24, 90, 1, (v) => v + 'px')}${barra('Português', 'le:tam_pt', val('tam_pt', 48), 24, 100, 1, (v) => v + 'px')}
+      ${sec('estleg', 'Estilo desta legenda', `${barra(val('livre', false) ? 'Meio do texto: Y' : 'Altura na tela', 'y', val('y', 960), 0, FH(), 5, (v) => v)}
+        ${val('livre', false) ? barra('Meio do texto: X', 'le:x', val('x', FW() / 2), 0, FW(), 5, (v) => v) + `<label>Fonte<select data-c="le:fonte_en">${FONTES.map((f) => `<option ${f === val('fonte_en', 'Montserrat') ? 'selected' : ''}>${f}</option>`).join('')}</select></label>` : ''}
+        ${barra('Inglês', 'le:tam_en', val('tam_en', 40), 12, val('livre', false) ? 300 : 90, 1, (v) => v + 'px')}${barra('Português', 'le:tam_pt', val('tam_pt', 48), 24, 100, 1, (v) => v + 'px')}
         <div class="grade2"><label>Cor do inglês<input type="color" data-c="le:cor_en" value="${esc(val('cor_en', '#ffffff'))}"></label><label>Cor do português<input type="color" data-c="le:cor_pt" value="${esc(val('cor_pt', '#ffe81a'))}"></label></div>
         ${g.estilo ? '<div class="linha-botoes"><button data-acao="leg-geral">Voltar pro estilo geral</button></div>' : ''}`, g.estilo ? 'próprio' : 'igual ao geral')}
       <div class="grade2"><label>Começa (s)<input type="number" step="0.01" data-c="de" value="${n3(g.de)}"></label><label>Termina (s)<input type="number" step="0.01" data-c="ate" value="${n3(g.ate)}"></label></div>`;
@@ -3456,6 +3491,18 @@ function aplicar(c, v) {
   if (c.startsWith('cfx:')) { const [, j, k, k2] = c.split(':'); const f = (o.fx || [])[+j]; if (f) setCampoFx(f, k, v, k2); textoAtual = null; return; }
   if (c.startsWith('tom:')) { const [, nome, k] = c.split(':'); setTom(o, 'tom_' + nome, k, +v); return; }
   if (c.startsWith('le:')) { o.estilo = { ...(o.estilo || {}), [c.slice(3)]: v }; textoAtual = null; return; }
+  if (c.startsWith('cena:')) { // v7.46: zoom dentro da moldura (mexer tira a animação que veio do Premiere)
+    let zc = typeof o.zoom_cena === 'number' ? { zoom: o.zoom_cena } : { ...(o.zoom_cena || {}) }; delete zc.chaves;
+    zc[c.slice(5)] = v / 100; zc.zoom = zc.zoom || 1;
+    if (Math.abs(zc.zoom - 1) < 1e-3) delete o.zoom_cena; else o.zoom_cena = { zoom: zc.zoom, x: zc.x ?? 0.5, y: zc.y ?? 0.5 };
+    return;
+  }
+  if (sel.tipo === 'trecho' && c === 'velocidade') { // v7.46: o pedaço do original fica; a duração na timeline muda
+    const velho = clone(P.trechos); v = Math.min(20, Math.max(0.05, (+v || 100) / 100));
+    if (Math.abs(v - 1) < 1e-3) { delete o.velocidade; delete o.interpolar; } else o.velocidade = r3(v);
+    return remapear(velho, P.trechos, (k) => k);
+  }
+  if (c === 'interpolar') { if (v) o.interpolar = true; else delete o.interpolar; return; }
   // ---- v7.23: efeitos, cor, movimento, transição, congelar ----
   if (c.startsWith('cor:')) { setCor(o, c.slice(4), +v); return; } // v7.26: só grava o que saiu do normal
   if (c === 'mov:tipo') { if (!v) delete o.movimento; else o.movimento = { tipo: v, forca: (o.movimento || {}).forca ?? 0.08 }; return; }
@@ -3580,6 +3627,7 @@ function marcadorXY() {
   } else if (a.kind === 'legenda') {
     const estilo = { ...(P.estilo.legenda || {}), ...(a.o.estilo || {}) };
     p.y = (estilo.y ?? 960) / FH();
+    if (estilo.livre) p.x = (estilo.x ?? FW() / 2) / FW(); // v7.46: texto livre anda em x e y
   } else if (a.kind === 'balao') {
     const estilo = { ...(P.estilo.balao || {}), ...(a.o.estilo || {}) };
     p.y = (estilo.y ?? 40) / FH();
@@ -3619,7 +3667,9 @@ function moverXY(e) {
     a.o.x = r3(Math.min(FW() - 40, Math.max(40 - w, x * FW() - w / 2)));
     a.o.y = r3(Math.min(FH() - 40, Math.max(40 - h, y * FH() - h / 2)));
   } else if (a.kind === 'legenda') {
-    a.o.estilo = { ...(a.o.estilo || {}), y: r3(Math.min(FH() - 60, Math.max(60, y * FH()))) };
+    const livre = ({ ...(P.estilo.legenda || {}), ...(a.o.estilo || {}) }).livre;
+    a.o.estilo = livre ? { ...(a.o.estilo || {}), x: Math.round(Math.min(FW(), Math.max(0, x * FW()))), y: Math.round(Math.min(FH(), Math.max(0, y * FH()))) }
+      : { ...(a.o.estilo || {}), y: r3(Math.min(FH() - 60, Math.max(60, y * FH()))) };
   } else if (a.kind === 'balao') {
     a.o.estilo = { ...(a.o.estilo || {}), y: r3(Math.min(FH() - 80, Math.max(0, y * FH()))) };
   }
@@ -3710,7 +3760,7 @@ function aparar(lado) { // Q = início até a agulha, W = fim até a agulha (rip
       mudar(() => {
         if (tipo === 'legenda' || tipo === 'efeito' || tipo === 'balao') { if (lado === 'ini') o.de = tq; else o.ate = tq; }
         else if (tipo === 'sfx') { const d = durSfx(o), c = tq - o.em; if (lado === 'ini') { o.em = tq; o.inicio = r3((o.inicio || 0) + c); o.duracao = r3(d - c); } else o.duracao = r3(c); }
-        else if (tipo === 'sobre') { const img = (M[o.midia] || {}).tipo === 'imagem', d = durSobre(o), c = tq - o.em; if (lado === 'ini') { o.em = tq; if (img) o.duracao = r3(d - c); else o.de = r3((o.de || 0) + c); } else if (img) o.duracao = r3(c); else o.ate = r3((o.de || 0) + c); }
+        else if (tipo === 'sobre') { const img = (M[o.midia] || {}).tipo === 'imagem', d = durSobre(o), c = tq - o.em; if (lado === 'ini') { o.em = tq; if (img) o.duracao = r3(d - c); else o.de = r3((o.de || 0) + c * velDe(o)); } else if (img) o.duracao = r3(c); else o.ate = r3((o.de || 0) + c * velDe(o)); }
         textoAtual = null; tudo();
       });
       return aviso(msg);

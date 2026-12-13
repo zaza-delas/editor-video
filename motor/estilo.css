@@ -42,6 +42,19 @@
   -webkit-text-stroke: var(--contorno-pt, 9px) #000;
 }
 
+/* Texto livre (v7.46: texto do Premiere): o MEIO do texto fica em (--leg-x, --leg-y), sem quebrar linha sozinho
+   (a quebra é a do texto), como o gerador Text do Premiere. Peso: --peso-en (700 = negrito). */
+.legenda.livre .en {
+  bottom: auto;
+  top: var(--leg-y, 540px);
+  left: var(--leg-x, 50%);
+  transform: translate(-50%, -50%);
+  width: auto;
+  white-space: pre;
+  text-wrap: nowrap;
+  font-weight: var(--peso-en, 700);
+}
+
 /* Balão (título fixo no topo) */
 .balao {
   position: absolute;

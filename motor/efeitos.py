@@ -50,14 +50,14 @@ def geo(rin, rout, F, a, b, s="1", dx="0", dy="0", rot="0", px=0.5, py=0.5, blur
 
     def persp(dt):
         T = f"(in/{F}+{dt:.6f})"
-        S, DX, DY, R = (str(e).replace("T", T) for e in (s, dx, dy, rot))
+        S, DX, DY, R, PX, PY = (str(e).replace("T", T) for e in (s, dx, dy, rot, px, py))  # v7.46: foco pode andar
         R = f"(({R})*PI/180)"
         pts = []
         for (u, v) in [("0", "0"), ("W", "0"), ("0", "H"), ("W", "H")]:
-            ux = f"(({u})-{px}*W)/({S})"
-            vy = f"(({v})-{py}*H)/({S})"
-            pts += [f"{px}*W+cos({R})*{ux}-sin({R})*{vy}+({DX})",
-                    f"{py}*H+sin({R})*{ux}+cos({R})*{vy}+({DY})"]
+            ux = f"(({u})-{PX}*W)/({S})"
+            vy = f"(({v})-{PY}*H)/({S})"
+            pts += [f"{PX}*W+cos({R})*{ux}-sin({R})*{vy}+({DX})",
+                    f"{PY}*H+sin({R})*{ux}+cos({R})*{vy}+({DY})"]
         nomes = ["x0", "y0", "x1", "y1", "x2", "y2", "x3", "y3"]
         return ("perspective=" + ":".join(f"{n}='{e}'" for n, e in zip(nomes, pts))
                 + f":eval=frame:interpolation=linear:enable='{en}'")

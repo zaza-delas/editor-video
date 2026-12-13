@@ -332,6 +332,211 @@ def _f(t):
         return (t or "").strip()
 
 
+# ------------------------------------------------------------------ v7.46: texto, Transform e velocidade do Premiere
+
+VOL_ANIMADO = "volume animado (keyframes: ducking/fade feito no Premiere): cada som ficou no volume mais usado, sem a animação (o Zaza Edit abaixa a música na fala sozinho com o ducking)"
+SD_REF = 486.0   # o gerador Text do FCP7/Premiere mede a fonte num quadro de 486 linhas (SD): px = size * altura / 486
+FONTES_PROJETO = None
+
+
+def fontes_disponiveis():
+    """Famílias que o Zaza Edit desenha (fontes/fontes.css)."""
+    global FONTES_PROJETO
+    if FONTES_PROJETO is None:
+        try:
+            with open(os.path.join(RAIZ, "fontes", "fontes.css"), encoding="utf-8") as f:
+                FONTES_PROJETO = set(re.findall(r'font-family:\s*"([^"]+)"', f.read()))
+        except OSError:
+            FONTES_PROJETO = set()
+    return FONTES_PROJETO
+
+
+def fonte_mais_perto(nome):
+    """'Lora-Bold', 'Lora Bold', 'lora' -> 'Lora'. None se o Zaza Edit não tem."""
+    if not nome:
+        return None
+    fs = fontes_disponiveis()
+    limpo = re.sub(r"[-_ ]?(regular|bold|italic|bolditalic|black|semibold|medium|light|extrabold|heavy|mt|std|pro)$", "",
+                   nome.strip(), flags=re.I)
+    for cand in (nome.strip(), limpo, re.sub(r"(?<=[a-z])(?=[A-Z])", " ", limpo)):
+        for f in fs:
+            if f.lower().replace(" ", "") == cand.lower().replace(" ", "").replace("-", ""):
+                return f
+    return None
+
+
+def _ponto(v):
+    """Valor de um parâmetro de ponto: <horiz>/<vert>, 'x,y' ou 'x:y'. (x, y) ou None."""
+    if isinstance(v, dict):
+        try:
+            return float(v.get("horiz")), float(v.get("vert"))
+        except (TypeError, ValueError):
+            return None
+    if isinstance(v, str):
+        m = re.match(r"^\s*(-?[\d.]+)\s*[,:]\s*(-?[\d.]+)", v)
+        if m:
+            return float(m.group(1)), float(m.group(2))
+    return None
+
+
+def _valor(el):
+    """<value> -> float, dict (ponto/cor) ou texto."""
+    if el is None:
+        return None
+    if len(el):
+        return {c.tag: (c.text or "").strip() for c in el}
+    return _f(el.text)
+
+
+def parametros(ef):
+    """{nome/id minúsculo: {"v": valor, "kf": [(quando, valor)]}} de um <effect>."""
+    out = {}
+    for p in ef.findall("parameter"):
+        chaves = []
+        for k in p.findall("keyframe"):
+            w = num(k, "when")
+            if w is not None:
+                chaves.append((w, _valor(k.find("value"))))
+        v = _valor(p.find("value"))
+        if v is None and chaves:
+            v = chaves[0][1]
+        d = {"v": v, "kf": chaves}
+        for k in {(txt(p, "parameterid") or "").lower(), (txt(p, "name") or "").lower()} - {""}:
+            out.setdefault(k, d)
+    return out
+
+
+def _strings_blob(b):
+    """Textos dentro do 'Source Text' do Premiere (flatbuffer: uint32 tamanho + bytes UTF-8)."""
+    import struct
+    achados = []
+    i = 0
+    while i + 4 <= len(b):
+        n = struct.unpack_from("<I", b, i)[0]
+        if 1 <= n <= 4000 and i + 4 + n <= len(b):
+            pedaco = b[i + 4:i + 4 + n]
+            try:
+                t = pedaco.decode("utf-8")
+            except UnicodeDecodeError:
+                t = None
+            if t and all(c.isprintable() or c in "\r\n\t" for c in t) and t.strip():
+                achados.append(t)
+                i += 4 + n
+                continue
+        i += 1
+    return achados
+
+
+def texto_do_gerador(el):
+    """Texto de um generatoritem/clipitem sem arquivo: gerador Text (FCP7) ou gráfico do Premiere (Source Text).
+    Devolve {"texto", "fonte", "tam" (do arquivo), "estilo" (1 normal, 2 negrito...), "cor" (#rrggbb), "origem" (h, v)
+    ou None, "alinhar" (1 esq, 2 meio, 3 dir), "grafico" (True = veio do Essential Graphics)} ou None."""
+    for ef in el.iter("effect"):
+        par = parametros(ef)
+        nome = (txt(ef, "name") or txt(ef, "effectid") or "").lower()
+        if "str" in par and isinstance(par["str"]["v"], (str, float)) and ("text" in nome or "título" in nome or "title" in nome or "fontname" in par):
+            texto = str(par["str"]["v"] if not isinstance(par["str"]["v"], float) else txt(ef, "parameter/value"))
+            cor = par.get("fontcolor", {}).get("v")
+            hexa = None
+            if isinstance(cor, dict):
+                try:
+                    hexa = "#%02x%02x%02x" % tuple(int(float(cor.get(k, 255))) for k in ("red", "green", "blue"))
+                except ValueError:
+                    hexa = None
+            g = lambda k, d=None: par[k]["v"] if k in par and isinstance(par[k]["v"], float) else d
+            return {"texto": texto.replace("\r\n", "\n").replace("\r", "\n"), "fonte": (par.get("fontname") or {}).get("v"),
+                    "tam": g("fontsize", 36.0), "estilo": int(g("fontstyle", 1)), "cor": hexa,
+                    "origem": _ponto((par.get("origin") or {}).get("v")), "alinhar": int(g("alignment", 2)), "grafico": False}
+        st = par.get("source text")
+        if st and isinstance(st["v"], str) and len(st["v"]) > 16:
+            import base64
+            try:
+                blob = base64.b64decode(st["v"])
+            except Exception:
+                continue
+            ss = _strings_blob(blob)
+            if not ss:
+                continue
+            fonte = next((x for x in ss if re.match(r"^[A-Za-z][\w-]*$", x) and len(x) > 2 and x != ss[-1]), None)
+            return {"texto": ss[-1].rstrip("\r\n").replace("\r\n", "\n").replace("\r", "\n"), "fonte": fonte, "tam": None,
+                    "estilo": 2 if fonte and "bold" in fonte.lower() else 1, "cor": None, "origem": None, "alinhar": 2,
+                    "grafico": True}
+    return None
+
+
+def ler_transform(el, fps_clip, ent_quadros):
+    """Efeito Transform do Premiere (AE.ADBE Geometry/Geometry2) no clipe. Devolve {"escala": %, "pos": (x, y),
+    "ancora": (x, y), "chaves": [(seg, escala, (x, y))], "unidade": "fração"|"centro"|"px", "rot": graus} ou None.
+    Posição: fração do quadro do clipe a partir do canto (0,5 = meio), como o Premiere guarda; valor maior que 2 = px;
+    com número negativo pequeno = a partir do meio (jeito do FCP)."""
+    for fl in el.findall("filter"):
+        ef = fl.find("effect")
+        if ef is None or not sim(fl, "enabled", True):
+            continue
+        nome = (txt(ef, "name") or "").lower().strip()
+        eid = (txt(ef, "effectid") or "").lower()
+        if not (nome == "transform" or "geometry" in eid or nome == "transformar"):
+            continue
+        par = parametros(ef)
+        esc_p = par.get("uniform scale") if isinstance((par.get("uniform scale") or {}).get("v"), float) and (par.get("uniform scale") or {}).get("v") not in (0.0, 1.0) else None
+        esc_p = esc_p or par.get("scale") or par.get("scale height") or par.get("escala")
+        pos_p = par.get("position") or par.get("posição") or par.get("center")
+        anc_p = par.get("anchor point") or par.get("ponto de ancoragem")
+        rot_p = par.get("rotation") or par.get("rotação")
+        esc = esc_p["v"] if esc_p and isinstance(esc_p["v"], float) else 100.0
+        pos = _ponto(pos_p["v"]) if pos_p else None
+        anc = _ponto(anc_p["v"]) if anc_p else None
+        rot = rot_p["v"] if rot_p and isinstance(rot_p["v"], float) else 0.0
+        vals = [x for pt in (pos, anc) if pt for x in pt]
+        if any(abs(x) > 2 for x in vals):
+            un = "px"
+        elif any(x < -0.01 for x in vals):
+            un = "centro"
+        else:
+            un = "fração"
+        tempos = sorted({w for d in (esc_p, pos_p) if d for w, _ in d["kf"]})
+        chaves = []
+        if len(tempos) >= 2:
+            def em(d, w, padrao, conv):
+                if not d or not d["kf"]:
+                    return padrao
+                ks = sorted(d["kf"], key=lambda k: k[0])
+                antes = [k for k in ks if k[0] <= w] or ks[:1]
+                depois = [k for k in ks if k[0] >= w] or ks[-1:]
+                a, b = antes[-1], depois[0]
+                va, vb = conv(a[1]), conv(b[1])
+                if va is None or vb is None:
+                    return padrao
+                if b[0] == a[0]:
+                    return va
+                u = (w - a[0]) / (b[0] - a[0])
+                return tuple(x + (y - x) * u for x, y in zip(va, vb)) if isinstance(va, tuple) else va + (vb - va) * u
+            for w in tempos:
+                e_ = em(esc_p, w, esc, lambda v: v if isinstance(v, float) else None)
+                p_ = em(pos_p, w, pos, _ponto)
+                chaves.append(((w - ent_quadros) / fps_clip, e_, p_))
+        return {"escala": esc, "pos": pos, "ancora": anc, "rot": rot, "chaves": chaves, "unidade": un}
+    return None
+
+
+def velocidade_de(el):
+    """Time Remap (Speed/Duration do Premiere): (velocidade 1 = normal, ré?, mistura de quadros?) ou None."""
+    for fl in el.findall("filter"):
+        ef = fl.find("effect")
+        if ef is None:
+            continue
+        if (txt(ef, "effectid") or "").lower() != "timeremap" and "time remap" not in (txt(ef, "name") or "").lower():
+            continue
+        par = parametros(ef)
+        v = (par.get("speed") or {}).get("v")
+        if not isinstance(v, float) or v == 0:
+            return None
+        re_ = str((par.get("reverse") or {}).get("v") or "").upper() == "TRUE" or v < 0
+        mist = str((par.get("frameblending") or {}).get("v") or "").upper() == "TRUE"
+        return abs(v) / 100.0, re_, mist
+    return None
+
+
 class Clip:
     def __init__(self, el, trilha, tipo, idx, seq_fps, arquivos, itens, pos):
         self.el = el
@@ -365,21 +570,50 @@ class Clip:
         self.fim = fim / seq_fps
         self.de = ent / cf
         self.dur_src = (sai - ent) / cf
+        # v7.46: velocidade (Time Remap). in/out podem vir no tempo do arquivo (out-in = duração x velocidade) ou
+        # no tempo já mudado (out-in = duração na timeline): aí o começo no arquivo é in x velocidade.
+        self.vel, self.re, self.mistura = 1.0, False, False
+        vr = velocidade_de(el) if tipo == "video" or el.find("file") is not None else None
+        dur_tl = (fim - ini) / seq_fps
+        if vr:
+            self.vel, self.re, self.mistura = vr
+            if abs(self.vel - 1) > 1e-4 and dur_tl > 0 and abs(self.dur_src - dur_tl) * cf <= 1.01:
+                self.de = ent / cf * self.vel
+                self.dur_src = dur_tl * self.vel
+        elif dur_tl > 0 and not self.pela_transicao and abs(self.dur_src - dur_tl) * seq_fps > 1.5:
+            self.vel = self.dur_src / dur_tl   # sem Time Remap, mas o pedaço do arquivo não cabe no tempo: velocidade
+        self.ent_quadros = ent
         st = el.find("sourcetrack")
         self.faixa = int(num(st, "trackindex", 1) or 1) - 1 if st is not None else 0
         self.f, self.f_nomes, self.chaves = filtros(el)
         self.links = [txt(l, "linkclipref") for l in el.findall("link") if txt(l, "linkclipref")]
+        self.texto = texto_do_gerador(el) if (self.gerador or el.find("file") is None) and not self.aninhado else None
+        self.tf = ler_transform(el, cf, ent)
+        if self.tf:   # Transform tem keyframes próprios; os de Basic Motion continuam contando em self.chaves
+            self.chaves = any(p.find("keyframe") is not None for fl in el.findall("filter") for ef in fl.findall("effect")
+                              if (txt(ef, "name") or "").lower().strip() not in ("transform", "transformar")
+                              and "geometry" not in (txt(ef, "effectid") or "").lower() for p in ef.findall("parameter"))
 
     @property
     def dur(self):
         return self.fim - self.ini
 
     def nivel(self):
-        """Audio Levels: ganho linear (1 = 0 dB). Valor negativo = veio em dB."""
+        """Audio Levels: ganho linear (1 = 0 dB). Valor negativo = veio em dB.
+        v7.46: com keyframes (ducking/fade feito no Premiere) vale o nível mais usado (a mediana), não o primeiro."""
         par = self.f.get("audio levels") or self.f.get("@audiolevels")
         if not par:
             return 1.0
         v = par.get("level")
+        for fl in self.el.findall("filter"):
+            ef = fl.find("effect")
+            if ef is None or "level" not in (txt(ef, "name") or txt(ef, "effectid") or "").lower():
+                continue
+            ks = sorted(_f(k.findtext("value")) for pp in ef.findall("parameter") for k in pp.findall("keyframe"))
+            ks = [x for x in ks if isinstance(x, float)]
+            if ks:
+                v = ks[len(ks) // 2]
+            break
         if not isinstance(v, float):
             return 1.0
         return 10 ** (v / 20) if v < 0 else v
@@ -572,6 +806,7 @@ def importar_raiz(raiz, pasta_xml, busca, avisos, nome_arquivo=""):
         trilhas_v = [t for t in trilhas_v if any(c.arq for c in t["clips"])]
     base = trilhas_v[0] if trilhas_v else {"clips": [], "trans": [], "k": 0}
     v1 = []
+    textos_ger = []   # (trilha ordinal, clip) com texto do Premiere
     for c in base["clips"]:
         if not c.ligado:
             if "REFER" not in c.nome.upper():
@@ -580,8 +815,11 @@ def importar_raiz(raiz, pasta_xml, busca, avisos, nome_arquivo=""):
         if c.aninhado:
             nao_veio(f"sequência aninhada (nest) {c.nome!r} em {tempo(c.ini)}: ficou um vazio no lugar")
             continue
+        if c.texto:   # v7.46: texto do Premiere vira texto do Zaza Edit
+            textos_ger.append((0, c))
+            continue
         if c.gerador or not c.arq:
-            nao_veio(f"gráfico/texto do Premiere {c.nome!r} em {tempo(c.ini)} (o XML não traz o desenho)")
+            nao_veio(f"gráfico do Premiere {c.nome!r} em {tempo(c.ini)} (não é texto; o XML não traz o desenho)")
             continue
         if c.dur <= 0.5 / F:
             continue
@@ -603,13 +841,32 @@ def importar_raiz(raiz, pasta_xml, busca, avisos, nome_arquivo=""):
                             re.search(r"(^|/)textos/(leg|balao)_\d+\.png$", urllib.parse.unquote(caminho_png).replace("\\", "/"))):
                 textos_zaza.append(c)
                 continue
-            if c.aninhado:
-                nao_veio(f"sequência aninhada (nest) {c.nome!r} em {tempo(c.ini)}")
+            if c.aninhado:   # v7.46: os clipes de dentro viram clipes por cima no tempo certo (mascote aninhado)
+                dentro = abrir_aninhada(c, F, arquivos)
+                if not dentro:
+                    nao_veio(f"sequência aninhada (nest) {c.nome!r} em {tempo(c.ini)}")
+                for j, ci in dentro:
+                    if ci.texto:
+                        textos_ger.append((ordv + j / 100, ci))
+                    elif ci.arq and ci.ligado:
+                        resto_v.append((ordv + j / 100, ci))
+                if dentro and (c.chaves or (c.tem_movimento() and (abs(c.movimento()[0] - 1) > 0.002 or any(abs(x) > 0.002 for x in c.movimento()[1:3])))):
+                    nao_veio(f"movimento da sequência aninhada {c.nome!r} em {tempo(c.ini)} (vale só pro que veio do Zaza Edit: lá volta como flutuar)")
+                continue
+            if c.texto:
+                textos_ger.append((ordv, c))
                 continue
             if c.gerador or not c.arq:
-                nao_veio(f"gráfico/texto do Premiere {c.nome!r} em {tempo(c.ini)} (o XML não traz o desenho)")
+                nao_veio(f"gráfico do Premiere {c.nome!r} em {tempo(c.ini)} (não é texto; o XML não traz o desenho)")
                 continue
             dono = next((b for b in v1 if b.mesmo_que(c, F)), None)
+            if dono is None:   # v7.46: cena com fundo borrado aparada só numa das trilhas: mesmo arquivo, mesmo ponto
+                dono = next((b for b in v1 if len(camadas[b.id]) == 1 and b.borrado() != c.borrado()
+                             and b.arq and c.arq and b.arq.chave_igual() == c.arq.chave_igual()
+                             and abs((b.de - b.ini * b.vel) - (c.de - c.ini * c.vel)) * F <= 2.01 and abs(b.vel - c.vel) < 1e-3
+                             and min(b.fim, c.fim) - max(b.ini, c.ini) >= 0.8 * max(b.dur, c.dur)), None)
+                if dono is not None and (abs(dono.ini - c.ini) * F > TOL or abs(dono.fim - c.fim) * F > TOL):
+                    nao_veio(f"fundo borrado e clipe da frente com cortes diferentes em {tempo(dono.ini)}: valeu o corte do V{base['k'] + 1}")
             if dono is not None:
                 camadas[dono.id].append(c)
             else:
@@ -677,9 +934,13 @@ def importar_raiz(raiz, pasta_xml, busca, avisos, nome_arquivo=""):
             t["duracao"] = r4(c.dur)
         else:
             t["de"] = r4(c.de)
-            t["ate"] = r4(c.de + c.dur)
-            if abs(c.dur_src - c.dur) * F > 1.5 and not c.pela_transicao:
-                nao_veio(f"velocidade mudada ({c.dur_src / max(c.dur, 1e-6) * 100:.0f}%) em {a.arquivo} ({tempo(c.ini)}): ficou na velocidade normal")
+            t["ate"] = r4(c.de + c.dur * c.vel)
+            if abs(c.vel - 1) > 1e-3:   # v7.46: Speed/Duration do Premiere
+                t["velocidade"] = round(c.vel, 5)
+                if c.mistura and c.vel < 1:
+                    t["interpolar"] = True
+            if c.re:
+                nao_veio(f"clipe de trás pra frente (Reverse Speed) em {a.arquivo} ({tempo(c.ini)}): ficou pra frente")
         vazio = c.ini - fim_ant
         if vazio * F > 0.5:
             t["antes"] = r4(vazio)
@@ -709,7 +970,7 @@ def importar_raiz(raiz, pasta_xml, busca, avisos, nome_arquivo=""):
                             del fx["volume"]
                     t["faixas"] = faixas
                 if any(s.chaves for s in sons):
-                    nao_veio(f"volume animado (keyframes) no som de {a.arquivo} em {tempo(c.ini)}: ficou o primeiro valor")
+                    nao_veio(VOL_ANIMADO)
         t["_clip"] = c
         trechos.append((t, c))
     # transições do V1
@@ -753,7 +1014,13 @@ def importar_raiz(raiz, pasta_xml, busca, avisos, nome_arquivo=""):
             o["duracao"] = r4(c.dur)
         else:
             o["de"] = r4(c.de)
-            o["ate"] = r4(c.de + c.dur)
+            o["ate"] = r4(c.de + c.dur * c.vel)
+            if abs(c.vel - 1) > 1e-3:
+                o["velocidade"] = round(c.vel, 5)
+                if c.mistura and c.vel < 1:
+                    o["interpolar"] = True
+        if c.tf:
+            nao_veio(f"efeito Transform no clipe por cima {a.arquivo} em {tempo(c.ini)}: só o Movimento (Motion) do Premiere vale no clipe por cima")
         esc, h, v, rot = c.movimento()
         d = a.dims() or (W, H)
         larg = d[0] * esc
@@ -792,7 +1059,10 @@ def importar_raiz(raiz, pasta_xml, busca, avisos, nome_arquivo=""):
                 o["mudo"] = True
         sobre_clip.append((o, c))
     p["sobre"] = [o for o, _ in sorted(sobre_clip, key=lambda x: (x[0].get("pista", 0), x[0]["em"]))]
-    acomodar(p["sobre"], lambda o: (o["em"], o["em"] + (o.get("duracao") or (o["ate"] - o.get("de", 0)))))
+    acomodar(p["sobre"], lambda o: (o["em"], o["em"] + (o.get("duracao") or (o["ate"] - o.get("de", 0)) / o.get("velocidade", 1))))
+
+    # ---------------- v7.46: textos do Premiere (gerador Text / Essential Graphics) -> textos livres
+    p["_textos_ger"] = textos_premiere(textos_ger, W, H, nao_veio, tempo)
 
     # ---------------- efeitos sonoros (tudo que não é som de trecho/clipe por cima)
     total = trechos_total(p, trechos)
@@ -819,7 +1089,7 @@ def importar_raiz(raiz, pasta_xml, busca, avisos, nome_arquivo=""):
         if (n in midias_trecho and a.tipo == "video") or voz or (a.tipo == "video" and not do_zaza):
             s["fala"] = True
         if c.chaves:
-            nao_veio(f"volume animado (keyframes) em {a.arquivo} em {tempo(c.ini)}: ficou o primeiro valor")
+            nao_veio(VOL_ANIMADO)
         if do_zaza and c.nome.startswith("música: ") and total and c.fim >= total - 1 / F:
             nao_veio("fade de 1 s no fim da música (o render fazia; agora é um efeito sonoro normal)")
         if total and c.fim > total + 0.5 / F:
@@ -849,7 +1119,8 @@ def importar_raiz(raiz, pasta_xml, busca, avisos, nome_arquivo=""):
         p["ducking"] = False   # o Premiere toca com volume fixo; o ducking do Zaza Edit abaixaria música/efeitos na fala
         nao_veio("ducking desligado pra soar igual ao XML: música e efeitos ficam no volume fixo, não abaixam sozinhos na fala")
     if do_zaza:
-        restaurar_leia(p, leia or "", rotulo, trechos, avisos, nao_veio)
+        if (leia or "").startswith("Não veio no XML"):   # v7.46: marcador "Leia" de outro gerador não é lista do premiere.py
+            restaurar_leia(p, leia or "", rotulo, trechos, avisos, nao_veio)
         balao = next((c for c in textos_zaza if c.nome.startswith(("balão: ", "balao: "))), None)
         if balao:
             texto = balao.nome.split(": ", 1)[1]
@@ -861,6 +1132,75 @@ def importar_raiz(raiz, pasta_xml, busca, avisos, nome_arquivo=""):
     for t in p["trechos"]:
         t.pop("_clip", None)
     return p, nome_seq, textos_zaza, do_zaza, usados, fora
+
+
+def abrir_aninhada(c, F, arquivos):
+    """Clipes de vídeo de dentro de uma sequência aninhada, com os tempos da sequência de fora (só o pedaço que
+    aparece: in/out do clipe aninhado). Devolve [(trilha de dentro, Clip)]."""
+    seq = c.el.find("sequence")
+    out = []
+    bloco = seq.find("media/video") if seq is not None else None
+    if bloco is None:
+        return out
+    desloc = c.ini - c.de   # 0 da sequência de dentro, no tempo de fora
+    for j, tr in enumerate(bloco.findall("track")):
+        if not sim(tr, "enabled", True):
+            continue
+        itens = [e for e in tr if e.tag in ("clipitem", "generatoritem", "transitionitem")]
+        for pos, e in enumerate(itens):
+            if e.tag == "transitionitem":
+                continue
+            ci = Clip(e, c.trilha, "video", pos, F, arquivos, itens, pos)
+            a, b = max(ci.ini + desloc, c.ini), min(ci.fim + desloc, c.fim)
+            if b - a <= 0.5 / F:
+                continue
+            corte = a - (ci.ini + desloc)
+            ci.de += corte * ci.vel
+            ci.ini, ci.fim = a, b
+            ci.ini_f, ci.fim_f = a * F, b * F
+            out.append((j, ci))
+    return out
+
+
+def textos_premiere(textos_ger, W, H, nao_veio, tempo):
+    """Clipes de texto do Premiere -> legendas 'livres' do Zaza Edit: o meio do texto no mesmo ponto, mesma fonte
+    (ou a mais parecida), tamanho e cor; contorno preto (o estilo dos textos do canal). Uma faixa T por trilha."""
+    ords = sorted({o for o, _ in textos_ger})
+    pista_de = {o: j for j, o in enumerate(ords)}
+    out = []
+    sem_fonte = {}
+    for ordv, c in sorted(textos_ger, key=lambda x: (x[0], x[1].ini)):
+        tx = c.texto
+        if not tx["texto"].strip() or c.dur <= 0:
+            continue
+        esc, h, v, _ = c.movimento() if c.tem_movimento() else (1.0, 0.0, 0.0, 0.0)
+        tam = (tx["tam"] or 0) * H / SD_REF if tx["tam"] else 0.075 * H   # gráfico sem tamanho legível: ~81 px em 1080
+        tam *= esc
+        ox, oy = tx["origem"] or (0.0, 0.0)
+        cx = W / 2 + (ox + h) * W
+        cy = H / 2 + (oy + v) * H
+        fonte = fonte_mais_perto(tx["fonte"])
+        if tx["fonte"] and not fonte:
+            sem_fonte[tx["fonte"]] = sem_fonte.get(tx["fonte"], 0) + 1
+        est = {"livre": True, "x": int(round(cx)), "y": int(round(cy)), "tam_en": int(round(tam)),
+               "fonte_en": fonte or "Montserrat", "cor_en": tx["cor"] or "#ffffff",
+               "contorno_en": max(2, int(round(tam * 0.08)))}
+        if tx["estilo"] in (1, 3):
+            est["peso_en"] = 400
+        l = {"de": r4(c.ini), "ate": r4(c.fim), "en": tx["texto"], "pt": "", "estilo": est}
+        if pista_de[ordv]:
+            l["pista"] = pista_de[ordv]
+        if c.ligado is False:
+            l["desativado"] = True
+        if tx["grafico"] and not tx["tam"]:
+            nao_veio(f"texto do Essential Graphics {tx['texto'][:30]!r} em {tempo(c.ini)}: tamanho e lugar não vêm no XML (ficou no meio, ~{int(round(tam))} px)")
+        if tx["alinhar"] in (1, 3):
+            nao_veio(f"texto {tx['texto'][:30]!r} em {tempo(c.ini)} alinhado à {'esquerda' if tx['alinhar'] == 1 else 'direita'}: ficou centralizado no mesmo ponto")
+        out.append(l)
+    for f_, n in sem_fonte.items():
+        nao_veio(f"fonte {f_!r} não tem no Zaza Edit: usei Montserrat ({n} texto{'s' if n > 1 else ''})")
+    acomodar(out, lambda l: (l["de"], l["ate"]))
+    return out
 
 
 def trechos_total(p, trechos):
@@ -916,8 +1256,18 @@ def geometria_trecho(t, lay, a, W, H, p, avisos, nao_veio, resto_v, tempo):
         frente = lay[1] if lay[0].borrado() else lay[0]
         t["encaixe"] = "borrado"
         z = frente.movimento()[0] / contem
+        zc_crop = cena_do_crop(frente)   # v7.46: o premiere.py leva o zoom dentro da moldura como Crop + escala maior
+        if zc_crop:
+            z /= zc_crop["zoom"] if not zc_crop.get("chaves") else zc_crop["chaves"][0][1]
+            t["zoom_cena"] = zc_crop
         if abs(z - 1) > 0.002:
             t["zoom"] = round(z, 3)
+        if frente.tf:   # v7.46: Transform na frente = zoom no rosto dentro da moldura
+            zc = zoom_do_transform(frente.tf, sw, sh, nao_veio, f"{a.arquivo} em {tempo(c0.ini)}")
+            if zc:
+                t["zoom_cena"] = zc
+        if any(c.tf for c in lay if c is not frente):
+            nao_veio(f"Transform no fundo borrado de {a.arquivo} em {tempo(c0.ini)}: o fundo fica cobrindo a tela")
         return
     # OmeTV empilhado: uma camada por câmera, cada uma com Crop, uma embaixo da outra cobrindo a largura
     if len(lay) >= 2 and all(c.recorte() for c in lay):
@@ -962,6 +1312,22 @@ def geometria_trecho(t, lay, a, W, H, p, avisos, nao_veio, resto_v, tempo):
     if c0.recorte():
         nao_veio(f"recorte (Crop) de {a.arquivo} em {tempo(c0.ini)}: veio inteiro")
     s, h, v, _ = c0.movimento()
+    if c0.tf:   # v7.46: Transform num clipe só: conter vira zoom dentro; cobrir soma no zoom/foco
+        zc = zoom_do_transform(c0.tf, sw, sh, nao_veio, f"{a.arquivo} em {tempo(c0.ini)}")
+        if zc and s < cobre * 0.995:
+            t["zoom_cena"] = zc
+        elif zc:
+            if zc.get("chaves"):
+                z0, z1 = zc["chaves"][0][1], zc["chaves"][-1][1]
+                if abs(z1 / z0 - 1) > 0.005:
+                    t["movimento"] = {"tipo": "aproximar" if z1 > z0 else "afastar", "forca": round(abs(z1 / z0 - 1), 3)}
+                    nao_veio(f"keyframes do Transform em {a.arquivo} ({tempo(c0.ini)}): viraram zoom lento (curva suave, não reta)")
+                zc = {"zoom": z0, "x": zc["chaves"][0][2], "y": zc["chaves"][0][3]}
+            # cobrir: o recorte do Transform dentro do quadro já cheio = zoom maior em volta do mesmo ponto
+            s = s * zc["zoom"]
+            iw, ih = sw * s, sh * s
+            h = h + (0.5 - zc["x"]) * (zc["zoom"] - 1) * (sw * s / zc["zoom"]) / W
+            v = v + (0.5 - zc["y"]) * (zc["zoom"] - 1) * (sh * s / zc["zoom"]) / H
     if s >= cobre * 0.995:
         z = s / cobre
         if abs(z - 1) > 0.002:
@@ -979,6 +1345,94 @@ def geometria_trecho(t, lay, a, W, H, p, avisos, nao_veio, resto_v, tempo):
         t["encaixe"] = "conter"
         if abs(s - contem) > 0.01 * contem or abs(h) > 0.002 or abs(v) > 0.002:
             nao_veio(f"{a.arquivo} em {tempo(c0.ini)} estava menor que a tela ({s * 100:.0f}%): ficou inteiro com faixas pretas (conter)")
+
+
+def cena_do_crop(c):
+    """Crop + escala na frente do borrado (como o premiere.py exporta o zoom_cena): z = 1/(1 - (esq+dir)/100),
+    ponto x = esq/(esq+dir), y = cima/(cima+baixo). Com keyframes de Crop/escala, uma chave por quadro marcado."""
+    def um(l, r, t_, b):
+        m = (l + r) / 100
+        if m < 0.002 or m >= 0.95:
+            return None
+        z = 1 / (1 - m)
+        return z, (l / (l + r) if l + r > 1e-6 else 0.5), (t_ / (t_ + b) if t_ + b > 1e-6 else 0.5)
+    crop = mov = None
+    for fl in c.el.findall("filter"):
+        ef = fl.find("effect")
+        if ef is None or not sim(fl, "enabled", True):
+            continue
+        nm = (txt(ef, "effectid") or txt(ef, "name") or "").lower()
+        if nm == "crop":
+            crop = parametros(ef)
+        elif nm in ("basic", "basic motion"):
+            mov = parametros(ef)
+    if not crop:
+        return None
+    lados = ("left", "right", "top", "bottom")
+    tempos = sorted({w for k in lados for w, _ in (crop.get(k) or {}).get("kf", [])})
+    if len(tempos) >= 2:
+        def em(d, w):
+            ks = sorted((k for k in (d or {}).get("kf", []) if isinstance(k[1], float)), key=lambda k: k[0])
+            if not ks:
+                v = (d or {}).get("v")
+                return v if isinstance(v, float) else 0.0
+            antes = [k for k in ks if k[0] <= w] or ks[:1]
+            depois = [k for k in ks if k[0] >= w] or ks[-1:]
+            a, b = antes[-1], depois[0]
+            return a[1] if b[0] == a[0] else a[1] + (b[1] - a[1]) * (w - a[0]) / (b[0] - a[0])
+        ch = []
+        for w in tempos:
+            r = um(*(em(crop.get(k), w) for k in lados))
+            z, x, y = r if r else (1.0, 0.5, 0.5)
+            ch.append([r4((w - c.ent_quadros) / c.fps_clip), round(z, 4), round(x, 4), round(y, 4)])
+        return {"zoom": ch[0][1], "x": ch[0][2], "y": ch[0][3], "chaves": ch}
+    g = lambda k: (crop.get(k) or {}).get("v") if isinstance((crop.get(k) or {}).get("v"), float) else 0.0
+    r = um(*(g(k) for k in lados))
+    if not r:
+        return None
+    return {"zoom": round(r[0], 4), "x": round(r[1], 4), "y": round(r[2], 4)}
+
+
+def zoom_do_transform(tf, sw, sh, nao_veio, onde):
+    """Transform do Premiere -> {"zoom", "x", "y", "chaves"} do zoom_cena (x/y = ponto que fica parado, fração da
+    imagem). Conta: com a âncora no ponto A e a posição em P, o recorte que aparece começa em A - P/z; o Zaza Edit
+    guarda esse começo como fração do que sobra (x*(1-1/z)). Zoom menor que 100% fica 100% (aviso)."""
+    def norm(pt, padrao):
+        if pt is None:
+            return padrao
+        x, y = pt
+        if tf["unidade"] == "px":
+            return x / sw, y / sh
+        if tf["unidade"] == "centro":
+            return x + 0.5, y + 0.5
+        return x, y
+
+    def calc(esc, pos):
+        z = max(1.0, (esc or 100.0) / 100.0)
+        ax, ay = norm(tf["ancora"], (0.5, 0.5))
+        px, py = norm(pos, (0.5, 0.5))
+        if z - 1 < 1e-4:
+            return 1.0, 0.5, 0.5
+        fx = (ax - px / z) / (1 - 1 / z)
+        fy = (ay - py / z) / (1 - 1 / z)
+        return z, min(1.0, max(0.0, fx)), min(1.0, max(0.0, fy))
+
+    if (tf["escala"] or 100) < 99.5 and not tf["chaves"]:
+        nao_veio(f"Transform com escala {tf['escala']:.0f}% em {onde}: menor que 100% ficou 100%")
+    if abs(tf.get("rot") or 0) > 0.05:
+        nao_veio(f"rotação do Transform ({tf['rot']:.1f}°) em {onde}")
+    if tf["chaves"]:
+        ch = []
+        for seg, esc, pos in tf["chaves"]:
+            z, fx, fy = calc(esc, pos)
+            ch.append([r4(max(0.0, seg)), round(z, 4), round(fx, 4), round(fy, 4)])
+        if all(abs(c[1] - 1) < 1e-4 for c in ch):
+            return None
+        return {"zoom": ch[0][1], "x": ch[0][2], "y": ch[0][3], "chaves": ch}
+    z, fx, fy = calc(tf["escala"], tf["pos"])
+    if abs(z - 1) < 1e-4:
+        return None
+    return {"zoom": round(z, 4), "x": round(fx, 4), "y": round(fy, 4)}
 
 
 def restaurar_leia(p, leia, rotulo, trechos, avisos, nao_veio):
@@ -1016,6 +1470,12 @@ def restaurar_leia(p, leia, rotulo, trechos, avisos, nao_veio):
         m = re.match(r"^T(\d+): abre do preto$", it)
         if m and trecho(m.group(1)) is not None:
             trecho(m.group(1))["transicao"] = {"tipo": "escurecer"}
+            continue
+        m = re.match(r"^T(\d+): câmera lenta com quadros calculados", it)   # v7.46
+        if m and trecho(m.group(1)) is not None:
+            trecho(m.group(1))["interpolar"] = True
+            continue
+        if it.startswith("movimento/flutuar dos clipes por cima (exportado sem"):
             continue
         m = re.match(r"^T(\d+): espelhar$", it)
         if m and trecho(m.group(1)) is not None:
@@ -1289,6 +1749,7 @@ def importar(arquivo, destino=None, nome=None, pastas=(), ao_copiar=None, nome_o
         raiz = ler_raiz(cam_xml)
         busca = Busca(pastas_busca)
         p, nome_seq, textos_zaza, do_zaza, usados, fora = importar_raiz(raiz, pasta_xml, busca, avisos, nome_arq)
+        textos_ger = p.pop("_textos_ger", [])
         restaurado = False
         orig = ler_projeto_embutido(cam_xml)   # v7.38: XML do Zaza Edit traz o projeto inteiro num comentário
         if orig:
@@ -1324,6 +1785,16 @@ def importar(arquivo, destino=None, nome=None, pastas=(), ao_copiar=None, nome_o
                     p["legendas"].append(l)
             if p["legendas"]:
                 fora["legendas vieram do nome dos clipes (sem o .srt ao lado): texto longo pode ter vindo cortado"] = 1
+
+        if textos_ger:   # v7.46: textos do Premiere entram junto (sem repetir um que o projeto guardado já tem)
+            ja = {((l.get("en") or l.get("pt") or "").strip().lower(), round(float(l.get("de", 0)), 1)) for l in p.get("legendas", [])}
+            base_p = 1 + max([l.get("pista", 0) for l in p.get("legendas", [])], default=-1) if p.get("legendas") else 0
+            novos = [l for l in textos_ger if (l["en"].strip().lower(), round(l["de"], 1)) not in ja]
+            for l in novos:
+                if base_p:
+                    l["pista"] = l.get("pista", 0) + base_p
+            p.setdefault("legendas", [])
+            p["legendas"] = sorted(p["legendas"] + novos, key=lambda l: l["de"])
 
         if not p["trechos"]:
             raise ErroImportar("A sequência não tem nenhum clipe de vídeo/imagem na trilha V1 que o Zaza Edit consiga usar.")
@@ -1375,7 +1846,7 @@ def importar(arquivo, destino=None, nome=None, pastas=(), ao_copiar=None, nome_o
                 "copiados": copiados, "do_zaza_edit": do_zaza, "restaurado": restaurado,
                 "resumo": {"trechos": len(p["trechos"]), "sobre": len(p["sobre"]), "sfx": len(p["sfx"]),
                            "legendas": len(p["legendas"]), "duracao": round(sum(
-                               (t.get("antes", 0) + (t.get("duracao") or (t.get("ate", 0) - t.get("de", 0)))
+                               (t.get("antes", 0) + (t.get("duracao") or (t.get("ate", 0) - t.get("de", 0)) / (t.get("velocidade") or 1))
                                 + (t.get("congelar") or {}).get("dur", 0)) for t in p["trechos"]), 2),
                            "formato": p["formato"]}}
     finally:

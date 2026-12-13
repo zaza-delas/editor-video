@@ -69,13 +69,13 @@ VARS_LEGENDA = {
     "y": "--leg-y", "largura": "--leg-largura", "tam_en": "--tam-en", "tam_pt": "--tam-pt",
     "cor_en": "--cor-en", "cor_pt": "--cor-pt", "contorno_en": "--contorno-en",
     "contorno_pt": "--contorno-pt", "espaco": "--leg-espaco",
-    "fonte_en": "--fonte-en", "fonte_pt": "--fonte-pt",
+    "fonte_en": "--fonte-en", "fonte_pt": "--fonte-pt", "x": "--leg-x", "peso_en": "--peso-en",
 }
 VARS_BALAO = {
     "y": "--balao-y", "largura": "--balao-largura", "tam": "--balao-tam",
     "fundo": "--balao-fundo", "cor": "--balao-cor", "fonte": "--balao-fonte",
 }
-SEM_PX = {"cor_en", "cor_pt", "fundo", "cor"}
+SEM_PX = {"cor_en", "cor_pt", "fundo", "cor", "peso_en"}
 
 
 class ErroProjeto(Exception):
@@ -366,6 +366,76 @@ def sondar(cam):
     return {"audios": tipos.count("audio"), "video": "video" in tipos, "duracao": dur, "largura": larg, "altura": alt}
 
 
+def vel_de(o):
+    """v7.46: velocidade do clipe (1 = normal, 0.5 = metade, 2 = dobro). Imagem ignora."""
+    try:
+        v = float(o.get("velocidade", 1) or 1)
+    except (TypeError, ValueError):
+        return 1.0
+    return v if 0.05 <= v <= 20 else 1.0
+
+
+def _atempo(v):
+    """atempo aceita 0,5 a 2 por passo: encadeia pra velocidades fora disso."""
+    passos = []
+    while v > 2.0:
+        passos.append(2.0)
+        v /= 2.0
+    while v < 0.5:
+        passos.append(0.5)
+        v /= 0.5
+    passos.append(v)
+    return ",".join(f"atempo={x:.6f}" for x in passos)
+
+
+def retemporizar(p, tmp):
+    """v7.46: clipe com velocidade (do Premiere: Speed/Duration) vira um arquivo já na velocidade nova, só com o
+    pedaço usado (vídeo com setpts, cada faixa de áudio com atempo, sem mudar o tom), e o trecho passa a apontar
+    pra ele com de=0. O resto do render (transições, efeitos, pedaços) não precisa saber de velocidade.
+    `interpolar`: true = quadros intermediários calculados (como o Optical Flow), senão repete quadros."""
+    F = p["formato"]["fps"]
+    feitos = {}
+    n = 0
+    for lista in (p["trechos"], p.get("sobre", [])):
+        for o in lista:
+            v = vel_de(o)
+            if o.get("_imagem") or abs(v - 1) < 1e-4 or o.get("ate") is None:
+                continue
+            cam = p["_midia"][o["midia"]]
+            de, ate = float(o.get("de", 0) or 0), float(o["ate"])
+            chave = (cam, round(de, 4), round(ate, 4), round(v, 5), bool(o.get("interpolar")))
+            if chave not in feitos:
+                info = o.get("_info") or sondar(cam)
+                saida = os.path.join(tmp, f"vel_{len(feitos):03d}.mkv")
+                fv = f"setpts=(PTS-STARTPTS)/{v:.6f}"
+                if o.get("interpolar") and v < 1:
+                    fv += f",minterpolate=fps={F}:mi_mode=mci:mc_mode=aobmc:vsbmc=1"
+                else:
+                    fv += f",fps={F}"
+                fil = [f"[0:v:0]{fv},format=yuv420p[v]"]
+                mapas = ["-map", "[v]"]
+                for k in range(info.get("audios", 0)):
+                    fil.append(f"[0:a:{k}]asetpts=PTS-STARTPTS,{_atempo(v)}[a{k}]")
+                    mapas += ["-map", f"[a{k}]"]
+                cmd = ["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{de:.4f}", "-t", f"{ate - de:.4f}", "-i", cam,
+                       "-filter_complex", ";".join(fil)] + mapas + [
+                       "-c:v", "libx264", "-preset", "veryfast", "-crf", "12", "-c:a", "pcm_s16le", "-ar", "48000", saida]
+                if ffmpeg_rodar(cmd, (ate - de) / v) != 0:
+                    raise ErroProjeto(f"não consegui mudar a velocidade de '{o['midia']}' ({v * 100:.0f}%)")
+                nome = f"_vel{len(feitos)}"
+                p["_midia"][nome] = saida
+                feitos[chave] = (nome, (ate - de) / v)
+                n += 1
+            nome, dur = feitos[chave]
+            o["midia"], o["de"], o["ate"] = nome, 0.0, round(dur, 6)
+            o.pop("velocidade", None)
+            o.pop("_info", None)
+    if n:
+        log(f"velocidade: {n} clipe(s) refeito(s) na velocidade nova")
+        validar(p)
+    return n
+
+
 def validar(p):
     if not p.get("trechos"):
         raise ErroProjeto("projeto sem trechos")
@@ -392,7 +462,7 @@ def validar(p):
                 raise ErroProjeto(f"trecho {i}: 'ate' ({ate}) tem que ser maior que 'de' ({de})")
             if info["duracao"] and ate > info["duracao"] + 0.05:
                 log(f"aviso: trecho {i} vai até {ate}s mas '{nome}' tem {info['duracao']:.2f}s (completa congelando o último quadro)")
-            t["_dur"] = ate - de
+            t["_dur"] = (ate - de) / vel_de(t)   # v7.46: velocidade (0.5 = câmera lenta: o trecho dura o dobro)
         cg = t.get("congelar") or {}
         t["_cong"] = max(0.0, float(cg.get("dur", 0) or 0)) if cg else 0.0
         for f in t.get("faixas", []):
@@ -432,7 +502,7 @@ def validar(p):
             sond[cam] = sondar(cam)
         o["_info"] = sond[cam]
         o["_imagem"] = os.path.splitext(cam)[1].lower() in IMAGENS
-        o["_dur"] = float(o.get("duracao", 2)) if o["_imagem"] else float(o["ate"]) - float(o.get("de", 0))
+        o["_dur"] = float(o.get("duracao", 2)) if o["_imagem"] else (float(o["ate"]) - float(o.get("de", 0))) / vel_de(o)
         if o["_dur"] <= 0:
             raise ErroProjeto(f"sobre {i}: duração tem que ser maior que zero")
     # v7.33: a sequência vai até o fim do último item de qualquer faixa (como CapCut/Premiere), não só do V1.
@@ -478,7 +548,9 @@ def info(p):
         fxs = FX.fx_ativos(t.get("fx"))
         if fxs:
             extra.append("fx " + ",".join(e["tipo"] + ("(tela)" if e.get("area") == "tela" else "") for e in fxs))
-        orig = f"{t.get('de', 0):.2f}–{t.get('de', 0) + t['_src']:.2f}"
+        orig = f"{t.get('de', 0):.2f}–{t.get('de', 0) + t['_src'] * vel_de(t):.2f}"
+        if abs(vel_de(t) - 1) > 1e-4:
+            extra.append(f"velocidade {vel_de(t) * 100:.0f}%")
         log(f"  trecho {i}: {t['midia']} {orig}  ->  final {t['_ini']:.2f}–{t['_ini'] + t['_dur']:.2f}  {' '.join(extra)}")
     log(f"  {len(p.get('legendas', []))} legendas, {len(p.get('sfx', []))} sfx, balão: {'sim' if p.get('balao') else 'não'}")
 
@@ -561,7 +633,8 @@ def html_textos(p):
                 lin.append(("en", l["en"]))
             if l.get("pt"):
                 lin.append(("pt", l["pt"]))
-        emb = lambda corpo, st=st: f'<div class="legenda" style="{st}">{corpo}</div>'
+        cls = "legenda livre" if {**est.get("legenda", {}), **l.get("estilo", {})}.get("livre") else "legenda"
+        emb = lambda corpo, st=st, cls=cls: f'<div class="{cls}" style="{st}">{corpo}</div>'
         if (l.get("animar") or est.get("legenda", {}).get("animar")) == "palavra":  # "nenhum" no item desliga
             itens += animar_palavras(float(l["de"]), float(l["ate"]), lin, emb, F)
         else:
@@ -770,6 +843,38 @@ def separar_fx(lista, moldura):
     return ([e for e in itens if e.get("area", "cena") != "tela"], [e for e in itens if e.get("area", "cena") == "tela"])
 
 
+def _linear(chaves, i, T):
+    """Expressão (em T) que liga os valores chaves[k][i] em linha reta entre os tempos chaves[k][0]."""
+    ch = sorted(chaves, key=lambda c: c[0])
+    expr = f"{float(ch[-1][i]):.6f}"
+    for a, b in reversed(list(zip(ch, ch[1:]))):
+        ta, tb, va, vb = float(a[0]), float(b[0]), float(a[i]), float(b[i])
+        seg = f"({va:.6f}+({vb - va:.6f})*(({T})-{ta:.4f})/{max(tb - ta, 1e-4):.4f})" if tb > ta else f"{vb:.6f}"
+        expr = f"if(lt({T},{tb:.4f}),{seg},{expr})"
+    return f"if(lt({T},{float(ch[0][0]):.4f}),{float(ch[0][i]):.6f},{expr})"
+
+
+def cena_p(t, t0=0.0):
+    """v7.46: zoom DENTRO da moldura (borrado/conter), o efeito Transform do Premiere em cima do clipe de 86%.
+    zoom_cena: {"zoom": 1.3, "x": 0.5, "y": 0.35, "chaves": [[seg, zoom, x, y], ...]} (x/y = ponto que fica
+    parado, fração da imagem; chaves = tempos no trecho, em linha reta como os keyframes do Premiere).
+    Devolve os parâmetros do geo() ou None."""
+    zc = t.get("zoom_cena")
+    if isinstance(zc, (int, float)):
+        zc = {"zoom": zc}
+    if not isinstance(zc, dict):
+        return None
+    ch = [c for c in (zc.get("chaves") or []) if isinstance(c, (list, tuple)) and len(c) >= 4]
+    T = f"(T+{t0:.4f})"
+    if len(ch) >= 2:
+        return {"s": _linear(ch, 1, T), "px": f"({_linear(ch, 2, T)})", "py": f"({_linear(ch, 3, T)})"}
+    z = float(zc.get("zoom", 1) or 1)
+    x, y = float(zc.get("x", 0.5)), float(zc.get("y", 0.5))
+    if abs(z - 1) < 1e-4:
+        return None
+    return {"s": f"{z:.5f}", "px": round(x, 4), "py": round(y, 4)}
+
+
 def video_trecho(p, t, entrada, out, W, H, F, rascunho, dur, rot, extras=True, zoom_fixo=None, t0=0.0):
     """Filtros do vídeo de um trecho: recorte/empilhar, zoom+foco, encaixe, espelhar, cor e (extras)
     movimento, balanço e o que vem junto do congelar, e por fim os efeitos `fx` (v7.27). Sai em [out] com `dur` s.
@@ -804,21 +909,34 @@ def video_trecho(p, t, entrada, out, W, H, F, rascunho, dur, rot, extras=True, z
         cena = FX.cadeia_fx(f"{out}_c0", f"{out}_c1", fx_cena, fw, fh, F, k_, t0, t.get("_dur", dur), p.get("_tmp"), fonte_mono())
     fim_ = f"setsar=1,{acab}format=yuv420p,tpad=stop_mode=clone:stop_duration={dur:.3f},trim=duration={dur:.3f}"
     base = f"{out}_b"
+    cz = cena_p(t, t0) if enc in ("borrado", "conter") else None   # v7.46: zoom dentro da moldura
+
+    def zoom_dentro(rin, rout):
+        if not cz:
+            return [f"[{rin}]null[{rout}]"]
+        return FX.geo(rin, rout, F, -1.0, dur + 10.0, **cz)
     if enc == "borrado" and fx_cena:
         f.append(f"{pre},split[bg{rot}][fg{rot}]")
         f.append(f"[bg{rot}]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},gblur=sigma={20 if rascunho else 40},eq=brightness=-0.08,{ac_cena}format=yuv420p[bgb{rot}]")
-        f.append(f"[fg{rot}]scale={fw}:{fh},setsar=1,{ac_cena}format=yuv420p[{out}_c0]")
+        f.append(f"[fg{rot}]scale={fw}:{fh},setsar=1,{ac_cena}format=yuv420p[{out}_cz]")
+        f += zoom_dentro(f"{out}_cz", f"{out}_c0")
         f += cena
         f.append(f"[bgb{rot}][{out}_c1]overlay=(W-w)/2:(H-h)/2,{fim_}[{base}]")
     elif enc == "conter" and fx_cena:
-        f.append(f"{pre},scale={fw}:{fh},setsar=1,{ac_cena}format=yuv420p[{out}_c0]")
+        f.append(f"{pre},scale={fw}:{fh},setsar=1,{ac_cena}format=yuv420p[{out}_cz]")
+        f += zoom_dentro(f"{out}_cz", f"{out}_c0")
         f += cena
         f.append(f"[{out}_c1]pad={W}:{H}:(ow-iw)/2:(oh-ih)/2:black,{fim_}[{base}]")
     elif enc == "borrado":
         f.append(f"{pre},split[bg{rot}][fg{rot}]")
         f.append(f"[bg{rot}]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},gblur=sigma={20 if rascunho else 40},eq=brightness=-0.08[bgb{rot}]")
         f.append(f"[fg{rot}]scale={par(W * z)}:{par(H * z)}:force_original_aspect_ratio=decrease[fgs{rot}]")
-        f.append(f"[bgb{rot}][fgs{rot}]overlay=(W-w)/2:(H-h)/2,{fim_}[{base}]")
+        f += zoom_dentro(f"fgs{rot}", f"fgz{rot}")
+        f.append(f"[bgb{rot}][fgz{rot}]overlay=(W-w)/2:(H-h)/2,{fim_}[{base}]")
+    elif enc == "conter" and cz:
+        f.append(f"{pre},scale={W}:{H}:force_original_aspect_ratio=decrease,setsar=1[cs{rot}]")
+        f += zoom_dentro(f"cs{rot}", f"csz{rot}")
+        f.append(f"[csz{rot}]pad={W}:{H}:(ow-iw)/2:(oh-ih)/2:black,{fim_}[{base}]")
     else:
         esc = (f"scale={W}:{H}:force_original_aspect_ratio=decrease,pad={W}:{H}:(ow-iw)/2:(oh-ih)/2:black"
                if enc == "conter" else cobrir)
@@ -1672,6 +1790,9 @@ def render(p, saida, rascunho, qualidade="padrao"):
         if livre is not None and not PEQUENA and livre < 1.5 * 1024 ** 3:
             _PROG["aviso"] = " · pouca memória livre: feche jogos e navegadores pra ir mais rápido"
         gpu_ok()
+        if any(abs(vel_de(o) - 1) > 1e-4 for o in list(p["trechos"]) + list(p.get("sobre", []))):
+            etapa(0.0, 0.02, "Mudando a velocidade dos clipes")
+            retemporizar(p, tmp)
         etapa(0.0, 0.08, "Desenhando os textos")
         textos = desenhar_textos(p, tmp)
         log(f"textos prontos ({time.time() - t0:.1f}s)")

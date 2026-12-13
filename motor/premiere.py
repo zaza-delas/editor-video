@@ -239,6 +239,57 @@ def f_recorte(l, r, t, b):
             f"{par('left', l)}{par('right', r)}{par('top', t)}{par('bottom', b)}{par('edgefeather', 0)}</effect></filter>")
 
 
+def f_remap(vel):
+    """Speed/Duration (Time Remap do FCP7, v7.46): velocidade em %, sem quadro misturado."""
+    par = lambda k, v, a, b: (f'<parameter authoringApp="PremierePro"><parameterid>{k}</parameterid><name>{k}</name>'
+                              f"<valuemin>{a}</valuemin><valuemax>{b}</valuemax><value>{v}</value></parameter>")
+    return ("<filter><effect><name>Time Remap</name><effectid>timeremap</effectid><effectcategory>motion</effectcategory>"
+            "<effecttype>motion</effecttype><mediatype>video</mediatype>"
+            + par("variablespeed", 0, 0, 1) + par("speed", f"{vel * 100:.4f}", -100000, 100000)
+            + par("reverse", "FALSE", "", "") + par("frameblending", "FALSE", "", "") + "</effect></filter>")
+
+
+def f_recorte_kf(chaves):
+    """Crop com keyframes: chaves = [(when, l, r, t, b)] em %."""
+    def par(i, k):
+        kf = "".join(f"<keyframe><when>{c[0]}</when><value>{c[i]:.4f}</value></keyframe>" for c in chaves)
+        return (f"<parameter><parameterid>{k}</parameterid><name>{k}</name><valuemin>0</valuemin><valuemax>100</valuemax>"
+                f"<value>{chaves[0][i]:.4f}</value>{kf}</parameter>")
+    return ("<filter><effect><name>Crop</name><effectid>crop</effectid><effectcategory>motion</effectcategory>"
+            "<effecttype>motion</effecttype><mediatype>video</mediatype>"
+            + par(1, "left") + par(2, "right") + par(3, "top") + par(4, "bottom") + "</effect></filter>")
+
+
+SD_REF = 486.0   # o gerador Text mede a fonte num quadro de 486 linhas (o Premiere escala pro tamanho da sequência)
+
+
+def texto_gerador(S, l, a, b, W, H, est_geral):
+    """Texto livre (v7.46) como gerador Text editável no Premiere: mesma fonte, tamanho, cor e o MEIO do texto no
+    mesmo ponto (origin = (x - W/2)/W, (y - H/2)/H; tamanho = px x 486/altura)."""
+    e = {**(est_geral or {}), **(l.get("estilo") or {})}
+    S.n += 1
+    tam = float(e.get("tam_en", 40)) * SD_REF / H
+    x, y = float(e.get("x", W / 2)), float(e.get("y", H / 2))
+    cor = str(e.get("cor_en") or "#ffffff").lstrip("#")
+    try:
+        r, g, bl = (int(cor[i:i + 2], 16) for i in (0, 2, 4))
+    except ValueError:
+        r = g = bl = 255
+    texto = (l.get("en") or l.get("pt") or "").replace("\r\n", "\n").replace("\n", "\r")
+    estilo = 1 if int(e.get("peso_en", 700) or 700) < 600 else 2
+    par = lambda k, nome, v: f"<parameter><parameterid>{k}</parameterid><name>{nome}</name><value>{v}</value></parameter>"
+    return (f'<generatoritem id="texto-{S.n}"><name>{escape(("texto: " + texto.replace(chr(13), " / "))[:80])}</name>'
+            f'<enabled>{"FALSE" if l.get("desativado") else "TRUE"}</enabled><duration>{b - a}</duration>{S.rate()}'
+            f"<start>{a}</start><end>{b}</end><in>0</in><out>{b - a}</out><anamorphic>FALSE</anamorphic><alphatype>straight</alphatype>"
+            "<effect><name>Text</name><effectid>Text</effectid><effectcategory>Text</effectcategory><effecttype>generator</effecttype>"
+            "<mediatype>video</mediatype>"
+            + par("str", "Text", escape(texto)) + par("fontname", "Font", escape(str(e.get("fonte_en") or "Montserrat")))
+            + par("fontsize", "Size", f"{tam:.1f}") + par("fontstyle", "Style", estilo) + par("alignment", "Alignment", 2)
+            + par("fontcolor", "Font Color", f"<alpha>255</alpha><red>{r}</red><green>{g}</green><blue>{bl}</blue>")
+            + par("origin", "Origin", f"<horiz>{(x - W / 2) / W:.6f}</horiz><vert>{(y - H / 2) / H:.6f}</vert>")
+            + "</effect></generatoritem>")
+
+
 def f_borrao(raio=40):
     return ("<filter><effect><name>Gaussian Blur</name><effectid>Gaussian Blur</effectid><effectcategory>Blur &amp; Sharpen</effectcategory>"
             "<effecttype>filter</effecttype><mediatype>video</mediatype>"
@@ -300,7 +351,30 @@ class Pistas:
 
 # ------------------------------------------------------------------ geometria
 
-def camadas(p, nome_midia, tam, encaixe, zoom, foco=None):
+def cena_chaves(zc):
+    """zoom_cena (v7.46) -> [(segundo, zoom, x, y)] (uma chave = parado)."""
+    if isinstance(zc, (int, float)):
+        zc = {"zoom": zc}
+    if not isinstance(zc, dict):
+        return []
+    ch = [tuple(float(v) for v in c[:4]) for c in (zc.get("chaves") or []) if isinstance(c, (list, tuple)) and len(c) >= 4]
+    if len(ch) >= 2:
+        return sorted(ch)
+    z = float(zc.get("zoom", 1) or 1)
+    return [] if abs(z - 1) < 1e-4 else [(0.0, z, float(zc.get("x", 0.5)), float(zc.get("y", 0.5)))]
+
+
+def frente_com_cena(c, sw, sh, z, x, y):
+    """Camada da frente (borrado/conter) com o zoom dentro da moldura: Crop do que fica de fora + escala maior,
+    o recorte no mesmo lugar da moldura. Mesma conta do render (zoom z em volta do ponto x, y da imagem)."""
+    m = 1 - 1 / z
+    rec = (100 * x * m, 100 * (1 - x) * m, 100 * y * m, 100 * (1 - y) * m)
+    s = c["escala"] / 100
+    return dict(c, escala=c["escala"] * z, recorte=rec,
+                cx=c["cx"] + sw * s * (z - 1) * (0.5 - x), cy=c["cy"] + sh * s * (z - 1) * (0.5 - y))
+
+
+def camadas(p, nome_midia, tam, encaixe, zoom, foco=None, zoom_cena=None, F=30, ent=0):
     """Como o render monta o quadro, em camadas do Premiere: [{escala %, cx, cy (px do quadro), recorte, borrao}].
     foco (v7.23) = ponto fixo do zoom no modo cobrir, fração do quadro (padrão o meio)."""
     W, H = p["formato"]["largura"], p["formato"]["altura"]
@@ -329,11 +403,23 @@ def camadas(p, nome_midia, tam, encaixe, zoom, foco=None):
         return out
     cobre = max(W / sw, H / sh)
     contem = min(W / sw, H / sh)
+    ch = cena_chaves(zoom_cena) if encaixe in ("borrado", "conter") else []
+
+    def frente(c):
+        if not ch:
+            return c
+        if len(ch) == 1:
+            return frente_com_cena(c, sw, sh, *ch[0][1:])
+        kf = []
+        for seg_, z_, x_, y_ in ch:   # keyframes: Basic Motion + Crop no mesmo quadro (linha reta, como no render)
+            c2 = frente_com_cena(c, sw, sh, z_, x_, y_)
+            kf.append((ent + int(round(seg_ * F)), c2))
+        return dict(kf[0][1], kf=kf)
     if encaixe == "borrado":
         out.append({"escala": 100 * cobre, "cx": W / 2, "cy": H / 2, "borrao": True})
-        out.append({"escala": 100 * contem * z, "cx": W / 2, "cy": H / 2})
+        out.append(frente({"escala": 100 * contem * z, "cx": W / 2, "cy": H / 2}))
     elif encaixe == "conter":
-        out.append({"escala": 100 * contem, "cx": W / 2, "cy": H / 2})
+        out.append(frente({"escala": 100 * contem, "cx": W / 2, "cy": H / 2}))
     else:  # cobre e corta: o render recorta em foco*(sobra), então o meio do arquivo cai em iw/2 - foco*(iw - W)
         iw, ih = sw * cobre * z, sh * cobre * z
         out.append({"escala": 100 * cobre * z, "cx": iw / 2 - fx_ * (iw - W), "cy": ih / 2 - fy_ * (ih - H)})
@@ -342,6 +428,12 @@ def camadas(p, nome_midia, tam, encaixe, zoom, foco=None):
 
 def filtros_camada(c, W, H):
     f = ""
+    if c.get("kf"):   # v7.46: zoom dentro da moldura com keyframes
+        f += f_recorte_kf([(w, *c2["recorte"]) for w, c2 in c["kf"]])
+        f += f_movimento_kf([(w, c2["escala"], c2["cx"], c2["cy"], 0.0) for w, c2 in c["kf"]], W, H)
+        if c.get("borrao"):
+            f += f_borrao(40)
+        return f
     if c.get("recorte"):
         f += f_recorte(*c["recorte"])
     f += f_movimento(c["escala"], c["cx"], c["cy"], W, H)
@@ -358,7 +450,10 @@ def desenhar_itens(p, pasta):
     # várias imagens (uma por palavra) e a lista de nomes andava torta, saindo só o "IT'S" e os nomes trocados.
     pares = []
     base = {k: v for k, v in p.items() if k not in ("legendas", "balao")}
+    est_leg = (p.get("estilo") or {}).get("legenda") or {}
     for l in p.get("legendas", []):
+        if {**est_leg, **(l.get("estilo") or {})}.get("livre"):
+            continue   # v7.46: texto livre vai como gerador Text, não como imagem
         nome = "leg: " + " / ".join(x for x in (l.get("en"), l.get("pt")) if x)
         for it in R.html_textos(dict(base, legendas=[l])):
             pares.append((it, nome))
@@ -442,9 +537,64 @@ def embutir_projeto(caminho_projeto):
     return f"<!--{MARCA_PROJETO}{b64}-->"
 
 
-def exportar(caminho_projeto, relativo=None, saida=None, zipar=None, referencia=None, leve=True):
+def grupos_aninhar(p, sobre):
+    """v7.46: clipes por cima que andam juntos (mascote trocando de expressão): com movimento/flutuar, mesmo lugar e
+    tamanho, um começando até 0,5 s depois (ou antes) do fim do outro. {id(clipe): grupo} só pra grupos com 2+."""
+    anim = [o for o in sobre if R.FX.sobre_anima(o) and o["midia"] not in p["_layout"] and not o.get("metade")]
+    anim.sort(key=lambda o: float(o.get("em", 0)))
+    grupos = []
+    for o in anim:
+        lugar = (round(float(o.get("largura", 0))), round(float(o.get("x", 0))), round(float(o.get("y", 0) or 0)))
+        g = next((g for g in grupos if g["lugar"] == lugar and float(o.get("em", 0)) <= g["fim"] + 0.5), None)
+        if g is None:
+            g = {"lugar": lugar, "membros": [], "fim": 0.0, "itens": []}
+            grupos.append(g)
+        g["membros"].append(o)
+        g["fim"] = max(g["fim"], float(o.get("em", 0)) + o["_dur"])
+    return {id(o): g for g in grupos if len(g["membros"]) > 1 for o in g["membros"]}
+
+
+def sequencia_aninhada(S, g, p, W, H, F):
+    """Os clipes do grupo (parados) numa sequência aninhada; o movimento/flutuar do primeiro vira keyframes do Basic
+    Motion do clipe da sequência (vale pra todos os de dentro). Devolve (início, fim, xml)."""
+    itens = sorted(g["itens"], key=lambda x: x[0])
+    a = min(x[0] for x in itens)
+    b = max(x[1] for x in itens)
+    n = b - a
+    o0 = itens[0][3]
+    x0, y0, larg, alt, esc0 = itens[0][4]
+    # mesmo movimento do 1º clipe, esticado pro grupo todo (sem a entrada/saída de cada um)
+    o_g = {k: v for k, v in o0.items() if k not in ("entrada", "saida", "durEntrada", "durSaida")}
+    ch = chaves_sobre(o_g, F, x0, y0, larg, alt, esc0, W, H, 0, n)
+    pcx, pcy = x0 + larg / 2, y0 + alt / 2
+    kf = []
+    for w, esc, cx, cy, rot in ch:   # transformação do quadro inteiro que leva o meio do clipe parado até onde ele anda
+        s_ = esc / esc0
+        th = R.math.radians(rot)
+        qx, qy = pcx - W / 2, pcy - H / 2
+        kf.append((w, 100 * s_, cx - s_ * (R.math.cos(th) * qx - R.math.sin(th) * qy),
+                   cy - s_ * (R.math.sin(th) * qx + R.math.cos(th) * qy), rot))
+    trilhas = Pistas()
+    for ini, fim, xml, _, _ in itens:   # tempos de dentro começam no 0 da sequência aninhada
+        xml = re.sub(r"<start>-?\d+</start><end>-?\d+</end>", f"<start>{ini - a}</start><end>{fim - a}</end>", xml, count=1)
+        trilhas.por(ini - a, fim - a, xml)
+    S.n += 1
+    fmt = (f"<format><samplecharacteristics>{S.rate()}<width>{W}</width><height>{H}</height><anamorphic>FALSE</anamorphic>"
+           "<pixelaspectratio>square</pixelaspectratio><fielddominance>none</fielddominance></samplecharacteristics></format>")
+    nomes = ", ".join(dict.fromkeys(x[3]["midia"] for x in itens))
+    seq = (f'<sequence id="aninhada-{S.n}"><name>{escape(("mascote: " + nomes)[:80])}</name><duration>{n}</duration>{S.rate()}'
+           f"<media><video>{fmt}{''.join(trilha(t) for t in trilhas.trilhas)}</video></media></sequence>")
+    xml = (f'<clipitem id="clip-{S.n}"><name>{escape(("mascote (aninhado): " + nomes)[:80])}</name><enabled>TRUE</enabled>'
+           f"<duration>{n}</duration>{S.rate()}<start>{a}</start><end>{b}</end><in>0</in><out>{n}</out>{seq}"
+           f"{f_movimento_kf(kf, W, H)}</clipitem>")
+    return a, b, xml
+
+
+def exportar(caminho_projeto, relativo=None, saida=None, zipar=None, referencia=None, leve=True, balanco="keyframes"):
     """Gera a pasta do Premiere. relativo=None: relativo no Linux (pra mandar zipado), absoluto no Windows (o PC do Zaza).
-    Devolve o caminho do XML."""
+    balanco (v7.46): movimento/flutuar dos clipes por cima (mascote) "keyframes" (em cada clipe), "aninhado" (clipes
+    no mesmo lugar, um seguido do outro, vão numa sequência aninhada e o movimento fica no clipe da sequência: dá pra
+    trocar a expressão dentro dela) ou "sem" (parados). Devolve o caminho do XML."""
     p = R.ler_projeto(caminho_projeto)
     if relativo is None:
         relativo = os.name != "nt"
@@ -476,7 +626,7 @@ def exportar(caminho_projeto, relativo=None, saida=None, zipar=None, referencia=
         for o in list(p["trechos"]) + [x for x in p.get("sobre", []) if not x.get("desativado")]:
             if not o["_imagem"]:
                 de = float(o.get("de", 0))
-                usos.setdefault(p["_midia"][o["midia"]], []).append((de, de + o.get("_src", o["_dur"])))
+                usos.setdefault(p["_midia"][o["midia"]], []).append((de, de + o.get("_src", o["_dur"]) * R.vel_de(o)))
         for sx in p.get("sfx", []):  # áudio de vídeo desvinculado (v7.25) também usa pedaço do bruto
             if sx.get("duracao") and not sx.get("desativado"):
                 a0 = float(sx.get("inicio", 0) or 0)
@@ -518,17 +668,21 @@ def exportar(caminho_projeto, relativo=None, saida=None, zipar=None, referencia=
         tam, dur_arq = info_arq(cam, t["_info"] if cam == cam0 else None)
         ini, n_tot = fr(t["_ini"]), fr(t["_dur"])
         n = fr(t["_src"]) if not t["_imagem"] else n_tot   # congelado (v7.23) entra depois como foto
-        ent = 0 if t["_imagem"] else fr(de_local)
+        vel = 1.0 if t["_imagem"] else R.vel_de(t)
+        # v7.46: com velocidade, in/out no tempo já mudado (jeito do FCP7: out - in = duração na timeline)
+        ent = 0 if t["_imagem"] else int(round(fr(de_local) / vel))
         if t["_imagem"] or not dur_arq:
             dur_arq = max(ent + n, dur_arq or 0)
-        dur_arq = max(dur_arq, ent + n)   # trecho que passa do fim do arquivo: o Premiere congela/encurta
+        dur_arq = max(int(round(dur_arq / vel)), ent + n)   # trecho que passa do fim do arquivo: o Premiere congela/encurta
+        f_vel = f_remap(vel) if abs(vel - 1) > 1e-4 else ""
         nome_c = f"T{k + 1:02d} {t['midia']}"
-        cams = camadas(p, t["midia"], tam, t.get("encaixe", "cobrir"), t.get("zoom"), t.get("foco"))
+        cams = camadas(p, t["midia"], tam, t.get("encaixe", "cobrir"), t.get("zoom"), t.get("foco"),
+                       zoom_cena=t.get("zoom_cena"), F=F, ent=ent)
         congelado = None
         if n_tot > n:  # último quadro do trecho vira foto (mesmo tamanho do arquivo, mesmas camadas)
             os.makedirs(os.path.join(pasta, "midia"), exist_ok=True)
             congelado = os.path.join(pasta, "midia", f"congelado_T{k + 1:02d}.png")
-            quadro_congelado(cam0, float(t["de"]) + t["_src"] - 1 / F, congelado)
+            quadro_congelado(cam0, float(t["de"]) + t["_src"] * vel - 1 / F, congelado)
         trans = (t.get("transicao") or {}) if k else {}
         cruza = trans.get("tipo") == "dissolver" and len(cams) == n_camadas_ant
         for j, c in enumerate(cams):
@@ -540,7 +694,7 @@ def exportar(caminho_projeto, relativo=None, saida=None, zipar=None, referencia=
                 v_trechos[j].append(transicao_video(S, ini - d // 2, ini + d // 2))
             v_trechos[j].append(S.clip(nome_c + (f" cam {j + 1}" if len(cams) > 1 and not c.get("borrao") else (" fundo" if c.get("borrao") else "")),
                                        cam, ini, ini + n, ent, dur_arq, tam=tam, audios=t["_info"]["audios"],
-                                       filtros=filtros_camada(c, W, H), imagem=t["_imagem"]))
+                                       filtros=f_vel + filtros_camada(c, W, H), imagem=t["_imagem"]))
             if congelado:
                 v_trechos[j].append(S.clip(f"{nome_c} congelado", congelado, ini + n, ini + n_tot, 0, n_tot - n, tam=tam,
                                            filtros=filtros_camada(c, W, H), imagem=True))
@@ -568,23 +722,28 @@ def exportar(caminho_projeto, relativo=None, saida=None, zipar=None, referencia=
                     a_trechos.append([])
                 a_trechos[j].append(S.clip(f"{nome_c} faixa {fx.get('faixa', 0)}", cam, ini, ini + n, ent, dur_arq, tam=tam,
                                            audios=t["_info"]["audios"], faixa_audio=int(fx.get("faixa", 0)),
-                                           filtros=f_volume(float(fx.get("volume", 1.0)) * base)))
+                                           filtros=f_vel + f_volume(float(fx.get("volume", 1.0)) * base)))
         if t.get("reduzir_ruido"):
             fora.append(f"T{k + 1:02d}: reduzir ruído {t['reduzir_ruido']}")
         if t.get("realcar_voz"):
             fora.append(f"T{k + 1:02d}: realçar voz")
+        if f_vel and t.get("interpolar"):
+            fora.append(f"T{k + 1:02d}: câmera lenta com quadros calculados (no Premiere: Interpolação de tempo > Fluxo óptico)")
     if any(t.get("encaixe") == "borrado" for t in p["trechos"]):
         fora.append("fundo do borrado no render fica 8% mais escuro")
     # ---- clipes por cima
     v_sobre, a_sobre = Pistas(), Pistas()
     sobre = sorted((o for o in p.get("sobre", []) if not o.get("desativado")), key=lambda o: o.get("pista", 0))
+    aninhar = grupos_aninhar(p, sobre) if balanco == "aninhado" else {}
     for j, o in enumerate(sobre):
         cam0 = p["_midia"][o["midia"]]
         cam, de_local = fonte(cam0, float(o.get("de", 0)))
         tam, dur_arq = info_arq(cam, o["_info"] if cam == cam0 else None)
         ini, n = fr(o.get("em", 0)), fr(o["_dur"])
-        ent = 0 if o["_imagem"] else fr(de_local)
-        dur_arq = max(dur_arq or 0, ent + n)
+        vel = 1.0 if o["_imagem"] else R.vel_de(o)
+        ent = 0 if o["_imagem"] else int(round(fr(de_local) / vel))
+        dur_arq = max(int(round((dur_arq or 0) / vel)), ent + n)
+        f_vel = f_remap(vel) if abs(vel - 1) > 1e-4 else ""
         # quadro "virtual" do clipe: o arquivo (ou as câmeras empilhadas em W x H), depois reduzido pra largura e posto em x, y
         if o["midia"] in p["_layout"]:
             base = camadas(p, o["midia"], tam, "cobrir", 1)
@@ -598,20 +757,38 @@ def exportar(caminho_projeto, relativo=None, saida=None, zipar=None, referencia=
         x0 = float(o.get("x", 0))
         y0 = float(o["y"]) if o.get("y") is not None else (H - alt) / 2
         anima = R.FX.sobre_anima(o) and o["midia"] not in p["_layout"] and not o.get("metade")
+        grupo = aninhar.get(id(o))
+        if anima and balanco != "keyframes":
+            anima = False   # v7.46: "sem" = parado; "aninhado" = o movimento vai no clipe da sequência aninhada
         for c in base:
             c2 = dict(c, escala=c["escala"] * kk, cx=x0 + c["cx"] * kk, cy=y0 + c["cy"] * kk)
             fil = (f_movimento_kf(chaves_sobre(o, F, x0, y0, larg, alt, c2["escala"], W, H, ent, n), W, H) if anima
                    else filtros_camada(c2, W, H))  # v7.38: movimento/balanço/âncora viram keyframes do Basic Motion
-            v_sobre.por(ini, ini + n, S.clip(f"por cima: {o['midia']}", cam, ini, ini + n, ent, dur_arq, tam=tam,
-                                             audios=o["_info"]["audios"], filtros=fil, imagem=o["_imagem"]))
+            item = S.clip(f"por cima: {o['midia']}", cam, ini, ini + n, ent, dur_arq, tam=tam,
+                          audios=o["_info"]["audios"], filtros=f_vel + fil, imagem=o["_imagem"])
+            if grupo is not None:
+                grupo["itens"].append((ini, ini + n, item, o, (x0, y0, larg, alt, c2["escala"])))
+            else:
+                v_sobre.por(ini, ini + n, item)
         if not (o.get("mudo") or o["_imagem"] or o["_info"]["audios"] == 0):
             fx = (o.get("faixas") or [{"faixa": 0}])[0].get("faixa", 0)
             a_sobre.por(ini, ini + n, S.clip(f"por cima: {o['midia']} (som)", cam, ini, ini + n, ent, dur_arq, tam=tam,
-                                             audios=o["_info"]["audios"], faixa_audio=int(fx), filtros=f_volume(o.get("volume", 1.0))))
+                                             audios=o["_info"]["audios"], faixa_audio=int(fx), filtros=f_vel + f_volume(o.get("volume", 1.0))))
         if o.get("reduzir_ruido") or o.get("realcar_voz"):
             fora.append(f"clipe por cima {o['midia']}: reduzir ruído/realçar voz")
+    for g in {id(g): g for g in aninhar.values()}.values():   # v7.46: mascote numa sequência aninhada
+        a, b, xml_n = sequencia_aninhada(S, g, p, W, H, F)
+        v_sobre.por(a, b, xml_n)
+    if balanco == "sem" and any(R.FX.sobre_anima(o) for o in sobre):
+        fora.append("movimento/flutuar dos clipes por cima (exportado sem, a pedido)")
     # ---- textos
     v_txt = Pistas()
+    est_leg = (p.get("estilo") or {}).get("legenda") or {}
+    livres = [l for l in p.get("legendas", []) if {**est_leg, **(l.get("estilo") or {})}.get("livre")]
+    for l in sorted(livres, key=lambda l: l["de"]):   # v7.46: texto livre vira gerador Text (editável no Premiere)
+        a, b = fr(l["de"]), min(fr(l["ate"]), total)
+        if b > a and (l.get("en") or l.get("pt")):
+            v_txt.por(a, b, texto_gerador(S, l, a, b, W, H, est_leg))
     pngs = desenhar_itens(p, os.path.join(pasta, "textos"))
     for de, ate, png, nm in sorted(pngs, key=lambda x: x[0]):
         a, b = fr(de), min(fr(ate), total)
@@ -700,7 +877,7 @@ def exportar(caminho_projeto, relativo=None, saida=None, zipar=None, referencia=
     n_srt = srt(p, os.path.join(pasta, f"{nome_arq}.srt"))
     log(f"xml: {arq_xml}")
     log(f"  {len(p['trechos'])} trechos em {len(v_trechos)} trilha(s) de vídeo, {sum(len(t) for t in v_sobre.trilhas)} clipes por cima, "
-        f"{len(pngs)} textos, {sum(len(t) for t in a_sfx.trilhas)} efeitos, música: {'sim' if t_mus else 'não'}, "
+        f"{len(pngs)} textos em imagem, {len(livres)} textos editáveis, {sum(len(t) for t in a_sfx.trilhas)} efeitos, música: {'sim' if t_mus else 'não'}, "
         f"referência: {'sim' if v_ref else 'não'}, srt: {n_srt} legendas")
     log(f"  caminhos {'relativos (mídia copiada pra pasta)' if relativo else 'absolutos (aponta pros arquivos originais)'}")
     log("  " + nota)
@@ -728,11 +905,13 @@ def main():
     ap.add_argument("--sem-zip", action="store_true")
     ap.add_argument("--midia-inteira", action="store_true", help="no modo relativo, copia o bruto inteiro mesmo se for grande")
     ap.add_argument("--referencia", help="vídeo pra trilha de comparação (padrão: <nome>.mp4 ao lado do projeto)")
+    ap.add_argument("--balanco", choices=("keyframes", "aninhado", "sem"), default="keyframes",
+                    help="movimento/flutuar do mascote: keyframes em cada clipe, numa sequência aninhada, ou sem")
     a = ap.parse_args()
     rel = True if a.relativo else (False if a.absoluto else None)
     try:
         exportar(a.projeto, relativo=rel, saida=a.saida, zipar=False if a.sem_zip else None, referencia=a.referencia,
-                 leve=not a.midia_inteira)
+                 leve=not a.midia_inteira, balanco=a.balanco)
     except R.ErroProjeto as e:
         log(f"ERRO: {e}")
         sys.exit(2)
