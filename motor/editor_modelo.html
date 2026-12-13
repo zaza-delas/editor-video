@@ -579,6 +579,7 @@ button.perigo:hover:not(:disabled) { color: #fff; border-color: #b45467; backgro
     <select id="pc-export-resolucao" hidden aria-label="Resolução da exportação" style="width:92px">
       <option value="projeto">Do projeto</option><option value="2160">4K</option><option value="1080">1080p</option><option value="720">720p</option><option value="480">480p</option>
     </select>
+    <select id="pc-export-balanco" hidden aria-label="Movimento do mascote no Premiere"><option value="keyframes">Keyframes</option><option value="aninhado">Aninhado</option><option value="sem">Sem</option></select>
     <button id="pc-exportar" class="principal" hidden>Exportar</button>
     <button id="bt-midia" title="Adicionar mídia do computador (Ctrl+O)"><svg style="width:16px;height:16px;vertical-align:-3px;stroke:currentColor;fill:none;stroke-width:2"><use href="#i-midia"/></svg> Mídia</button>
     <input type="file" id="arq-midia" accept="video/*,audio/*,image/*" multiple hidden>
@@ -4556,7 +4557,7 @@ requestAnimationFrame(() => { const L = linha(); pxs = limitarPxs(($('rolagem').
 // Modo PC: seletor de projetos, salvar direto e sync Git
 if (DADOS.pc_projeto !== undefined) {
   const selProj = $('pc-projetos'), btSalvar = $('pc-salvar'), btSync = $('pc-sync'), btExportar = $('pc-exportar'), btBaixar = $('bt-baixar');
-  const selExportTipo = $('pc-export-tipo'), selExportRes = $('pc-export-resolucao');
+  const selExportTipo = $('pc-export-tipo'), selExportRes = $('pc-export-resolucao'), selExportBal = $('pc-export-balanco');
   selProj.hidden = false; btSalvar.hidden = false; btSync.hidden = false; btExportar.hidden = false;
   // v7.33: formato e resolução ficam num pop-up que abre no Exportar (os selects escondidos só guardam a escolha)
   const semResolucao = () => ['legendas', 'xml', 'audio'].includes(selExportTipo.value);
@@ -4708,7 +4709,7 @@ if (DADOS.pc_projeto !== undefined) {
       ultimoBaixado = JSON.stringify(P);
       expAtual.estado = { status: 'preparando', progresso: 0, mensagem: 'Iniciando a exportação' }; pintarProgresso();
       const er = await fetch('/api/exportar/' + encodeURIComponent(nome), {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rascunho: false, tipo, qualidade: 'padrao', resolucao, pasta_saida: pastaSaidaSalva() })
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rascunho: false, tipo, qualidade: 'padrao', resolucao, balanco: selExportBal.value, pasta_saida: pastaSaidaSalva() })
       });
       const inicio = await er.json();
       if (!er.ok && !(er.status === 409 && inicio.id)) throw new Error(inicio.erro || 'Não consegui iniciar a exportação');
@@ -4748,13 +4749,14 @@ if (DADOS.pc_projeto !== undefined) {
     const j = document.createElement('div'); j.className = 'janela-fundo'; j.id = 'janela-export';
     j.innerHTML = `<div class="janela exp" role="dialog" aria-modal="true" aria-label="Exportar"><header><h2>Exportar</h2><button class="icone" data-fechar title="Fechar (Esc)" aria-label="Fechar">✕</button></header>
       <div class="exp-corpo"><h3>Formato</h3>${op('tipo', selExportTipo, [['mp4', 'Vídeo + áudio', 'MP4'], ['video', 'Só vídeo', 'MP4 mudo'], ['audio', 'Só áudio', 'M4A'], ['legendas', 'Legendas', 'SRT'], ['xml', 'Premiere', 'XML']])}
-      <h3>Resolução</h3>${op('resolucao', selExportRes, opcoesRes())}
+      <div data-so-res><h3>Resolução</h3>${op('resolucao', selExportRes, opcoesRes())}</div>
+      <div data-so-xml><h3>Mascote no Premiere</h3>${op('balanco', selExportBal, [['keyframes', 'Com movimento', 'keyframes em cada clipe'], ['aninhado', 'Aninhado', 'troca a expressão dentro; o movimento fica por fora'], ['sem', 'Parado', 'sem flutuar nem zoom']])}</div>
       <h3>Salvar em</h3><div class="exp-pasta"><input type="text" class="exp-pasta-cam" spellcheck="false" placeholder="Pasta padrão"><button type="button" data-escolher>Escolher pasta…</button></div></div>
       <footer><button type="button" data-fechar>Cancelar</button><button type="button" class="principal" data-ir>Exportar</button></footer></div>`;
     document.body.appendChild(j);
     if (!opcoesRes().some(([v]) => v === selExportRes.value)) selExportRes.value = 'projeto'; // mudou o formato: volta pra do projeto
     j.querySelectorAll('[data-g="resolucao"] .exp-op').forEach((x) => x.classList.toggle('on', x.dataset.v === selExportRes.value));
-    const qual = () => j.querySelector('[data-g="resolucao"]').classList.toggle('desligado', semResolucao());
+    const qual = () => { j.querySelector('[data-g="resolucao"]').classList.toggle('desligado', semResolucao()); j.querySelector('[data-so-xml]').hidden = selExportTipo.value !== 'xml'; j.querySelector('[data-so-res]').hidden = selExportTipo.value === 'xml'; };
     qual();
     const campo = j.querySelector('.exp-pasta-cam');
     campo.value = pastaSaidaSalva();
@@ -4766,7 +4768,7 @@ if (DADOS.pc_projeto !== undefined) {
     document.addEventListener('keydown', tecla, true);
     j.addEventListener('click', (e) => {
       const b = e.target.closest('.exp-op');
-      if (b) { const g = b.parentElement.dataset.g, sel = g === 'tipo' ? selExportTipo : selExportRes; sel.value = b.dataset.v; b.parentElement.querySelectorAll('.exp-op').forEach((x) => x.classList.toggle('on', x === b)); selExportTipo.onchange(); qual(); return; }
+      if (b) { const g = b.parentElement.dataset.g, sel = g === 'tipo' ? selExportTipo : g === 'balanco' ? selExportBal : selExportRes; sel.value = b.dataset.v; b.parentElement.querySelectorAll('.exp-op').forEach((x) => x.classList.toggle('on', x === b)); selExportTipo.onchange(); qual(); return; }
       if (e.target.closest('[data-escolher]')) {
         const bt = e.target.closest('[data-escolher]'); bt.disabled = true; bt.textContent = 'Escolhendo…';
         fetch('/api/escolher?tipo=saida&inicial=' + encodeURIComponent(campo.value.trim())).then((r) => r.json()).then((r) => {

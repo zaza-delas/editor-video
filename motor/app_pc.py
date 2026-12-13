@@ -81,7 +81,8 @@ def nome_livre(pasta, base, sufixo):
 RESOLUCOES_EXPORT = ("projeto", "2160", "1080", "720", "480")  # lado menor do vídeo; "projeto" = a do projeto
 
 
-def executar_exportacao(nome, job_id, rascunho=False, tipo="mp4", qualidade="padrao", pasta_saida=None, resolucao=None):
+def executar_exportacao(nome, job_id, rascunho=False, tipo="mp4", qualidade="padrao", pasta_saida=None, resolucao=None,
+                        balanco="keyframes"):
     """Renderiza a exportação escolhida em segundo plano, fora da pasta sincronizada."""
     import shutil
 
@@ -136,7 +137,8 @@ def executar_exportacao(nome, job_id, rascunho=False, tipo="mp4", qualidade="pad
             premiere = importlib.util.module_from_spec(spec_x)
             spec_x.loader.exec_module(premiere)
             premiere.log = registrar_log
-            saida = premiere.exportar(projeto, relativo=False, saida=saida, zipar=False)
+            saida = premiere.exportar(projeto, relativo=False, saida=saida, zipar=False,
+                                      balanco=balanco if balanco in ("keyframes", "aninhado", "sem") else "keyframes")
         elif tipo == "legendas":
             estado_exportacao(job_id, progresso=50, mensagem="Gerando arquivo de legendas SRT")
             quantidade = motor.gerar_legendas_srt(p, saida)
@@ -1363,6 +1365,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             extra = {"pasta_saida": pasta_saida} if pasta_saida else {}
             if resolucao != "projeto":
                 extra["resolucao"] = resolucao
+            if tipo == "xml" and opcoes.get("balanco") in ("aninhado", "sem"):   # v7.46: movimento do mascote no Premiere
+                extra["balanco"] = opcoes["balanco"]
             threading.Thread(target=executar_exportacao, args=(nome, job_id, rascunho, tipo, qualidade),
                              kwargs=extra, daemon=True).start()
             return self._json(202, {"ok": True, "id": job_id, "status": "na_fila"})
