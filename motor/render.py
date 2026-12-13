@@ -137,27 +137,137 @@ def avancar(frac):
             pass
 
 
-def _executar(cmd, segundos=None):
-    """Roda um ffmpeg. segundos(s) recebe quanto do vídeo ele já fez (lido do -progress); None = sem barra."""
-    if segundos is None:
-        return subprocess.run(cmd).returncode
-    c = cmd[:1] + ["-progress", "pipe:1", "-nostats"] + [x for x in cmd[1:] if x != "-stats"]
-    with subprocess.Popen(c, stdout=subprocess.PIPE, text=True, encoding="utf-8", errors="replace") as pr:
-        for linha in pr.stdout:
-            if linha.startswith("out_time_us="):
-                try:
-                    segundos(int(linha.split("=", 1)[1]) / 1e6)
-                except ValueError:
-                    pass
-        return pr.wait()
+# ---------------------------------------------------------------- vigia do ffmpeg (v7.46, "trava em 63%")
+# Nenhum ffmpeg do export pode ficar parado sem fim: todos rodam com -progress (o ffmpeg escreve um bloco a cada
+# meio segundo) e um vigia olha se o trabalho anda (quadros, tempo, tamanho do arquivo) e se o processo gasta
+# processador. Parado (nada anda E processador parado, como no PC do Zaza: 0%) por SEM_SINAL segundos, ou nada
+# andando por VEZES_COM_CPU x SEM_SINAL mesmo gastando processador (laço sem fim): o ffmpeg é morto e volta RC_PARADO; quem
+# chamou refaz sem a placa de vídeo / um por vez e avisa na barra. ZAZA_RENDER_SEM_SINAL muda o prazo (testes).
+try:
+    SEM_SINAL = max(1.0, float(os.environ.get("ZAZA_RENDER_SEM_SINAL", "150")))
+except ValueError:
+    SEM_SINAL = 150.0
+VEZES_COM_CPU = 8          # gastando processador sem andar: espera 8x mais (150 s -> 20 min). PC lento de verdade
+                           # (4K, preset medium) gasta processador um tempo antes do 1º quadro sair, e isso não é trava
+RC_PARADO = -9009          # returncode de "parou sem sinal de vida e foi morto pelo vigia"
+CHAVES_SINAL = ("frame=", "out_time_us=", "total_size=")  # o que conta como andar
+_PARADOS = []              # (o que, comando) de cada ffmpeg morto pelo vigia neste render (resumo / testes)
 
 
-def ffmpeg_rodar(cmd, dur=None):
+def avisar(texto):
+    """Um ffmpeg travou e vai ser refeito: `texto` (o detalhe) vai pro log e a barra ganha um aviso curto que
+    conta quantas vezes ("· 1 passo travou e foi refeito"), no lugar do aviso anterior de trava."""
+    log(texto)
+    n = _PROG.get("travas", 0) + 1
+    _PROG["travas"] = n
+    antigo = _PROG.get("aviso", "")
+    novo = _PROG.get("aviso_mem", "") + (" · 1 passo travou e foi refeito" if n == 1 else
+                                         f" · {n} passos travaram e foram refeitos")
+    _PROG["aviso"] = novo
+    et = _PROG.get("etapa", "")
+    if antigo and et.endswith(antigo):
+        et = et[:-len(antigo)]
+    _PROG["etapa"] = et + novo
+    avancar(0.0)
+
+
+def _tempo_cpu(pr):
+    """Segundos de processador que o processo já gastou (None se não deu pra medir)."""
+    try:
+        if os.name == "nt":
+            import ctypes
+            from ctypes import wintypes
+            c, e, k, u = (wintypes.FILETIME() for _ in range(4))
+            h = wintypes.HANDLE(int(pr._handle))
+            if ctypes.windll.kernel32.GetProcessTimes(h, ctypes.byref(c), ctypes.byref(e), ctypes.byref(k), ctypes.byref(u)):
+                v = lambda ft: (ft.dwHighDateTime << 32 | ft.dwLowDateTime) / 1e7
+                return v(k) + v(u)
+            return None
+        with open(f"/proc/{pr.pid}/stat", encoding="ascii") as f:
+            campos = f.read().rsplit(")", 1)[1].split()
+        return (int(campos[11]) + int(campos[12])) / os.sysconf("SC_CLK_TCK")
+    except Exception:
+        return None
+
+
+def _executar(cmd, segundos=None, stderr=None, limite=None):
+    """Roda um ffmpeg. segundos(s) recebe quanto do vídeo ele já fez (lido do -progress); None = sem barra.
+    v7.46: sempre com -progress e o vigia: sem andar por `limite` s (padrão SEM_SINAL) é morto -> RC_PARADO.
+    stdin fechado (-nostdin + DEVNULL): ffmpeg nunca fica esperando tecla."""
+    import threading
+    limite = SEM_SINAL if limite is None else limite
+    c = cmd[:1] + ["-nostdin", "-progress", "pipe:1", "-nostats"] + [x for x in cmd[1:] if x not in ("-stats", "-nostdin")]
+    estado = {"sinal": time.monotonic(), "vistos": {}}
+
+    pr = subprocess.Popen(c, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=stderr,
+                          text=True, encoding="utf-8", errors="replace")
+
+    def ler():  # numa thread: o for no pipe bloqueia, e o vigia precisa olhar o relógio enquanto isso
+        try:
+            for linha in pr.stdout:
+                for k in CHAVES_SINAL:
+                    if linha.startswith(k):
+                        v = linha.strip()
+                        if estado["vistos"].get(k) != v:
+                            estado["vistos"][k] = v
+                            estado["sinal"] = time.monotonic()
+                        break
+                if segundos is not None and linha.startswith("out_time_us="):
+                    try:
+                        segundos(int(linha.split("=", 1)[1]) / 1e6)
+                    except ValueError:
+                        pass
+        except (OSError, ValueError):
+            pass
+
+    leitor = threading.Thread(target=ler, daemon=True)
+    leitor.start()
+    parado = False
+    cpu_ult, cpu_sinal = None, time.monotonic()
+    try:
+        while True:
+            try:
+                rc = pr.wait(timeout=0.5)
+                break
+            except subprocess.TimeoutExpired:
+                pass
+            agora = time.monotonic()
+            cpu = _tempo_cpu(pr)
+            if cpu is not None and (cpu_ult is None or cpu - cpu_ult > 0.25):  # gastou 1/4 s de processador: vivo
+                if cpu_ult is not None:
+                    cpu_sinal = agora
+                cpu_ult = cpu
+            sem_andar = agora - estado["sinal"]
+            if sem_andar > limite * VEZES_COM_CPU or (sem_andar > limite and agora - cpu_sinal > limite):
+                parado = True
+                pr.kill()
+                rc = pr.wait()
+                break
+    except BaseException:
+        pr.kill()
+        pr.wait()
+        raise
+    finally:
+        leitor.join(timeout=5)
+        try:
+            pr.stdout.close()
+        except OSError:
+            pass
+    if parado:
+        _PARADOS.append(cmd)
+        # o resumo do fim (app_pc) pega linhas com "placa de vídeo"/"falhou": diz qual passo e se era no NVENC
+        log(f"ffmpeg parado {limite:.0f}s sem sinal de vida (placa de vídeo: {'sim' if 'h264_nvenc' in cmd else 'não'}; "
+            f"saída {os.path.basename(str(cmd[-1]))}): falhou, morto pelo vigia")
+        return RC_PARADO
+    return rc
+
+
+def ffmpeg_rodar(cmd, dur=None, gpu=True):
     """Roda o ffmpeg. Com dur (segundos de vídeo que ele vai gerar), lê o -progress e anda a barra. Devolve o returncode.
-    v7.42: na placa NVIDIA codifica pelo NVENC; se der erro, refaz na CPU (com_plano_b)."""
+    v7.42: na placa NVIDIA codifica pelo NVENC; se der erro, refaz na CPU (com_plano_b). gpu=False: só CPU."""
     if not dur or dur <= 0 or PROGRESSO is None:
-        return com_plano_b(cmd, None)
-    return com_plano_b(cmd, lambda s: avancar(s / dur))
+        return com_plano_b(cmd, None, gpu)
+    return com_plano_b(cmd, lambda s: avancar(s / dur), gpu)
 
 
 # ---------------------------------------------------------------- quanto do processador usar (v7.42)
@@ -273,16 +383,31 @@ def com_gpu(cmd):
     return cmd[:i] + enc + depois
 
 
-def com_plano_b(cmd, segundos=None):
-    g = com_gpu(cmd) if gpu_ok() else None
+def com_plano_b(cmd, segundos=None, gpu=True):
+    g = com_gpu(cmd) if gpu and gpu_ok() else None
     if g:
         rc = _executar(g, segundos)
         if rc == 0:
             return 0
         if _GPU["ok"]:
             _GPU["ok"] = False
-            log("a placa de vídeo falhou nesse passo; refazendo e seguindo na CPU")
+            if rc == RC_PARADO:
+                avisar("um passo travou na placa de vídeo (NVENC); refazendo e seguindo na CPU")
+            else:
+                log("a placa de vídeo falhou nesse passo; refazendo e seguindo na CPU")
     return _executar(cmd, segundos)
+
+
+def ffmpeg_simples(cmd, oque, stderr=None):
+    """ffmpeg curto sem barra (áudio, imagem, juntar): com o vigia; parado ou com erro vira ErroProjeto claro."""
+    rc = _executar(cmd, None, stderr=stderr)
+    if rc == RC_PARADO:  # tenta mais uma vez antes de desistir
+        avisar("um passo travou; tentando de novo")
+        rc = _executar(cmd, None, stderr=stderr)
+        if rc == RC_PARADO:
+            raise ErroProjeto(f"o ffmpeg travou ({oque}): ficou {SEM_SINAL:.0f}s sem andar, duas vezes")
+    if rc != 0:
+        raise ErroProjeto(f"ffmpeg falhou ({oque})")
 
 
 def rodar_varios(tarefas, nome):
@@ -316,13 +441,31 @@ def rodar_varios(tarefas, nome):
     n = quantos_juntos()
     if n < PARALELO:
         log(f"memória livre baixa: {n} por vez em vez de {PARALELO}")
+    parados = []
     with cf.ThreadPoolExecutor(max_workers=min(n, 3) if gpu_ok() else n) as ex:
         futuros = {ex.submit(um, i): i for i in range(len(tarefas))}
         for fu in cf.as_completed(futuros):
-            if fu.result() != 0:
+            rc = fu.result()
+            if rc == RC_PARADO:  # v7.46: travou (na placa e na CPU): fica pra depois, sozinho
+                parados.append(futuros[fu])
+            elif rc != 0:
                 for outro in futuros:
                     outro.cancel()
                 raise ErroProjeto(tarefas[futuros[fu]][2])
+    if parados:
+        # refaz o que travou um por vez e sem a placa de vídeo (nada mais disputando processador/memória/NVENC)
+        _GPU["ok"] = False
+        avisar(f"{len(parados)} parte(s) travaram; refazendo uma por vez, sem a placa de vídeo")
+        for i in sorted(parados):
+            cmd, dur, msg = tarefas[i]
+            rc = _executar(cmd, None if PROGRESSO is None or not dur else (lambda s, i=i: andou(i, s)))
+            if rc == RC_PARADO:
+                raise ErroProjeto(f"{msg}: o ffmpeg travou ({SEM_SINAL:.0f}s sem andar), mesmo sozinho e sem a placa de vídeo")
+            if rc != 0:
+                raise ErroProjeto(msg)
+            with trava:
+                prontos[0] += 1
+            andou(i, 1e9)
 
 
 # ---------------------------------------------------------------- leitura
@@ -357,7 +500,8 @@ def ler_projeto(caminho):
 def sondar(cam):
     out = subprocess.run(
         ["ffprobe", "-v", "error", "-show_entries", "stream=codec_type,width,height:format=duration",
-         "-of", "json", cam], capture_output=True, text=True, encoding="utf-8", errors="replace", check=True).stdout
+         "-of", "json", cam], capture_output=True, text=True, encoding="utf-8", errors="replace", check=True,
+        stdin=subprocess.DEVNULL, timeout=120).stdout
     j = json.loads(out)
     tipos = [s["codec_type"] for s in j.get("streams", [])]
     dur = float(j.get("format", {}).get("duration") or 0)
@@ -825,7 +969,8 @@ def dims_reais(cam, info):
     try:
         out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
                               "stream_tags=rotate:stream_side_data=rotation", "-of", "json", cam],
-                             capture_output=True, text=True, encoding="utf-8", errors="replace").stdout
+                             capture_output=True, text=True, encoding="utf-8", errors="replace",
+                             stdin=subprocess.DEVNULL, timeout=60).stdout
         j = json.loads(out or "{}").get("streams", [{}])[0]
         r = j.get("tags", {}).get("rotate") or next((d.get("rotation") for d in j.get("side_data_list", []) if "rotation" in d), 0)
         if abs(int(float(r or 0))) % 180 == 90:
@@ -1002,14 +1147,19 @@ def video_trecho(p, t, entrada, out, W, H, F, rascunho, dur, rot, extras=True, z
     return f
 
 
-def rodar_grafo(entradas, filtros, saida_args, oque, dur=None):
+def rodar_grafo(entradas, filtros, saida_args, oque, dur=None, gpu=True):
     script = os.path.join(tempfile.gettempdir(), f"grafo_{os.getpid()}_{time.time_ns()}.txt")
     with open(script, "w", encoding="utf-8") as f:
         f.write(";\n".join(filtros))
     cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-filter_complex_threads", FT]
     for e in entradas:
         cmd += e
-    rc = ffmpeg_rodar(cmd + ["-filter_complex_script", script] + saida_args, dur)
+    rc = ffmpeg_rodar(cmd + ["-filter_complex_script", script] + saida_args, dur, gpu)
+    if rc == RC_PARADO:  # v7.46: travou (na placa e na CPU): mais uma vez, já sem a placa
+        avisar(f"a parte '{oque}' travou; tentando de novo sem a placa de vídeo")
+        rc = ffmpeg_rodar(cmd + ["-filter_complex_script", script] + saida_args, dur, False)
+        if rc == RC_PARADO:
+            raise ErroProjeto(f"o ffmpeg travou ({oque}): ficou {SEM_SINAL:.0f}s sem andar, duas vezes")
     os.remove(script)
     if rc != 0:
         raise ErroProjeto(f"ffmpeg falhou ({oque})")
@@ -1121,8 +1271,14 @@ def transicoes(p, entradas, filtros, atual, W, H, F, rascunho, off=0.0, jan=None
             if p.get("_tmp"):
                 arq = os.path.join(p["_tmp"], f"transicao_{k:03d}.mkv")
                 fil_x.append(f"[{prox}x]format=yuv420p[vf]")
+                # v7.46: era o passo parado em 63% no PC do Zaza (sem barra, sem prazo, no NVENC). Agora: nome na
+                # barra, vigia, e sempre na CPU (são ~10 quadros: abrir a sessão do NVENC custa mais que codificar)
+                if PROGRESSO is not None:
+                    _PROG["etapa"] = f"Aplicando efeitos (preparando a transição do clipe {k + 1})" + _PROG.get("aviso", "")
+                    avancar(0.0)
                 rodar_grafo(ent_x, fil_x, ["-map", "[vf]", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "24" if rascunho else "12",
-                                           "-pix_fmt", "yuv420p", "-r", str(F), "-t", f"{dur:.4f}", arq], f"transição do trecho {k}")
+                                           "-threads", FT, "-pix_fmt", "yuv420p", "-r", str(F), "-t", f"{dur:.4f}", arq],
+                            f"transição do trecho {k}", gpu=False)
                 idx = len(entradas)
                 entradas.append(["-i", arq])
                 filtros.append(f"[{idx}:v]setpts=PTS-STARTPTS+{c - h:.4f}/TB[{prox}y]")
@@ -1221,9 +1377,9 @@ def efeitos_linha(p, entradas, filtros, atual, W, H, F, off=0.0, jan=None):
                 png = os.path.join(p["_tmp"], f"destaque_{j}.png")
                 cor, alfa = FX.mascara_destaque(w, h, px, py, float(e.get("raio", 0.16)),
                                                 float(e.get("escurecer", 0.6)), e.get("anel", True), k_)
-                subprocess.run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i",
+                ffmpeg_simples(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i",
                                 f"color=c=black:s={w}x{h}:d=1,format=rgba", "-vf",
-                                f"geq=r='{cor}':g='{cor}':b='{cor}':a='{alfa}'", "-frames:v", "1", png], check=True)
+                                f"geq=r='{cor}':g='{cor}':b='{cor}':a='{alfa}'", "-frames:v", "1", png], "máscara do destaque")
                 idx = len(entradas)
                 entradas.append(["-loop", "1", "-framerate", str(F), "-t", f"{b - a + 0.1:.3f}", "-i", png])
                 return FX.destaque(r1, r2, F, w, h, a, b, f"[{idx}:v]", px, py, float(e.get("zoom", 1.15)))
@@ -1459,10 +1615,13 @@ def montar(p, textos, rascunho, so_trecho=None, prontos=None, base_so=False):
 
 
 def medir_lufs(cam):
-    r = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", cam, "-vn",
-                        "-af", "loudnorm=print_format=json", "-f", "null", "-"],
-                       capture_output=True, text=True, encoding="utf-8", errors="replace")
-    m = re.search(r"\{[^{}]*\"input_i\"[^{}]*\}", r.stderr, re.S)
+    # v7.46: com o vigia; o texto do loudnorm (stderr) vai pra um arquivo (pipe sem leitor pode encher e travar)
+    with tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace") as err:
+        ffmpeg_simples(["ffmpeg", "-hide_banner", "-nostats", "-i", cam, "-vn",
+                        "-af", "loudnorm=print_format=json", "-f", "null", "-"], "medir o volume", stderr=err)
+        err.seek(0)
+        texto = err.read()
+    m = re.search(r"\{[^{}]*\"input_i\"[^{}]*\}", texto, re.S)
     return json.loads(m.group(0)) if m else None
 
 
@@ -1818,15 +1977,16 @@ def render(p, saida, rascunho, qualidade="padrao", resolucao=None):
     tmp = tempfile.mkdtemp(prefix="render_")
     _PROG.update(a=0.0, b=1.0, ult=0.0, etapa="")
     _GPU["ok"] = None  # testa a placa de novo a cada render (driver pode ter mudado)
+    _PARADOS.clear()
     p["_t0"] = t0
     try:
         p["_tmp"] = tmp
         livre = memoria_livre()
         log(f"processador: {NUCLEOS} núcleos, {PARALELO} por vez" + (" (máquina pequena)" if PEQUENA else "")
             + (f"; memória livre {livre / 1024 ** 3:.1f} GB" if livre is not None else ""))
-        _PROG["aviso"] = ""
+        _PROG.update(aviso="", aviso_mem="", travas=0)
         if livre is not None and not PEQUENA and livre < 1.5 * 1024 ** 3:
-            _PROG["aviso"] = " · pouca memória livre: feche jogos e navegadores pra ir mais rápido"
+            _PROG["aviso"] = _PROG["aviso_mem"] = " · pouca memória livre: feche jogos e navegadores pra ir mais rápido"
         gpu_ok()
         if any(abs(vel_de(o) - 1) > 1e-4 for o in list(p["trechos"]) + list(p.get("sobre", []))):
             etapa(0.0, 0.02, "Mudando a velocidade dos clipes")
@@ -1864,9 +2024,10 @@ def render(p, saida, rascunho, qualidade="padrao", resolucao=None):
         fonte = bruto
         if p.get("_duck"):  # fala (faixa 0) abaixa os efeitos (faixa 1) e as duas se juntam
             fonte = os.path.join(tmp, "mix_ducking.wav")
-            subprocess.run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", bruto, "-filter_complex",
+            ffmpeg_simples(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", bruto, "-filter_complex",
                             "[0:a:0]asplit=2[voz][chave];[0:a:1][chave]sidechaincompress=threshold=0.03:ratio=6:attack=15:release=250[efxd];"
-                            "[voz][efxd]amix=inputs=2:normalize=0:duration=first[m]", "-map", "[m]", "-c:a", "pcm_f32le", fonte], check=True)
+                            "[voz][efxd]amix=inputs=2:normalize=0:duration=first[m]", "-map", "[m]", "-c:a", "pcm_f32le", fonte],
+                           "abaixar a música na fala")
         avancar(0.2)
         med = medir_lufs(fonte)
         avancar(0.35)
@@ -1876,8 +2037,8 @@ def render(p, saida, rascunho, qualidade="padrao", resolucao=None):
         for passada in range(3):
             af = (f"volume={ganho:.2f}dB,alimiter=limit={teto:.4f}:attack=5:release=50:level=false,"
                   "aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo")
-            subprocess.run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", fonte, "-vn", "-af", af,
-                            "-c:a", "pcm_f32le", wav], check=True)
+            ffmpeg_simples(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", fonte, "-vn", "-af", af,
+                            "-c:a", "pcm_f32le", wav], "ajustar o volume")
             m = medir_lufs(wav)
             avancar(0.35 + 0.15 * (passada + 1))
             if not m or m["input_i"] in ("-inf", "inf"):
@@ -1889,7 +2050,7 @@ def render(p, saida, rascunho, qualidade="padrao", resolucao=None):
         cmd2 = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", bruto, "-i", wav, "-map", "0:v", "-map", "1:a",
                 "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", saida]
         etapa(0.97, 1.0, "Finalizando o arquivo")
-        subprocess.run(cmd2, check=True)
+        ffmpeg_simples(cmd2, "juntar vídeo e áudio")
         avancar(0.6)
         fim = medir_lufs(saida)
         avancar(1.0)
