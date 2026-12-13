@@ -78,7 +78,10 @@ def nome_livre(pasta, base, sufixo):
     return cam
 
 
-def executar_exportacao(nome, job_id, rascunho=False, tipo="mp4", qualidade="padrao", pasta_saida=None):
+RESOLUCOES_EXPORT = ("projeto", "2160", "1080", "720", "480")  # lado menor do vídeo; "projeto" = a do projeto
+
+
+def executar_exportacao(nome, job_id, rascunho=False, tipo="mp4", qualidade="padrao", pasta_saida=None, resolucao=None):
     """Renderiza a exportação escolhida em segundo plano, fora da pasta sincronizada."""
     import shutil
 
@@ -93,6 +96,8 @@ def executar_exportacao(nome, job_id, rascunho=False, tipo="mp4", qualidade="pad
             raise ValueError("Tipo de exportação inválido.")
         if qualidade not in qualidades:
             raise ValueError("Qualidade de exportação inválida.")
+        if resolucao not in (None,) + RESOLUCOES_EXPORT:
+            raise ValueError("Resolução de exportação inválida.")
         if not os.path.isfile(projeto):
             raise FileNotFoundError("Projeto não encontrado.")
         os.makedirs(pasta_saida, exist_ok=True)
@@ -106,7 +111,7 @@ def executar_exportacao(nome, job_id, rascunho=False, tipo="mp4", qualidade="pad
 
         resumo = []  # v7.43: tempos de cada parte, mostrados no fim (pra saber onde o export demora no PC)
         chaves = ("processador", "placa de vídeo", "textos prontos", "trechos prontos", "por cima com movimento",
-                  "janela(s)", "vídeo montado", "pronto:", "falhou", "memória livre baixa")
+                  "janela(s)", "vídeo montado", "pronto:", "falhou", "memória livre baixa", "resolução da exportação")
 
         def registrar_log(*args):
             linha = " ".join(str(x) for x in args)
@@ -145,7 +150,8 @@ def executar_exportacao(nome, job_id, rascunho=False, tipo="mp4", qualidade="pad
             pasta_tmp = tempfile.mkdtemp(prefix="zaza_export_")
             master = os.path.join(pasta_tmp, nome + "_master.mp4")
             qualidade_video = qualidade if tipo in ("mp4", "video") else "padrao"
-            motor.render(p, master, rascunho, qualidade_video)
+            # resolução só vale pro vídeo; o "só áudio" sai do mesmo render no tamanho do projeto
+            motor.render(p, master, rascunho, qualidade_video, resolucao=resolucao if tipo in ("mp4", "video") else None)
 
             bitrate_audio = {"padrao": "192k", "alta": "256k", "compacta": "128k"}[qualidade]
 
@@ -170,7 +176,7 @@ def executar_exportacao(nome, job_id, rascunho=False, tipo="mp4", qualidade="pad
         estado_exportacao(job_id, status="concluido", progresso=100, mensagem="Exportação pronta", arquivo=saida,
                           pasta=os.path.dirname(saida), fim=time.time(),
                           nome_arquivo=os.path.basename(saida), tamanho=os.path.getsize(saida),
-                          tipo=tipo, qualidade=qualidade)
+                          tipo=tipo, qualidade=qualidade, resolucao=resolucao or "projeto")
     except Exception as e:
         estado_exportacao(job_id, status="falhou", mensagem="Falha na exportação", erro=str(e)[-1800:], fim=time.time())
     finally:
@@ -1324,6 +1330,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             rascunho = bool(opcoes.get("rascunho"))
             tipo = opcoes.get("tipo", "mp4")
             qualidade = opcoes.get("qualidade", "padrao")
+            resolucao = str(opcoes.get("resolucao") or "projeto").lower().rstrip("p").replace("4k", "2160")
             pasta_saida = str(opcoes.get("pasta_saida") or "").strip()
             if pasta_saida:
                 if not os.path.isabs(pasta_saida):
@@ -1338,20 +1345,26 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 return self._json(400, {"ok": False, "erro": "Tipo de exportação inválido."})
             if qualidade not in ("padrao", "alta", "compacta"):
                 return self._json(400, {"ok": False, "erro": "Qualidade de exportação inválida."})
+            if resolucao not in RESOLUCOES_EXPORT:
+                return self._json(400, {"ok": False, "erro": "Resolução de exportação inválida (use 2160, 1080, 720 ou 480)."})
             with _TRAVA_EXPORTACOES:
                 ativos = [x for x in _EXPORTACOES.values() if x.get("nome") == nome and x.get("status") in ("na_fila", "renderizando")]
                 if ativos:
                     ativo = ativos[0]
-                    mesma_opcao = ativo.get("tipo", "mp4") == tipo and ativo.get("qualidade", "padrao") == qualidade
+                    mesma_opcao = (ativo.get("tipo", "mp4") == tipo and ativo.get("qualidade", "padrao") == qualidade
+                                   and ativo.get("resolucao", "projeto") == resolucao)
                     if mesma_opcao:
                         return self._json(409, {"ok": False, "erro": "Já existe uma exportação com estas opções em andamento", "id": ativo.get("id")})
                     return self._json(409, {"ok": False, "erro": "Já existe uma exportação deste projeto com outras opções. Aguarde ela terminar antes de iniciar outra."})
                 job_id = uuid.uuid4().hex
                 _EXPORTACOES[job_id] = {"id": job_id, "nome": nome, "status": "na_fila",
                                         "mensagem": "Exportação na fila", "rascunho": rascunho,
-                                        "tipo": tipo, "qualidade": qualidade, "criado": time.time()}
+                                        "tipo": tipo, "qualidade": qualidade, "resolucao": resolucao, "criado": time.time()}
+            extra = {"pasta_saida": pasta_saida} if pasta_saida else {}
+            if resolucao != "projeto":
+                extra["resolucao"] = resolucao
             threading.Thread(target=executar_exportacao, args=(nome, job_id, rascunho, tipo, qualidade),
-                             kwargs={"pasta_saida": pasta_saida} if pasta_saida else {}, daemon=True).start()
+                             kwargs=extra, daemon=True).start()
             return self._json(202, {"ok": True, "id": job_id, "status": "na_fila"})
 
         if path.startswith("/api/salvar/"):
