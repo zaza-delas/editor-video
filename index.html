@@ -144,6 +144,7 @@ body.arrastando-div.lin, body.arrastando-div.lin * { cursor: row-resize !importa
 .prog-resumo { margin: 6px 0 0; padding: 6px 10px; background: #12141c; border: 1px solid #262a38; border-radius: 6px; color: #8d93a8; font-size: 11px; line-height: 1.5; white-space: pre-wrap; max-height: 140px; overflow: auto; }
 .prog-erro { max-height: 160px; overflow: auto; margin: 4px 0 0; padding: 8px 10px; background: #1a0f12; border: 1px solid #5a2a30; border-radius: 6px; color: #ffb4b4; font-size: 12px; white-space: pre-wrap; }
 .janela.prog footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; padding: 0; border: 0; }
+.imp-lista { margin: 4px 0 0; padding-left: 18px; font-size: 12px; color: var(--fraco); max-height: 120px; overflow: auto; }
 .janela.exp footer { display: flex; justify-content: flex-end; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--linha); }
 .janela .corpo { overflow-y: auto; padding: 10px 14px 16px; columns: 2 320px; column-gap: 24px; }
 .janela section { break-inside: avoid; margin-bottom: 12px; }
@@ -250,33 +251,33 @@ body.arrastando-div.lin, body.arrastando-div.lin * { cursor: row-resize !importa
 .regua i { position: absolute; bottom: 0; width: 1px; height: 5px; background: var(--linha); }
 .regua i.g { height: 10px; background: var(--fraco); }
 .pista { position: relative; margin-bottom: 4px; }
-.h-video { height: 50px; } .h-som { height: 34px; } .h-leg { height: 30px; } .h-sfx { height: 34px; } .h-balao { height: 26px; } .h-sobre { height: 40px; }
+.h-video { height: calc(50px * var(--ef, 1)); } .h-som { height: calc(34px * var(--ef, 1)); } .h-leg { height: calc(30px * var(--ef, 1)); } .h-sfx { height: calc(34px * var(--ef, 1)); } .h-balao { height: calc(26px * var(--ef, 1)); } .h-sobre { height: calc(40px * var(--ef, 1)); } /* --ef: Alt+roda na linha do tempo */
 .pista.alvo { outline: 1px dashed #ffffff55; outline-offset: -1px; border-radius: 5px; }
 .pista.vazia { background: repeating-linear-gradient(90deg, #ffffff08 0 12px, transparent 12px 24px); border-radius: 5px; }
 .b-sobre { background: #5a52c8; }
 .b-sobre .minis { position: absolute; inset: 0; display: flex; overflow: hidden; opacity: .6; pointer-events: none; }
-.b-sobre .minis div { flex: 0 0 auto; width: 25px; height: 44px; background-repeat: no-repeat; }
+.b-sobre .minis div { flex: 0 0 auto; width: calc(25px * var(--ef, 1)); height: calc(40px * var(--ef, 1) - 4px); background-repeat: no-repeat; }
 .bloco.b-sobre .rot { background: rgba(30, 24, 80, .75); left: 2px; right: auto; max-width: calc(100% - 4px); padding: 0 4px; border-radius: 3px; }
 .bloco { position: absolute; top: 0; bottom: 0; border-radius: 5px; overflow: hidden; cursor: grab; touch-action: none; font-size: 12px; border: 2px solid transparent; }
 .bloco.sel { border-color: #fff; z-index: 3; } /* acima do marcador de transição: a alça do selecionado ganha */
 .bloco .rot { position: absolute; left: 4px; top: 2px; right: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
 .b-video { background: #5b3fc4; }
-.b-video .minis { position: absolute; left: 0; right: 0; top: 0; height: 46px; display: flex; overflow: hidden; pointer-events: none; }
-.b-video .minis div { flex: 0 0 auto; width: 25px; height: 46px; background-repeat: no-repeat; }
+.b-video .minis { position: absolute; left: 0; right: 0; top: 0; height: calc(50px * var(--ef, 1) - 4px); display: flex; overflow: hidden; pointer-events: none; }
+.b-video .minis div { flex: 0 0 auto; width: calc(25px * var(--ef, 1)); height: calc(50px * var(--ef, 1) - 4px); background-repeat: no-repeat; }
 .b-video .rot { background: rgba(0, 0, 0, .55); left: 2px; right: auto; max-width: calc(100% - 4px); padding: 0 4px; border-radius: 3px; }
-.b-video svg.onda { position: absolute; left: 0; bottom: 0; height: 18px; width: 100%; pointer-events: none; }
+.b-video svg.onda { position: absolute; left: 0; bottom: 0; height: calc(18px * var(--ef, 1)); width: 100%; pointer-events: none; }
 .b-video svg.onda path { stroke: #c9b8ff; stroke-width: 1; }
 .b-leg { background: var(--c-texto); color: var(--c-texto-t); }
 .b-leg .rot { top: 5px; }
 .b-sfx { background: #1d5a45; color: var(--c-audio-t); }
 .b-som { background: #2f6326; color: #c4f2b0; }
-.b-som svg.onda { position: absolute; inset: 13px 0 0 0; width: 100%; height: 17px; pointer-events: none; }
+.b-som svg.onda { position: absolute; inset: 13px 0 0 0; width: 100%; height: calc(34px * var(--ef, 1) - 17px); pointer-events: none; }
 .b-som svg.onda path { stroke: #93e07a; stroke-width: 1; opacity: .9; }
 .b-som .rot, .b-sfx .rot { top: 1px; font-size: 11px; }
 .b-sfx.fala { background: #2f6326; box-shadow: inset 3px 0 0 #ffb547; } /* som separado de um vídeo */
 .bloco .elo { display: inline-block; font-size: 10px; padding: 0 4px; border-radius: 3px; background: #ffb547; color: #2a1a00; font-weight: 600; margin-right: 4px; }
 .pista.solta { outline: 2px dashed #2d7ff9; outline-offset: -2px; border-radius: 5px; background-color: #2d7ff91a; }
-.b-sfx svg.onda { position: absolute; inset: 14px 0 0 0; width: 100%; height: 18px; pointer-events: none; }
+.b-sfx svg.onda { position: absolute; inset: 14px 0 0 0; width: 100%; height: calc(34px * var(--ef, 1) - 16px); pointer-events: none; }
 .b-sfx svg.onda path { stroke: var(--c-audio-t); stroke-width: 1; opacity: .7; }
 .b-balao { background: var(--c-balao); }
 .b-balao .rot { top: 3px; }
@@ -498,6 +499,19 @@ input[type=range].trilha::-moz-range-thumb { width: 11px; height: 11px; border-r
   -webkit-text-stroke: var(--contorno-pt, 9px) #000;
 }
 
+/* Texto livre (v7.46: texto do Premiere): o MEIO do texto fica em (--leg-x, --leg-y), sem quebrar linha sozinho
+   (a quebra é a do texto), como o gerador Text do Premiere. Peso: --peso-en (700 = negrito). */
+.legenda.livre .en {
+  bottom: auto;
+  top: var(--leg-y, 540px);
+  left: var(--leg-x, 50%);
+  transform: translate(-50%, -50%);
+  width: auto;
+  white-space: pre;
+  text-wrap: nowrap;
+  font-weight: var(--peso-en, 700);
+}
+
 /* Balão (título fixo no topo) */
 .balao {
   position: absolute;
@@ -639,9 +653,10 @@ button.perigo:hover:not(:disabled) { color: #fff; border-color: #b45467; backgro
     <select id="pc-export-tipo" hidden aria-label="Formato da exportação" style="width:128px">
       <option value="mp4">Vídeo + áudio</option><option value="video">Só vídeo</option><option value="audio">Só áudio</option><option value="legendas">Legendas SRT</option><option value="xml">Premiere (XML)</option>
     </select>
-    <select id="pc-export-qualidade" hidden aria-label="Qualidade da exportação" style="width:92px">
-      <option value="padrao">Padrão</option><option value="alta">Alta</option><option value="compacta">Compacta</option>
+    <select id="pc-export-resolucao" hidden aria-label="Resolução da exportação" style="width:92px">
+      <option value="projeto">Do projeto</option><option value="2160">4K</option><option value="1080">1080p</option><option value="720">720p</option><option value="480">480p</option>
     </select>
+    <select id="pc-export-balanco" hidden aria-label="Movimento do mascote no Premiere"><option value="keyframes">Keyframes</option><option value="aninhado">Aninhado</option><option value="sem">Sem</option></select>
     <button id="pc-exportar" class="principal" hidden>Exportar</button>
     <button id="bt-midia" title="Adicionar mídia do computador (Ctrl+O)"><svg style="width:16px;height:16px;vertical-align:-3px;stroke:currentColor;fill:none;stroke-width:2"><use href="#i-midia"/></svg> Mídia</button>
     <input type="file" id="arq-midia" accept="video/*,audio/*,image/*" multiple hidden>
@@ -701,8 +716,8 @@ button.perigo:hover:not(:disabled) { color: #fff; border-color: #b45467; backgro
       <button class="icone" id="bt-ima" title="Ímã (S): ligado = tudo grudado; desligado = arrastar deixa vazio"><svg><use href="#i-ima"/></svg></button>
       <button class="icone" id="bt-varios" title="Selecionar vários (ou Ctrl/Shift + clique)"><svg><use href="#i-varios"/></svg></button>
       <div class="zoom">
-        <button class="icone" id="bt-zmenos" title="Afastar (-)"><svg><use href="#i-menos"/></svg></button>
-        <input type="range" id="zoom" min="20" max="300" value="90" aria-label="Zoom da linha do tempo">
+        <button class="icone" id="bt-zmenos" title="Afastar (-) · Ctrl+roda do mouse: zoom no ponto do mouse · Alt+roda: altura das faixas"><svg><use href="#i-menos"/></svg></button>
+        <input type="range" id="zoom" min="2.9957" max="5.7038" step="any" value="4.4998" aria-label="Zoom da linha do tempo">
         <button class="icone" id="bt-zmais" title="Aproximar (=)"><svg><use href="#i-mais"/></svg></button>
       </div>
     </div>
@@ -744,6 +759,7 @@ const LISTA = { trecho: () => P.trechos, legenda: () => P.legendas, sfx: () => P
 function selecionados() { if (!sel) return []; if (multi.length > 1) return multi.map((i) => ({ tipo: sel.tipo, i })); return [sel]; }
 function itemDe(s) { return s.tipo === 'balao' ? P.balao : LISTA[s.tipo]()[s.i]; }
 let pxs = 90;
+let escFaixa = (() => { try { const v = +localStorage.getItem('kbeditor:faixa'); return v >= 0.6 && v <= 2.5 ? v : 1; } catch (e) { return 1; } })(); // altura das faixas (Alt+roda)
 // ímã (como o magnetic timeline): ligado = trechos do V1 sempre grudados; desligado = arrastar deixa vazio ("antes")
 let imaLigado = (() => { try { return localStorage.getItem('kbeditor:ima') !== '0'; } catch (e) { return true; } })();
 let abaSons = 'midia'; // abas do painel da esquerda: midia (Project/Source), texto, efeitos
@@ -779,7 +795,9 @@ function validarSel() {
 }
 
 // ---------- linha do tempo ----------
-function durBase(t) { return (M[t.midia] || {}).tipo === 'imagem' || t.ate == null ? (t.duracao || 1) : (t.ate - (t.de || 0)); } // ate vazio: imagem que ainda não carregou
+// v7.46: velocidade (0.5 = câmera lenta: o trecho dura o dobro na timeline). Imagem não tem.
+function velDe(o) { const v = +(o && o.velocidade) || 1; return (M[o.midia] || {}).tipo === 'imagem' || !(v >= 0.05 && v <= 20) ? 1 : v; }
+function durBase(t) { return (M[t.midia] || {}).tipo === 'imagem' || t.ate == null ? (t.duracao || 1) : (t.ate - (t.de || 0)) / velDe(t); } // ate vazio: imagem que ainda não carregou
 function durCong(t) { return t.congelar && (M[t.midia] || {}).tipo !== 'imagem' ? Math.max(0, +t.congelar.dur || 0) : 0; }
 // v7.23: o congelar (último quadro parado) conta na duração do trecho; base = parte que anda
 function durTrecho(t) { return durBase(t) + durCong(t); }
@@ -806,7 +824,7 @@ function durSfx(s) { // som sem duracao: até 12 s (a cópia leve do áudio tem 
   const m = M[s.midia] || {}, tot = m.duracao || (s.duracao ? (s.inicio || 0) + s.duracao : 1);
   return Math.max(0.05, Math.min(s.duracao || 99, (s.duracao || m.tipo === 'video' ? tot : Math.min(tot, 12)) - (s.inicio || 0)));
 }
-function durSobre(o) { return (M[o.midia] || {}).tipo === 'imagem' || o.ate == null ? (o.duracao || 2) : (o.ate - (o.de || 0)); }
+function durSobre(o) { return (M[o.midia] || {}).tipo === 'imagem' || o.ate == null ? (o.duracao || 2) : (o.ate - (o.de || 0)) / velDe(o); }
 // The proxy map only describes encoded preview ranges; it is not the source duration.
 function segmentoCompleto(m) {
   const dur = Number(m && m.duracao);
@@ -1073,11 +1091,13 @@ function agendarBuf(nome, quando, offset, dur, vol, fx) {
   const nr = fx ? Math.min(1, fx.nr || 0) : 0;
   if (nr > 0 && !bufsNR[nome]) prepararRuido(nome);
   const partes = nr > 0 && bufsNR[nome] ? [[b, 1 - nr, offset], [bufsNR[nome], nr, offset + RNN_ATRASO]] : [[b, 1, offset]];
+  const vl = (fx && fx.vel) || 1; // v7.46: velocidade (na prévia o tom muda junto; o vídeo final mantém o tom)
   for (const [buf, ganho, off] of partes) {
     if (ganho <= 0) continue;
     const s = actx.createBufferSource(), gg = actx.createGain(); s.buffer = buf; gg.gain.value = ganho;
+    if (vl !== 1) s.playbackRate.value = vl;
     s.connect(gg).connect(g);
-    s.start(quando, Math.max(0, off), dur); fontes.push(s);
+    s.start(quando, Math.max(0, off), dur * vl); fontes.push(s);
     s.onended = () => { fontes = fontes.filter((x) => x !== s); };
   }
 }
@@ -1113,16 +1133,16 @@ function somDe(nome, faixa) {
   return nome;
 }
 function agendarFonte(nome, chave, quando, srcIni, dur, vol, fx) { // srcIni = segundo do arquivo original; vídeo passa pelo mapa da cópia leve
-  const m = M[nome] || {};
+  const m = M[nome] || {}, vl = (fx && fx.vel) || 1; // dur = tempo na timeline; com velocidade o arquivo anda vl x mais (v7.46)
   if (m.tipo !== 'video' || !m.mapa || chave !== nome) return agendarBuf(chave, quando, srcIni, dur, vol, fx); // chave != nome: som do original/faixa, tempo do arquivo
   let ini = 0, voltas = 0;
   while (ini < dur - 0.005 && voltas++ < 100) { // "< s.b - 0.002": no fim exato de um pedaço o arredondamento achava o mesmo pedaço
-    const src = srcIni + ini, seg = m.mapa.find((x) => src >= x.a - 0.005 && src < x.b - 0.002);
+    const src = srcIni + ini * vl, seg = m.mapa.find((x) => src >= x.a - 0.005 && src < x.b - 0.002);
     if (!seg) { // v7.35: buraco na cópia leve: pula até o próximo pedaço (antes parava e o resto do trecho ficava mudo)
       const prox = m.mapa.filter((x) => x.a > src).sort((x, y) => x.a - y.a)[0]; if (!prox) break;
-      ini += prox.a - src; continue;
+      ini += (prox.a - src) / vl; continue;
     }
-    const d = Math.min(dur - ini, seg.b - src);
+    const d = Math.min(dur - ini, (seg.b - src) / vl);
     agendarBuf(chave, quando + ini, seg.o + (src - seg.a), d, vol, fx); ini += d;
   }
 }
@@ -1178,7 +1198,7 @@ function agendarTudo() {
     const ini = Math.max(x.ini, T0), fxs = t.faixas && t.faixas.length ? t.faixas : [{ faixa: 0 }], chs = fxs.map((f) => somDe(t.midia, f.faixa));
     // cada faixa com o seu som quando dá; se todas caem no mesmo som (cópia leve já misturada), toca uma vez
     const lista = new Set(chs).size === chs.length ? fxs.map((f, j) => [chs[j], (t.volume ?? 1) * (f.volume ?? 1)]) : [[chs[0], t.volume ?? 1]];
-    for (const [ch, vol] of lista) agendarFonte(t.midia, ch, ctx0 + (ini - T0), x.de + (ini - x.ini), fimSom - ini, vol, { ...fxDe(t), bus: busVoz });
+    for (const [ch, vol] of lista) agendarFonte(t.midia, ch, ctx0 + (ini - T0), x.de + (ini - x.ini) * velDe(t), fimSom - ini, vol, { ...fxDe(t), bus: busVoz, vel: velDe(t) });
   }
   const juntos = new Set(); // som separado (v7.25) de um trecho com 2 faixas: na cópia leve misturada toca uma vez só
   for (const s of P.sfx) {
@@ -1192,7 +1212,7 @@ function agendarTudo() {
     const m = M[o.midia] || {}; if (o.desativado || o.mudo || m.tipo !== 'video' || pistaOculta('sobre', o.pista || 0) || pistaMuda('asob', o.pista || 0)) continue;
     const d = durSobre(o); if (o.em + d <= T0) continue;
     const ini = Math.max(o.em, T0);
-    agendarFonte(o.midia, somDe(o.midia, ((o.faixas || [])[0] || {}).faixa), ctx0 + (ini - T0), (o.de || 0) + (ini - o.em), o.em + d - ini, o.volume ?? 1, { ...fxDe(o), bus: busEfx });
+    agendarFonte(o.midia, somDe(o.midia, ((o.faixas || [])[0] || {}).faixa), ctx0 + (ini - T0), (o.de || 0) + (ini - o.em) * velDe(o), o.em + d - ini, o.volume ?? 1, { ...fxDe(o), bus: busEfx, vel: velDe(o) });
   }
   agendarMusica(L);
   chaveSom = JSON.stringify([P.trechos, P.sfx, P.sobre, P.musica]);
@@ -1243,15 +1263,32 @@ function empilhado(el, W, H) { // mesmo recorte do render (empilhar_filtro): cad
   });
   return cvEmp;
 }
-function desenharMidia(g, el, encaixe, zoom, foco) { // foco (v7.23): ponto que fica parado no zoom (fração do quadro)
+function desenharMidia(g, el, encaixe, zoom, foco, cena) { // foco (v7.23): ponto que fica parado no zoom (fração do quadro)
   if (el._emp) el = empilhado(el, cv.width, cv.height);
   const W = cv.width, H = cv.height, iw = el.videoWidth || el.naturalWidth || el.width, ih = el.videoHeight || el.naturalHeight || el.height;
   if (!iw) return;
   const z = zoom || 1, fx = foco ? foco.x * W : W / 2, fy = foco ? foco.y * H : H / 2;
   const cobrir = Math.max(W / iw, H / ih), conter = Math.min(W / iw, H / ih);
-  const pinta = (s, zz) => { const w = iw * s, h = ih * s; g.drawImage(el, fx + zz * ((W - w) / 2 - fx), fy + zz * ((H - h) / 2 - fy), w * zz, h * zz); };
-  if (encaixe === 'borrado') { g.save(); if (FILTRO_OK) g.filter = (g.filter && g.filter !== 'none' ? g.filter + ' ' : '') + 'blur(20px) brightness(0.92)'; pinta(cobrir * 1.05, 1); g.restore(); pinta(conter, z); }
-  else if (encaixe === 'conter') pinta(conter, z); else pinta(cobrir, z);
+  const pinta = (s, zz, cz) => {
+    const w = iw * s, h = ih * s, x = fx + zz * ((W - w) / 2 - fx), y = fy + zz * ((H - h) / 2 - fy), ww = w * zz, hh = h * zz;
+    if (!cz) return g.drawImage(el, x, y, ww, hh);
+    // v7.46: zoom dentro da moldura (Transform do Premiere): a caixa fica no lugar, a imagem cresce em volta do ponto x, y
+    const px = x + cz.x * ww, py = y + cz.y * hh;
+    g.save(); g.beginPath(); g.rect(x, y, ww, hh); g.clip();
+    g.drawImage(el, px - cz.z * (px - x), py - cz.z * (py - y), ww * cz.z, hh * cz.z); g.restore();
+  };
+  if (encaixe === 'borrado') { g.save(); if (FILTRO_OK) g.filter = (g.filter && g.filter !== 'none' ? g.filter + ' ' : '') + 'blur(20px) brightness(0.92)'; pinta(cobrir * 1.05, 1); g.restore(); pinta(conter, z, cena); }
+  else if (encaixe === 'conter') pinta(conter, z, cena); else pinta(cobrir, z);
+}
+function cenaEm(o, u) { // v7.46: zoom_cena no segundo u do trecho (chaves em linha reta, como o render e o Premiere)
+  let zc = o && o.zoom_cena; if (typeof zc === 'number') zc = { zoom: zc }; if (!zc) return null;
+  const ch = (zc.chaves || []).filter((c) => Array.isArray(c) && c.length >= 4).sort((a, b) => a[0] - b[0]);
+  if (ch.length >= 2) {
+    let k = 0; while (k < ch.length - 2 && u > ch[k + 1][0]) k++;
+    const a = ch[k], b = ch[k + 1], w = b[0] > a[0] ? cl01((u - a[0]) / (b[0] - a[0])) : 1;
+    return { z: a[1] + (b[1] - a[1]) * w, x: a[2] + (b[2] - a[2]) * w, y: a[3] + (b[3] - a[3]) * w };
+  }
+  const z = +zc.zoom || 1; return Math.abs(z - 1) < 1e-4 ? null : { z, x: zc.x ?? 0.5, y: zc.y ?? 0.5 };
 }
 function foraDaCopia(g = cx) {
   g.fillStyle = '#000'; g.fillRect(0, 0, cv.width, cv.height); g.fillStyle = '#8a8a96';
@@ -1392,12 +1429,13 @@ function subtrair(g, r, gg, b) { // x - c = 1 - ((1 - x) + c): inverte, soma, in
   const cheio = (st) => { g.fillStyle = st; g.fillRect(-4 * cv.width, -4 * cv.height, 9 * cv.width, 9 * cv.height); };
   g.globalCompositeOperation = 'difference'; cheio('#fff'); g.globalCompositeOperation = 'lighter'; cheio(`rgb(${r},${gg},${b})`); g.globalCompositeOperation = 'difference'; cheio('#fff');
 }
-function pintaComCor(g, el, o, encaixe, zoom, foco) { // espelhar + cor (eq + temperatura como no render) + encaixe
+function pintaComCor(g, el, o, encaixe, zoom, foco, u = 0) { // espelhar + cor (eq + temperatura como no render) + encaixe
   const cor = corDe(o);
   g.save();
   const fc = filtroCanvas(cor); if (fc) g.filter = fc;
-  if (o.espelhar) { g.translate(cv.width, 0); g.scale(-1, 1); if (foco) foco = { x: 1 - foco.x, y: foco.y }; }
-  desenharMidia(g, el, encaixe, zoom, foco);
+  let cz = cenaEm(o, u);
+  if (o.espelhar) { g.translate(cv.width, 0); g.scale(-1, 1); if (foco) foco = { x: 1 - foco.x, y: foco.y }; if (cz) cz = { ...cz, x: 1 - cz.x }; }
+  desenharMidia(g, el, encaixe, zoom, foco, cz);
   g.restore();
   if (!cor) return;
   g.save(); g.filter = 'none';
@@ -1409,10 +1447,11 @@ function pintaComCor(g, el, o, encaixe, zoom, foco) { // espelhar + cor (eq + te
   g.restore();
 }
 let usados = new Set();
-function usar(el, pt, parado) { // sincroniza um <video> com o tempo pt da cópia leve
+function usar(el, pt, parado, vel = 1) { // sincroniza um <video> com o tempo pt da cópia leve (vel: velocidade do clipe, v7.46)
   if (!(el instanceof HTMLVideoElement)) return;
   usados.add(el);
   const anda = tocando && !parado;
+  if (Math.abs((el.playbackRate || 1) - vel) > 1e-3) try { el.playbackRate = vel; } catch (e) {}
   if (Math.abs(el.currentTime - pt) > (anda ? 0.15 : 0.02)) el.currentTime = pt;
   if (anda && el.paused) el.play().catch(() => {});
   if (!anda && !el.paused) el.pause();
@@ -1423,21 +1462,21 @@ function pintarTrecho(g, x, u, el, tempo) { // um trecho no tempo local u (u < 0
   const t = x.t, m = M[t.midia] || {}, W = cv.width, H = cv.height;
   if (!el) return;
   if (m.tipo === 'video') {
-    const ult = x.de + x.base - 1 / FPS, parado = u >= x.base, src = parado ? ult : x.de + u;
+    const vl = velDe(t), ult = x.de + x.base * vl - 1 / FPS, parado = u >= x.base, src = parado ? ult : x.de + u * vl;
     let pt = proxyT(t.midia, src); if (pt == null) pt = proxyT(t.midia, Math.min(Math.max(src, x.de), ult));
     if (pt == null) { foraDaCopia(g); return; }
-    usar(el, pt, parado);
+    usar(el, pt, parado, vl);
   }
   const n = nCam(t.midia), fx = efeitosEm(tempo), camOk = (f) => n > 1 && f.camera != null && f.camera >= 0 && f.camera < n;
   g.save();
   for (const f of fx) if (!camOk(f)) for (const z of geoEfeito(f, tempo, W, H)) zoomEm(g, ...z);
-  if (n < 2) { for (const z of geoTrecho(x, u, W, H)) zoomEm(g, ...z); pintaComCor(g, el, t, t.encaixe, t.zoom, t.foco); }
+  if (n < 2) { for (const z of geoTrecho(x, u, W, H)) zoomEm(g, ...z); pintaComCor(g, el, t, t.encaixe, t.zoom, t.foco, u); }
   else for (let i = 0; i < n; i++) { // OmeTV empilhado: movimento, balanço e efeito com câmera agem em cada faixa
     const [y0, y1] = faixaCam(i, n, H);
     g.save(); g.beginPath(); g.rect(0, y0, W, y1 - y0); g.clip();
     for (const z of geoTrecho(x, u, W, H, (y0 + y1) / 2)) zoomEm(g, ...z);
     for (const f of fx) if (camOk(f) && f.camera === i) for (const z of geoEfeito(f, tempo, W, H)) zoomEm(g, ...z);
-    pintaComCor(g, el, t, t.encaixe, t.zoom, t.foco);
+    pintaComCor(g, el, t, t.encaixe, t.zoom, t.foco, u);
     g.restore();
   }
   g.restore();
@@ -1819,12 +1858,12 @@ function camadasFx(tempo) { // fx novos na camada (P.efeitos com de/ate): pegam 
   const sig = glLento ? [tempo, JSON.stringify(P), [...usados].map((e) => (e.currentTime || 0).toFixed(3) + ':' + (e.readyState || 0)).join(',')].join('|') : null;
   lista.forEach((f, j) => aplicarFxLista(cx, [f], { t: tempo - f.de, dur: f.ate - f.de, q, sig: sig && sig + '|c' + j }));
 }
-const VL = { y: '--leg-y', largura: '--leg-largura', tam_en: '--tam-en', tam_pt: '--tam-pt', cor_en: '--cor-en', cor_pt: '--cor-pt', contorno_en: '--contorno-en', contorno_pt: '--contorno-pt', espaco: '--leg-espaco', fonte_en: '--fonte-en', fonte_pt: '--fonte-pt' };
+const VL = { y: '--leg-y', largura: '--leg-largura', tam_en: '--tam-en', tam_pt: '--tam-pt', cor_en: '--cor-en', cor_pt: '--cor-pt', contorno_en: '--contorno-en', contorno_pt: '--contorno-pt', espaco: '--leg-espaco', fonte_en: '--fonte-en', fonte_pt: '--fonte-pt', x: '--leg-x', peso_en: '--peso-en' };
 const VB = { y: '--balao-y', largura: '--balao-largura', tam: '--balao-tam', fundo: '--balao-fundo', cor: '--balao-cor', fonte: '--balao-fonte' };
 const FONTES = ['Montserrat', 'Poppins', 'Oswald', 'Anton', 'Bebas Neue', 'Bangers', 'Luckiest Guy', 'Archivo Black', 'Lilita One', 'Permanent Marker',
   // v7.26: pack de fontes (serifa de vídeo-ensaio, condensadas, arredondadas, manuscritas)
   'Playfair Display', 'DM Serif Display', 'Abril Fatface', 'Merriweather', 'Lora', 'Cormorant', 'Roboto Condensed', 'Barlow Condensed', 'Archivo Narrow', 'Teko', 'Rubik', 'Nunito', 'Kanit', 'Caveat', 'Pacifico'];
-function cssVars(est, mapa) { return Object.entries(est || {}).filter(([k]) => mapa[k]).map(([k, v]) => `${mapa[k]}:${k.startsWith('fonte') ? `'${String(v).replace(/['"]/g, '')}'` : typeof v === 'number' ? v + 'px' : v}`).join(';'); }
+function cssVars(est, mapa) { return Object.entries(est || {}).filter(([k]) => mapa[k]).map(([k, v]) => `${mapa[k]}:${k.startsWith('fonte') ? `'${String(v).replace(/['"]/g, '')}'` : typeof v === 'number' && k !== 'peso_en' ? v + 'px' : v}`).join(';'); }
 let textoAtual = null;
 /* palavra a palavra (v7.23): cada palavra aparece com fade + desfoque de 0,12 s, espalhadas nos primeiros
    70% do item (no máximo 0,35 s por palavra); com EN e PT, palavra i de cada linha no mesmo passo proporcional */
@@ -1845,7 +1884,8 @@ function desenharTextos(tempo) {
     const soPt = ({ ...(P.estilo.legenda || {}), ...(l.estilo || {}) }).so_pt, tpt = soPt ? (l.pt || l.en) : l.pt;
     const ten = l.en && !soPt ? l.en : '';
     const [hen, hpt] = animado(l, P.estilo.legenda) ? palavrasAnim([ten, tpt], q(l.de), q(l.ate), tq) : [esc(ten), esc(tpt)];
-    h += `<div class="legenda" style="${st}">${ten ? `<div class="en">${hen}</div>` : ''}${tpt ? `<div class="pt">${hpt}</div>` : ''}</div>`;
+    const livre = ({ ...(P.estilo.legenda || {}), ...(l.estilo || {}) }).livre; // v7.46: texto do Premiere (meio em x,y)
+    h += `<div class="legenda${livre ? ' livre' : ''}" style="${st}">${ten ? `<div class="en">${hen}</div>` : ''}${tpt ? `<div class="pt">${hpt}</div>` : ''}</div>`;
   }
   const b = P.balao;
   if (b && b.texto && !b.desativado && !pistaOculta('balao', 0) && q(b.de || 0) <= tq && tq < q(b.ate ?? 3.5)) {
@@ -1996,7 +2036,7 @@ function desenharSobre() {
   const lista = P.sobre.filter((o) => !o.desativado && !pistaOculta('sobre', o.pista || 0) && o.em <= T && T < o.em + durSobre(o)).sort((a, b) => (a.pista || 0) - (b.pista || 0));
   const prep = (o) => { // sincroniza e devolve o elemento (ou null)
     const m = M[o.midia] || {}, el = elsS[o.midia]; if (!el) return null;
-    if (m.tipo === 'video') { const pt = proxyT(o.midia, (o.de || 0) + (T - o.em)); if (pt == null) return null; usar(el, pt, false); }
+    if (m.tipo === 'video') { const vl = velDe(o), pt = proxyT(o.midia, (o.de || 0) + (T - o.em) * vl); if (pt == null) return null; usar(el, pt, false, vl); }
     return (el.videoWidth || el.naturalWidth) ? el : null;
   };
   const div = lista.find((o) => METADES[o.metade]);
@@ -2078,16 +2118,16 @@ function classeMini(nome, m) {
   if (!estiloMinis) { estiloMinis = document.createElement('style'); document.head.appendChild(estiloMinis); }
   const cls = c ? c.cls : 'mn' + Object.keys(classesMini).length;
   classesMini[nome] = { cls, src: m.mini.src, n: m.mini.n };
-  estiloMinis.textContent = Object.values(classesMini).map((k) => `.${k.cls}{background-image:url(${k.src});background-size:${k.n * 25}px 100%}`).join('\n');
+  estiloMinis.textContent = Object.values(classesMini).map((k) => `.${k.cls}{background-image:url(${k.src});background-size:calc(${k.n} * 25px * var(--ef, 1)) 100%}`).join('\n');
   return cls;
 }
 function minis(t, x, w) {
   const m = M[t.midia]; if (!m || !m.mini) return '';
-  const tw = 25, n = Math.ceil(w / tw), maxOff = x.base != null ? x.base - 1 / FPS : 1e9, cls = classeMini(t.midia, m); let h = ''; // congelado repete o último quadro
+  const tw = 25 * escFaixa, n = Math.ceil(w / tw), maxOff = x.base != null ? x.base - 1 / FPS : 1e9, cls = classeMini(t.midia, m); let h = ''; // congelado repete o último quadro
   for (let i = 0; i < n; i++) {
-    const pt = proxyT(t.midia, x.de + Math.min(maxOff, (i * tw + tw / 2) / pxs)); if (pt == null) { h += '<div style="width:25px"></div>'; continue; }
+    const pt = proxyT(t.midia, x.de + Math.min(maxOff, (i * tw + tw / 2) / pxs)); if (pt == null) { h += '<div></div>'; continue; }
     const idx = Math.min(m.mini.n - 1, Math.floor(pt * m.mini.por_seg));
-    h += `<div class="${cls}" style="background-position:-${idx * tw}px 0"></div>`;
+    h += `<div class="${cls}" style="background-position:-${(idx * tw).toFixed(2)}px 0"></div>`;
   }
   return `<div class="minis">${h}</div>`;
 }
@@ -2097,7 +2137,7 @@ function desenharTimeline() {
   const L = linha(), tr = $('trilho');
   if (largRolagem == null) largRolagem = $('rolagem').clientWidth; // ler clientWidth aqui forçava o layout da linha do tempo inteira a cada redesenho
   tr.style.width = Math.max(L.total * pxs + 120, largRolagem) + 'px';
-  const passo = pxs >= 120 ? 0.5 : pxs >= 50 ? 1 : pxs >= 25 ? 2 : 5;
+  const passo = pxs >= 120 ? 0.5 : pxs >= 50 ? 1 : pxs >= 25 ? 2 : pxs >= 10 ? 5 : pxs >= 5 ? 10 : pxs >= 1.7 ? 30 : pxs >= 0.85 ? 60 : pxs >= 0.34 ? 150 : 300;
   let regua = '';
   for (let i = 0; i * passo <= L.total + 1e-6; i++) {
     const s = i * passo, grande = Math.abs(s - Math.round(s)) < 1e-6 && (Math.round(s) % (passo >= 2 ? passo : 1) === 0);
@@ -2282,7 +2322,8 @@ $('trilho').addEventListener('pointerdown', (e) => {
   const faixaItem = som ? (tipo === 'trecho' ? ['a1', 0] : tipo === 'sobre' ? ['asob', (P.sobre[i] || {}).pista || 0] : null) : tipoPistaItem({ tipo, i });
   if (faixaItem && pistaBloqueada(faixaItem[0], faixaItem[1])) { e.preventDefault(); aviso('Faixa bloqueada: desbloqueie pelo cabeçalho para editar'); return; }
   if (!som && itemPistaBloqueada({ tipo, i })) { e.preventDefault(); aviso('Faixa bloqueada: desbloqueie pelo cabeçalho para editar'); return; }
-  arr = { modo: alca || 'mover', tipo, i, som, add: e.ctrlKey || e.metaKey || e.shiftKey || modoVarios, x0: e.clientX, antes: JSON.stringify(P), base: clone(P), mexeu: false };
+  arr = { modo: alca || 'mover', tipo, i, som, add: e.ctrlKey || e.metaKey || e.shiftKey || modoVarios, x0: e.clientX, y0: e.clientY, antes: JSON.stringify(P), base: clone(P), mexeu: false,
+    proprio: intervalo({ tipo, i }) || [] }; // pontas do item na origem: não atraem o ímã (a borda grudava 8 px e pulava)
   $('trilho').setPointerCapture(e.pointerId);
 });
 $('trilho').addEventListener('pointermove', (e) => {
@@ -2293,7 +2334,7 @@ $('trilho').addEventListener('pointermove', (e) => {
     arr.mexeu = true; parar(); mostrarSelecaoArea(e.clientX, e.clientY); return;
   }
   if (arr.modo === 'colocar') { if (Math.hypot(e.clientX - arr.x0, e.clientY - arr.y0) > 8) arr.mexeu = true; return; }
-  if (!arr.mexeu && Math.abs(e.clientX - arr.x0) < 4) return;
+  if (!arr.mexeu && (arr.modo === 'mover' ? Math.hypot(e.clientX - arr.x0, arr.som ? 0 : e.clientY - arr.y0) < 4 : e.clientX === arr.x0)) return;
   if (!arr.mexeu) {
     multi = [];
     if (arr.modo === 'mover' && !arr.som) { // v7.27: faixa "+ nova" pra soltar e criar faixa
@@ -2366,6 +2407,11 @@ function soltar(e) {
     else if (a.tipo === 'trecho' && sel && sel.tipo === 'sobre') aviso('Clipe movido para uma nova faixa de vídeo');
     if (a.virar === 'trecho' && sel && sel.tipo === 'trecho') aviso('Entrou no vídeo');
     if (a.tipo === 'sobre' && sel && sel.tipo === 'sobre') compactar('sobre');
+    if (a.obj) { // V1 -> V2 (e volta) troca a lista e o índice do item: a seleção segue o próprio objeto
+      const tp = ['trecho', 'sobre', 'legenda', 'sfx', 'efeito'].find((k) => LISTA[k]().includes(a.obj));
+      if (tp) sel = { tipo: tp, i: LISTA[tp]().indexOf(a.obj) }; else if (a.obj === P.balao) sel = { tipo: 'balao', i: 0 };
+      multi = [];
+    }
     confirmar(a.antes); tudo(); return;
   }
   // clique: seleciona; se a agulha estiver fora do item, leva ela pro começo dele
@@ -2409,7 +2455,9 @@ function intervalo(s) {
 }
 function aplicarArraste(dt) {
   const B = arr.base; P = clone(B); guiaT = null;
-  const pts = pontosIma({ tipo: arr.tipo, i: arr.i }), total = 1e6; // v7.33: sem parede no fim: arrastar pra direita aumenta a sequência
+  arr.sobreposicaoV1 = false; // aviso vale só pro quadro final (antes ficava de um quadro do meio do arraste)
+  const proprio = arr.proprio || [], longe = (p) => !proprio.some((x) => Math.abs(x - p) < 1e-3);
+  const pts = pontosIma({ tipo: arr.tipo, i: arr.i }).filter(longe), total = 1e6; // v7.33: sem parede no fim: arrastar pra direita aumenta a sequência
   const comIma = (t) => { const m = ima(t, pts); if (m != null) { guiaT = m; return m; } return t; };
   if (arr.tipo === 'legenda') {
     const g = P.legendas[arr.i], d = g.ate - g.de;
@@ -2466,10 +2514,10 @@ function aplicarArraste(dt) {
     else if (arr.modo === 'ini') {
       const d0 = durSobre(o); let delta = comIma(o.em + dt) - o.em;
       delta = Math.min(Math.max(delta, img ? -o.em : Math.max(-(o.de || 0), -o.em)), d0 - 0.1);
-      o.em = r3(o.em + delta); if (img) o.duracao = r3(d0 - delta); else o.de = r3((o.de || 0) + delta);
+      o.em = r3(o.em + delta); if (img) o.duracao = r3(d0 - delta); else o.de = r3((o.de || 0) + delta * velDe(o));
     } else {
       let fim = comIma(o.em + durSobre(o) + dt) - o.em;
-      if (img) o.duracao = r3(Math.max(0.1, fim)); else o.ate = r3(Math.max(Math.min((o.de || 0) + fim, m.duracao || 1e9), (o.de || 0) + 0.1));
+      if (img) o.duracao = r3(Math.max(0.1, fim)); else o.ate = r3(Math.max(Math.min((o.de || 0) + fim * velDe(o), m.duracao || 1e9), (o.de || 0) + 0.1));
     }
     sel = { tipo: 'sobre', i: arr.i };
   } else if (arr.tipo === 'balao') {
@@ -2489,7 +2537,7 @@ function aplicarArraste(dt) {
     (P.efeitos || []).forEach((f) => pts.push(f.de, f.ate));
     let ini = Math.max(0, x0.ini + dt);
     if (imaLigado) {
-      const mi = ima(ini, pts), mf = ima(ini + x0.dur, pts);
+      const ptsF = pts.filter(longe), mi = ima(ini, ptsF), mf = ima(ini + x0.dur, ptsF);
       if (mi != null) { ini = mi; guiaT = mi; }
       else if (mf != null) { ini = mf - x0.dur; guiaT = mf; }
     }
@@ -2551,8 +2599,8 @@ function aplicarArraste(dt) {
   } else if (arr.tipo === 'trecho') {
     const t = P.trechos[arr.i], m = M[t.midia] || {};
     if (m.tipo === 'imagem') { if (arr.modo === 'fim') t.duracao = r3(Math.max(0.1, (t.duracao || 1) + dt)); }
-    else if (arr.modo === 'ini') t.de = r3(Math.min(Math.max(0, t.de + dt), t.ate - 0.1));
-    else { const x = estrutura(P.trechos)[arr.i], cg = durCong(t); let ate = t.ate + dt; const fimTl = comIma(x.ini + (ate - t.de) + cg); ate = t.de + (fimTl - x.ini - cg); t.ate = r3(Math.max(Math.min(ate, m.duracao || 1e9), t.de + 0.1)); }
+    else if (arr.modo === 'ini') t.de = r3(Math.min(Math.max(0, t.de + dt * velDe(t)), t.ate - 0.1));
+    else { const x = estrutura(P.trechos)[arr.i], cg = durCong(t), vl = velDe(t); let ate = t.ate + dt * vl; const fimTl = comIma(x.ini + (ate - t.de) / vl + cg); ate = t.de + (fimTl - x.ini - cg) * vl; t.ate = r3(Math.max(Math.min(ate, m.duracao || 1e9), t.de + 0.1)); }
     if (!imaLigado) { // ímã desligado: aparar deixa vazio no lugar (o resto não anda)
       const b0 = B.trechos[arr.i], L0 = estrutura(B.trechos), dIni = (t.de || 0) - (b0.de || 0), dDur = durTrecho(t) - durTrecho(b0);
       if (arr.modo === 'ini' && m.tipo !== 'imagem') { const a = r3(Math.max(0, L0[arr.i].antes + dIni)); if (a > 0.0005) t.antes = a; else delete t.antes; }
@@ -2561,6 +2609,7 @@ function aplicarArraste(dt) {
     remapear(B.trechos, P.trechos, (k) => k);
     sel = { tipo: 'trecho', i: arr.i };
   }
+  arr.obj = sel ? itemDe(sel) : null; // o item arrastado (no P deste quadro): no soltar a seleção volta nele
   textoAtual = null; desenharTimeline(); props();
 }
 
@@ -2583,7 +2632,7 @@ function dividir(tempo = T, alvoD = sel) { // corta no tempo (agulha, navalha ou
   }
   if (tipo === 'sobre' && dentro) { // clipe por cima: os dois pedaços ficam na mesma pista
     const o = P.sobre[alvoD.i], d = durSobre(o), c = tq - o.em, img = (M[o.midia] || {}).tipo === 'imagem';
-    mudar(() => { const b = clone(o); b.em = tq; if (img) { o.duracao = r3(c); b.duracao = r3(d - c); } else { o.ate = r3((o.de || 0) + c); b.de = r3((o.de || 0) + c); } delete o.saida; delete b.entrada; P.sobre.push(b); sel = { tipo: 'sobre', i: P.sobre.length - 1 }; multi = []; tudo(); });
+    mudar(() => { const b = clone(o); b.em = tq; if (img) { o.duracao = r3(c); b.duracao = r3(d - c); } else { o.ate = r3((o.de || 0) + c * velDe(o)); b.de = r3((o.de || 0) + c * velDe(o)); } delete o.saida; delete b.entrada; P.sobre.push(b); sel = { tipo: 'sobre', i: P.sobre.length - 1 }; multi = []; tudo(); });
     return aviso('Clipe dividido');
   }
   const L = linha(), k = trechoEm(tempo, L.tr, false), x = L.tr[k];
@@ -2591,7 +2640,7 @@ function dividir(tempo = T, alvoD = sel) { // corta no tempo (agulha, navalha ou
   if (tempo < x.ini - 1e-6) return aviso('Aqui é vazio: nada pra cortar');
   if (x.dur > x.base && tempo - x.ini > x.base - 0.05) return aviso('O congelado não divide: diminua ou tire o congelar');
   if (tempo - x.ini < 0.05 || x.ini + x.dur - tempo < 0.05) return aviso('Ponha a agulha mais pro meio do trecho');
-  mudar(() => { const t = P.trechos[k], b = partir(t, r3(x.de + (tempo - x.ini))); P.trechos.splice(k + 1, 0, b); sel = { tipo: 'trecho', i: k + 1 }; multi = []; tudo(); });
+  mudar(() => { const t = P.trechos[k], b = partir(t, r3(x.de + (tempo - x.ini) * velDe(t))); P.trechos.splice(k + 1, 0, b); sel = { tipo: 'trecho', i: k + 1 }; multi = []; tudo(); });
   aviso('Dividido');
 }
 function partir(t, c) { // divide o trecho no segundo c do original: transição fica no 1º pedaço, congelar no 2º
@@ -2608,14 +2657,14 @@ function fatiarTrechoTemporal(t, x, inicio, fim, lado) {
   if (midia.tipo === 'imagem') {
     c.duracao = r3(dur);
   } else {
-    const base = Math.max(0, x.base || (t.ate - (t.de || 0))), frame = 1 / FPS;
+    const base = Math.max(0, x.base || (t.ate - (t.de || 0)) / velDe(t)), frame = 1 / FPS, vl = velDe(t);
     if (a >= base - 1e-6) {
       c.de = r3(Math.max(0, (t.ate || frame) - frame));
       c.ate = r3(t.ate || frame);
       c.congelar = { ...(t.congelar || {}), dur: r3(Math.max(0, dur - frame)) };
     } else {
-      c.de = r3((t.de || 0) + a);
-      c.ate = r3((t.de || 0) + Math.min(b, base));
+      c.de = r3((t.de || 0) + a * vl);
+      c.ate = r3((t.de || 0) + Math.min(b, base) * vl);
       const congelado = Math.max(0, b - base);
       if (congelado > 0.0005) c.congelar = { ...(t.congelar || {}), dur: r3(congelado) };
       else delete c.congelar;
@@ -2834,7 +2883,7 @@ function inserirNoVideoEm(nome, T, prontos) { // no tempo T (agulha ou onde solt
     else if (x.ini + x.dur - T < 0.05 || m.tipo === 'imagem' && (M[x.t.midia] || {}).tipo === 'imagem') j = k + 1;
     else if ((M[x.t.midia] || {}).tipo === 'imagem') j = k + 1;
     else if (T - x.ini > x.base - 0.05) j = k + 1; // agulha no congelado: entra depois
-    else { const b = partir(P.trechos[k], r3(x.de + (T - x.ini))); P.trechos.splice(k + 1, 0, b); j = k + 1; }
+    else { const b = partir(P.trechos[k], r3(x.de + (T - x.ini) * velDe(P.trechos[k]))); P.trechos.splice(k + 1, 0, b); j = k + 1; }
     let novos;
     if (prontos) novos = prontos.map((p) => { const c = clone(p); delete c.antes; delete c.vinculo; return c; });
     else { const t = { midia: nome }; if (m.tipo === 'imagem') t.duracao = 2; else { t.de = r3(segNovo.a); t.ate = r3(segNovo.b); } novos = [t]; }
@@ -3297,11 +3346,21 @@ function resumoProjeto() { // nada selecionado: só uma dica e o resumo (sem con
 const ABAS_CLIPE = [['video', 'Vídeo'], ['cor', 'Cor'], ['filtro', 'Filtro'], ['efeitos', 'Efeitos'], ['som', 'Som']];
 function corpoVideoTrecho(t, x, m) {
   const vz = vazioAntes(t) ? `<div class="linha-botoes" style="align-items:center"><span class="dica" style="flex:1">Vazio antes: ${curto(vazioAntes(t))} (preto, sem som)</span><button data-acao="fechar-vazio">Fechar o vazio</button></div>` : '';
-  return `${vz}${barra('Zoom', 'zoom', Math.round((t.zoom || 1) * 100), 100, 250, 1, pct)}
+  return `${vz}${barra('Zoom', 'zoom', Math.round((t.zoom || 1) * 100), t.encaixe === 'borrado' || t.encaixe === 'conter' ? 50 : 100, 250, 1, pct)}
     <label>Encaixe<select data-c="encaixe"><option value="">Cobrir a tela</option><option value="borrado" ${t.encaixe === 'borrado' ? 'selected' : ''}>Inteiro, fundo borrado</option><option value="conter" ${t.encaixe === 'conter' ? 'selected' : ''}>Inteiro, faixas pretas</option></select></label>
     ${m.tipo === 'imagem' ? `<label>Duração (s)<input type="number" step="0.05" data-c="duracao" value="${n3(t.duracao || 1)}"></label>` :
-      `<div class="grade2"><label>Início no original (s)<input type="number" step="0.01" data-c="de" value="${n3(t.de)}"></label><label>Fim no original (s)<input type="number" step="0.01" data-c="ate" value="${n3(t.ate)}"></label></div>`}
+      `<div class="grade2"><label>Início no original (s)<input type="number" step="0.01" data-c="de" value="${n3(t.de)}"></label><label>Fim no original (s)<input type="number" step="0.01" data-c="ate" value="${n3(t.ate)}"></label></div>
+      <div class="grade2"><label>Velocidade (%)<input type="number" step="1" min="5" max="2000" data-c="velocidade" value="${Math.round(velDe(t) * 100)}"></label>${velDe(t) < 1 ? `<label class="alternar"><input type="checkbox" data-c="interpolar" ${t.interpolar ? 'checked' : ''}> Câmera lenta suave</label>` : ''}</div>`}
+    ${t.encaixe === 'borrado' || t.encaixe === 'conter' ? secCena(t) : ''}
     ${secoesTrecho(t, x, m)}`;
+}
+function secCena(t) { // v7.46: zoom dentro da moldura (o Transform do Premiere no clipe de 86%)
+  let zc = t.zoom_cena; if (typeof zc === 'number') zc = { zoom: zc }; zc = zc || {};
+  const ch = (zc.chaves || []).length, pc = (v) => Math.round(v) + '%';
+  return sec('cena', 'Zoom dentro da moldura', `${barra('Zoom', 'cena:zoom', Math.round((zc.zoom || 1) * 100), 100, 300, 1, pct)}
+    ${barra('Ponto X', 'cena:x', Math.round((zc.x ?? 0.5) * 100), 0, 100, 1, pc)}${barra('Ponto Y', 'cena:y', Math.round((zc.y ?? 0.5) * 100), 0, 100, 1, pc)}
+    <p class="dica">${ch ? `Veio animado do Premiere (${ch} keyframes, em linha reta). Mexer aqui deixa parado.` : 'Aproxima a imagem dentro da caixa (no rosto, por exemplo); o fundo e a moldura ficam iguais. O ponto é o que fica parado.'}</p>`,
+    ch ? 'animado' : (zc.zoom > 1 ? pct(Math.round(zc.zoom * 100)) : ''));
 }
 function secMovSobre(o) { // v7.38: movimento do clipe por cima
   const mv = o.movimento || {}, opc = (v, atual, rot) => `<option value="${v}" ${v === atual ? 'selected' : ''}>${rot}</option>`;
@@ -3445,8 +3504,9 @@ function props() {
       <label>Inglês<textarea data-c="en">${esc(g.en)}</textarea></label>
       <label>Português<textarea data-c="pt">${esc(g.pt)}</textarea></label>
       ${selAnim(g, P.estilo.legenda)}
-      ${sec('estleg', 'Estilo desta legenda', `${barra('Altura na tela', 'y', val('y', 960), 60, FH() - 60, 5, (v) => v)}
-        ${barra('Inglês', 'le:tam_en', val('tam_en', 40), 24, 90, 1, (v) => v + 'px')}${barra('Português', 'le:tam_pt', val('tam_pt', 48), 24, 100, 1, (v) => v + 'px')}
+      ${sec('estleg', 'Estilo desta legenda', `${barra(val('livre', false) ? 'Meio do texto: Y' : 'Altura na tela', 'y', val('y', 960), 0, FH(), 5, (v) => v)}
+        ${val('livre', false) ? barra('Meio do texto: X', 'le:x', val('x', FW() / 2), 0, FW(), 5, (v) => v) + `<label>Fonte<select data-c="le:fonte_en">${FONTES.map((f) => `<option ${f === val('fonte_en', 'Montserrat') ? 'selected' : ''}>${f}</option>`).join('')}</select></label>` : ''}
+        ${barra('Inglês', 'le:tam_en', val('tam_en', 40), 12, val('livre', false) ? 300 : 90, 1, (v) => v + 'px')}${barra('Português', 'le:tam_pt', val('tam_pt', 48), 24, 100, 1, (v) => v + 'px')}
         <div class="grade2"><label>Cor do inglês<input type="color" data-c="le:cor_en" value="${esc(val('cor_en', '#ffffff'))}"></label><label>Cor do português<input type="color" data-c="le:cor_pt" value="${esc(val('cor_pt', '#ffe81a'))}"></label></div>
         ${g.estilo ? '<div class="linha-botoes"><button data-acao="leg-geral">Voltar pro estilo geral</button></div>' : ''}`, g.estilo ? 'próprio' : 'igual ao geral')}
       <div class="grade2"><label>Começa (s)<input type="number" step="0.01" data-c="de" value="${n3(g.de)}"></label><label>Termina (s)<input type="number" step="0.01" data-c="ate" value="${n3(g.ate)}"></label></div>`;
@@ -3520,6 +3580,18 @@ function aplicar(c, v) {
   if (c.startsWith('cfx:')) { const [, j, k, k2] = c.split(':'); const f = (o.fx || [])[+j]; if (f) setCampoFx(f, k, v, k2); textoAtual = null; return; }
   if (c.startsWith('tom:')) { const [, nome, k] = c.split(':'); setTom(o, 'tom_' + nome, k, +v); return; }
   if (c.startsWith('le:')) { o.estilo = { ...(o.estilo || {}), [c.slice(3)]: v }; textoAtual = null; return; }
+  if (c.startsWith('cena:')) { // v7.46: zoom dentro da moldura (mexer tira a animação que veio do Premiere)
+    let zc = typeof o.zoom_cena === 'number' ? { zoom: o.zoom_cena } : { ...(o.zoom_cena || {}) }; delete zc.chaves;
+    zc[c.slice(5)] = v / 100; zc.zoom = zc.zoom || 1;
+    if (Math.abs(zc.zoom - 1) < 1e-3) delete o.zoom_cena; else o.zoom_cena = { zoom: zc.zoom, x: zc.x ?? 0.5, y: zc.y ?? 0.5 };
+    return;
+  }
+  if (sel.tipo === 'trecho' && c === 'velocidade') { // v7.46: o pedaço do original fica; a duração na timeline muda
+    const velho = clone(P.trechos); v = Math.min(20, Math.max(0.05, (+v || 100) / 100));
+    if (Math.abs(v - 1) < 1e-3) { delete o.velocidade; delete o.interpolar; } else o.velocidade = r3(v);
+    return remapear(velho, P.trechos, (k) => k);
+  }
+  if (c === 'interpolar') { if (v) o.interpolar = true; else delete o.interpolar; return; }
   // ---- v7.23: efeitos, cor, movimento, transição, congelar ----
   if (c.startsWith('cor:')) { setCor(o, c.slice(4), +v); return; } // v7.26: só grava o que saiu do normal
   if (c === 'mov:tipo') { if (!v) delete o.movimento; else o.movimento = { tipo: v, forca: (o.movimento || {}).forca ?? 0.08 }; return; }
@@ -3644,6 +3716,7 @@ function marcadorXY() {
   } else if (a.kind === 'legenda') {
     const estilo = { ...(P.estilo.legenda || {}), ...(a.o.estilo || {}) };
     p.y = (estilo.y ?? 960) / FH();
+    if (estilo.livre) p.x = (estilo.x ?? FW() / 2) / FW(); // v7.46: texto livre anda em x e y
   } else if (a.kind === 'balao') {
     const estilo = { ...(P.estilo.balao || {}), ...(a.o.estilo || {}) };
     p.y = (estilo.y ?? 40) / FH();
@@ -3683,7 +3756,9 @@ function moverXY(e) {
     a.o.x = r3(Math.min(FW() - 40, Math.max(40 - w, x * FW() - w / 2)));
     a.o.y = r3(Math.min(FH() - 40, Math.max(40 - h, y * FH() - h / 2)));
   } else if (a.kind === 'legenda') {
-    a.o.estilo = { ...(a.o.estilo || {}), y: r3(Math.min(FH() - 60, Math.max(60, y * FH()))) };
+    const livre = ({ ...(P.estilo.legenda || {}), ...(a.o.estilo || {}) }).livre;
+    a.o.estilo = livre ? { ...(a.o.estilo || {}), x: Math.round(Math.min(FW(), Math.max(0, x * FW()))), y: Math.round(Math.min(FH(), Math.max(0, y * FH()))) }
+      : { ...(a.o.estilo || {}), y: r3(Math.min(FH() - 60, Math.max(60, y * FH()))) };
   } else if (a.kind === 'balao') {
     a.o.estilo = { ...(a.o.estilo || {}), y: r3(Math.min(FH() - 80, Math.max(0, y * FH()))) };
   }
@@ -3774,7 +3849,7 @@ function aparar(lado) { // Q = início até a agulha, W = fim até a agulha (rip
       mudar(() => {
         if (tipo === 'legenda' || tipo === 'efeito' || tipo === 'balao') { if (lado === 'ini') o.de = tq; else o.ate = tq; }
         else if (tipo === 'sfx') { const d = durSfx(o), c = tq - o.em; if (lado === 'ini') { o.em = tq; o.inicio = r3((o.inicio || 0) + c); o.duracao = r3(d - c); } else o.duracao = r3(c); }
-        else if (tipo === 'sobre') { const img = (M[o.midia] || {}).tipo === 'imagem', d = durSobre(o), c = tq - o.em; if (lado === 'ini') { o.em = tq; if (img) o.duracao = r3(d - c); else o.de = r3((o.de || 0) + c); } else if (img) o.duracao = r3(c); else o.ate = r3((o.de || 0) + c); }
+        else if (tipo === 'sobre') { const img = (M[o.midia] || {}).tipo === 'imagem', d = durSobre(o), c = tq - o.em; if (lado === 'ini') { o.em = tq; if (img) o.duracao = r3(d - c); else o.de = r3((o.de || 0) + c * velDe(o)); } else if (img) o.duracao = r3(c); else o.ate = r3((o.de || 0) + c * velDe(o)); }
         textoAtual = null; tudo();
       });
       return aviso(msg);
@@ -3824,7 +3899,7 @@ let kSegurado = false;
 function teclaJ() { if (kSegurado) return passoQuadro(-1); const r = reverso; if (tocando) parar(); reverso = r ? Math.min(8, r * 2) : 1; aviso(`◀ pra trás ${reverso}x (K para)`); }
 function teclaK() { kSegurado = true; if (tocando || reverso) parar(); }
 function teclaL() { if (kSegurado) return passoQuadro(1); if (!tocando) tocar(); }
-function ajustarTimeline() { const L = linha(), r = $('rolagem'); pxs = Math.min(300, Math.max(20, (r.clientWidth - 40) / Math.max(1, L.total || 0))); $('zoom').value = pxs; desenharTimeline(); r.scrollLeft = 0; }
+function ajustarTimeline() { const L = linha(), r = $('rolagem'); pxs = limitarPxs((r.clientWidth - 40) / Math.max(1, L.total || 0)); sliderZoom(); desenharTimeline(); r.scrollLeft = 0; }
 function vazioEm(tempo) { const L = linha(); return L.tr.findIndex((x) => x.antes > 0 && tempo >= x.ini - x.antes - 1e-6 && tempo < x.ini); }
 function fecharVazio(k) { const t = P.trechos[k]; if (!t || !t.antes) return; mudar(() => { const velho = clone(P.trechos); delete t.antes; remapear(velho, P.trechos, (j) => j); textoAtual = null; tudo(); }); aviso('Vazio fechado'); }
 function fecharTodosVazios() {
@@ -4219,10 +4294,12 @@ document.addEventListener('pointerdown', (e) => { if (document.querySelector('.m
 addEventListener('resize', () => fecharMenus());
 $('rolagem').addEventListener('scroll', () => fecharMenus());
 const modoPC = () => DADOS.pc_projeto !== undefined;
+let importarXmlPC = null; // Arquivo > Importar XML (só no app do PC; a função mora no bloco do modo PC)
 const nomeCmd = (c) => (typeof c.nome === 'function' ? c.nome() : c.nome);
 const CMD = {
   importar: { nome: 'Importar mídia...', teclas: ['Ctrl+I', 'Ctrl+O'], g: 'Arquivo', fn: () => $('arq-midia').click(), global: true },
   salvar: { nome: () => (modoPC() ? 'Salvar' : ($('bt-baixar').textContent || '').trim() || 'Baixar projeto'), ajuda: 'Salvar (no app e no site) / baixar o projeto', teclas: ['Ctrl+S'], g: 'Arquivo', fn: salvarProjeto, global: true },
+  importarXml: { nome: 'Importar XML (Premiere / Zaza Edit)...', ajuda: 'Importar XML: vira um projeto novo', g: 'Arquivo', fn: () => importarXmlPC && importarXmlPC(), mostrar: () => modoPC() && !!importarXmlPC },
   sincronizar: { nome: 'Sincronizar com o GitHub', g: 'Arquivo', fn: () => $('pc-sync').click(), mostrar: () => !$('pc-sync').hidden },
   voltar: { nome: 'Voltar pros projetos', g: 'Arquivo', fn: () => $('bt-menu').click(), mostrar: () => !$('bt-menu').hidden },
   desfazer: { nome: 'Desfazer', teclas: ['Ctrl+Z'], g: 'Editar', fn: desfazer, ativo: () => pilhaD.length > 0, global: true },
@@ -4261,8 +4338,10 @@ const CMD = {
   inicio: { nome: 'Ir pro início', teclas: ['Home'], g: 'Reprodução', fn: () => { parar(); irPara(0); } },
   fim: { nome: 'Ir pro fim', teclas: ['End'], g: 'Reprodução', fn: () => { parar(); irPara(linha().total); } },
   cheia: { nome: 'Tela cheia do player', teclas: ['F', 'Ctrl+`'], g: 'Exibir', fn: () => telaCheia() },
-  zMais: { nome: 'Aproximar a linha do tempo', teclas: ['='], g: 'Exibir', fn: () => zoom(pxs * 1.3) },
-  zMenos: { nome: 'Afastar a linha do tempo', teclas: ['-'], g: 'Exibir', fn: () => zoom(pxs / 1.3) },
+  zMais: { nome: 'Aproximar a linha do tempo', teclas: ['=', 'Ctrl+='], g: 'Exibir', fn: () => zoom(pxs * 1.3, 'agulha') },
+  zMenos: { nome: 'Afastar a linha do tempo', teclas: ['-', 'Ctrl+-'], g: 'Exibir', fn: () => zoom(pxs / 1.3, 'agulha') },
+  fMais: { nome: 'Faixas mais altas', teclas: ['Alt+='], g: 'Exibir', fn: () => alturaFaixas(escFaixa * 1.15) },
+  fMenos: { nome: 'Faixas mais baixas', teclas: ['Alt+-'], g: 'Exibir', fn: () => alturaFaixas(escFaixa / 1.15) },
   ajustar: { nome: 'Ajustar a linha do tempo à tela', teclas: ['\\'], g: 'Exibir', fn: ajustarTimeline },
   painelEfeitos: { nome: 'Efeitos', g: 'Exibir', fn: () => abrirAbaE('efeitos') },
   painelTrans: { nome: 'Transições', g: 'Exibir', fn: () => abrirAbaE('transicoes') },
@@ -4289,7 +4368,7 @@ function mudarFormato(k) { if (k === formatoAtual()) return; mudar(() => { troca
 $('bt-formato').onclick = (e) => { const b = $('bt-formato'), r = b.getBoundingClientRect(); if (document.querySelector('.menu-pop')) return fecharMenus(); abrirMenu([{ titulo: 'Formato do vídeo' }, ...subFormato()], r.left, r.top - 4); };
 const NOMES_MENU = { arquivo: 'Arquivo', editar: 'Editar', clipe: 'Clipe', sequencia: 'Sequência', exibir: 'Exibir', ajuda: 'Ajuda' };
 const MENUS = {
-  arquivo: () => [C('importar'), C('salvar'), C('sincronizar'), '-', C('voltar')],
+  arquivo: () => [C('importar'), C('importarXml'), '-', C('salvar'), C('sincronizar'), '-', C('voltar')],
   editar: () => [C('desfazer'), C('refazer'), '-', C('recortar'), C('copiar'), C('colar'), C('duplicar'), '-', C('apagar'), C('apagarRipple'), '-', C('selTudo'), C('desmarcar')],
   clipe: () => [C('cortar'), C('aparaIni'), C('aparaFim'), '-', C('vinculo'), C('desativar'), C('mudo'), '-', C('transPadrao'), { rot: 'Transição de entrada', sub: () => subTransicao() }, { rot: 'Efeito no clipe', sub: () => subFxClipe() }, { rot: 'Filtro', sub: () => subFiltro() }, { rot: 'Movimento do trecho', sub: () => subEfeitoTrecho() }, C('painelLumetri')],
   sequencia: () => [{ rot: 'Formato do vídeo', sub: subFormato }, '-', C('ferSel'), C('ferNav'), C('ima'), C('varios'), '-', C('addTexto'), { rot: 'Efeito na agulha (camada)', sub: () => Object.entries(FX).map(([k, d]) => ({ rot: d.nome, fn: () => addEfeito(k) })).concat(['-'], Object.entries(FXC).map(([k, d]) => ({ rot: d.nome, fn: () => addFxCamada(k, T) }))) }, '-', C('fecharVazios'), C('irAnt'), C('irProx')],
@@ -4370,12 +4449,14 @@ function janelaAtalhos() {
   const grupos = {}, add = (g, nome, teclas) => (grupos[g] = grupos[g] || []).push([nome, teclas]);
   for (const c of Object.values(CMD)) if (c.teclas) add(c.g, c.ajuda || nomeCmd(c), c.teclas);
   add('Reprodução', 'Quadro a quadro (segure K)', ['K+J', 'K+L']);
-  add('Exibir', 'Zoom da linha do tempo', ['Ctrl+roda do mouse']);
+  add('Exibir', 'Zoom da linha do tempo (no ponto do mouse)', ['Ctrl+roda do mouse']);
+  add('Exibir', 'Rolar a linha do tempo pros lados', ['Shift+roda do mouse']);
+  add('Exibir', 'Altura das faixas', ['Alt+roda do mouse']);
   add('Geral', 'Juntar na seleção', ['Ctrl+clique', 'Shift+clique']);
   add('Geral', 'Menu do clipe, da mídia ou da linha do tempo', ['Botão direito']);
   add('Geral', 'Fechar menu / navalha / desmarcar', ['Esc']);
   const ordem = ['Arquivo', 'Editar', 'Clipe', 'Ferramentas', 'Reprodução', 'Exibir', 'Ajuda', 'Geral'];
-  const kb = (t) => t === '=' ? '<kbd>=</kbd> ou <kbd>+</kbd>' : t.split('+').map((p) => `<kbd>${esc(p)}</kbd>`).join('+');
+  const kb = (t) => t === '=' ? '<kbd>=</kbd> ou <kbd>+</kbd>' : /^(Ctrl|Alt)\+=$/.test(t) ? `<kbd>${t.slice(0, -2)}</kbd>+<kbd>=</kbd>` : /^(Ctrl|Alt)\+-$/.test(t) ? `<kbd>${t.slice(0, -2)}</kbd>+<kbd>-</kbd>` : t.split('+').map((p) => `<kbd>${esc(p)}</kbd>`).join('+');
   const corpo = ordem.filter((g) => grupos[g]).map((g) => `<section><h3>${g}</h3>${grupos[g].map(([n, ts]) => `<div class="at"><span>${esc(n)}</span><span>${ts.map(kb).join(' <span style="color:var(--fraco)">ou</span> ')}</span></div>`).join('')}</section>`).join('');
   abrirJanela('Atalhos do teclado', corpo, 'Padrão do Premiere Pro (Windows). Mudou nesta versão: Ctrl+D agora põe a transição padrão (duplicar virou Ctrl+Shift+D); Ctrl+K corta (Ctrl+B continua); Shift+Delete apaga fechando o vazio.', true);
 }
@@ -4403,20 +4484,38 @@ function botaoIma() { const b = $('bt-ima'); b.classList.toggle('on', imaLigado)
 $('bt-ima').onclick = alternarIma; botaoIma();
 $('bt-varios').title = 'Seleção múltipla: Ctrl/Shift + clique; arraste no espaço vazio para criar um retângulo de seleção';
 $('bt-varios').onclick = () => { modoVarios = !modoVarios; $('bt-varios').classList.toggle('on', modoVarios); aviso(modoVarios ? 'Ctrl/Shift + clique para adicionar itens à seleção' : 'Seleção simples'); };
+/* Zoom e altura da linha do tempo (padrão Premiere/CapCut): Ctrl+roda = zoom ancorado no mouse, Shift+roda = rolar
+   pros lados, Alt+roda = altura das faixas, roda sozinha = rolar pra cima/baixo, = / + e - (ou Ctrl+= / Ctrl+-) =
+   zoom ancorado na agulha (no meio, se ela estiver fora da tela). Afastar vai até caber a sequência inteira. */
+const PXS_MAX = 300;
+function pxsMin() { const w = ($('rolagem').clientWidth || 800) - 40; return Math.min(20, Math.max(0.2, w / Math.max(1, linha().total || 0))); }
+function limitarPxs(v) { return Math.min(PXS_MAX, Math.max(pxsMin(), v)); }
+function sliderZoom() { const z = $('zoom'); z.min = Math.log(pxsMin()).toFixed(4); z.max = Math.log(PXS_MAX).toFixed(4); z.value = Math.log(pxs); }
 function zoom(v, ancoraX = null) {
-  const r = $('rolagem'), desloc = ancoraX == null ? r.clientWidth / 2 : ancoraX - r.getBoundingClientRect().left;
+  const r = $('rolagem'), larg = r.clientWidth;
+  let desloc = ancoraX == null ? larg / 2 : ancoraX - r.getBoundingClientRect().left;
+  if (ancoraX === 'agulha') { const xa = T * pxs - r.scrollLeft; desloc = xa >= 0 && xa <= larg ? xa : larg / 2; }
+  desloc = Math.min(Math.max(desloc, 0), larg);
   const tempo = (r.scrollLeft + desloc) / pxs;
-  pxs = Math.min(300, Math.max(20, v)); $('zoom').value = pxs; desenharTimeline();
+  pxs = limitarPxs(v); sliderZoom(); desenharTimeline();
   r.scrollLeft = Math.max(0, tempo * pxs - desloc);
 }
-$('zoom').oninput = (e) => zoom(+e.target.value);
-$('bt-zmenos').onclick = () => zoom(pxs / 1.3);
-$('bt-zmais').onclick = () => zoom(pxs * 1.3);
-$('rolagem').addEventListener('wheel', (e) => {
-  const r = $('rolagem');
-  if (e.ctrlKey || e.metaKey) { e.preventDefault(); zoom(pxs * (e.deltaY < 0 ? 1.15 : 1 / 1.15), e.clientX); }
-  else if (e.shiftKey) { e.preventDefault(); r.scrollLeft += Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY; }
-  else if (e.altKey) { e.preventDefault(); $('rolagem').parentElement.scrollTop += e.deltaY || e.deltaX; }
+$('zoom').oninput = (e) => zoom(Math.exp(+e.target.value));
+$('bt-zmenos').onclick = () => zoom(pxs / 1.3, 'agulha');
+$('bt-zmais').onclick = () => zoom(pxs * 1.3, 'agulha');
+function alturaFaixas(v) {
+  escFaixa = Math.round(Math.min(2.5, Math.max(0.6, v)) * 100) / 100;
+  document.querySelector('.caixa.tl').style.setProperty('--ef', escFaixa);
+  try { localStorage.setItem('kbeditor:faixa', String(escFaixa)); } catch (e) { }
+  desenharTimeline(); // miniaturas: a largura de cada quadradinho acompanha a altura
+}
+document.querySelector('.caixa.tl').style.setProperty('--ef', escFaixa);
+document.querySelector('.tl-corpo').addEventListener('wheel', (e) => { // cabeçalhos + régua + faixas
+  const r = $('rolagem'), d = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+  if (!d) return;
+  if (e.ctrlKey || e.metaKey) { e.preventDefault(); zoom(pxs * Math.pow(1.15, Math.max(-3, Math.min(3, -d / 100))), e.clientX); }
+  else if (e.shiftKey) { e.preventDefault(); r.scrollLeft += d; }
+  else if (e.altKey) { e.preventDefault(); alturaFaixas(escFaixa * (d < 0 ? 1.1 : 1 / 1.1)); }
 }, { passive: false });
 $('bt-baixar').onclick = () => {
   fecharPendente();
@@ -4530,15 +4629,25 @@ $('titulo-edicao').onkeydown = (e) => {
 $('titulo-edicao').onblur = () => { if (editandoTitulo) confirmarEdicaoTitulo(); };
 
 atualizarTituloProjeto();
-requestAnimationFrame(() => { const L = linha(); pxs = Math.min(300, Math.max(20, ($('rolagem').clientWidth - 40) / Math.max(1, L.total || 0))); $('zoom').value = pxs; tudo(); escalar(); requestAnimationFrame(quadro); });
+requestAnimationFrame(() => { const L = linha(); pxs = limitarPxs(($('rolagem').clientWidth - 40) / Math.max(1, L.total || 0)); sliderZoom(); tudo(); escalar(); requestAnimationFrame(quadro); });
 
 // Modo PC: seletor de projetos, salvar direto e sync Git
 if (DADOS.pc_projeto !== undefined) {
   const selProj = $('pc-projetos'), btSalvar = $('pc-salvar'), btSync = $('pc-sync'), btExportar = $('pc-exportar'), btBaixar = $('bt-baixar');
-  const selExportTipo = $('pc-export-tipo'), selExportQualidade = $('pc-export-qualidade');
+  const selExportTipo = $('pc-export-tipo'), selExportRes = $('pc-export-resolucao'), selExportBal = $('pc-export-balanco');
   selProj.hidden = false; btSalvar.hidden = false; btSync.hidden = false; btExportar.hidden = false;
-  // v7.33: formato e qualidade ficam num pop-up que abre no Exportar (os selects escondidos só guardam a escolha)
-  selExportTipo.onchange = () => { selExportQualidade.disabled = selExportTipo.value === 'legendas' || selExportTipo.value === 'xml'; };
+  // v7.33: formato e resolução ficam num pop-up que abre no Exportar (os selects escondidos só guardam a escolha)
+  const semResolucao = () => ['legendas', 'xml', 'audio'].includes(selExportTipo.value);
+  selExportTipo.onchange = () => { selExportRes.disabled = semResolucao(); };
+  // Resolução = lado menor do vídeo (vertical 1080x1920 em 720p sai 720x1280). Só até a do projeto: aumentar não ganha
+  // nitidez (4K só aparece em projeto 4K). A qualidade da codificação é sempre a padrão.
+  const RES_NOMES = { 2160: '4K', 1080: '1080p', 720: '720p', 480: '480p' };
+  const tamanhoRes = (r) => { const w = FW(), h = FH(), m = Math.min(w, h); if (r === 'projeto' || +r === m) return [w, h]; const par = (x) => Math.max(2, Math.round(x / 2) * 2); return [par(w * r / m), par(h * r / m)]; };
+  const opcoesRes = () => {
+    const m = Math.min(FW(), FH()), lista = [['projeto', (RES_NOMES[m] || m + 'p'), tamanhoRes('projeto').join('×') + ' · do projeto']];
+    for (const r of [2160, 1080, 720, 480]) if (r < m) lista.push([String(r), RES_NOMES[r], tamanhoRes(r).join('×')]);
+    return lista;
+  };
   selExportTipo.onchange();
   if (btBaixar) btBaixar.style.display = 'none';
 
@@ -4663,9 +4772,9 @@ if (DADOS.pc_projeto !== undefined) {
   const guardarPastaSaida = (v) => { try { v = String(v || '').trim(); v ? localStorage.setItem('zazaedit.pastaSaida', v) : localStorage.removeItem('zazaedit.pastaSaida'); } catch (_) {} };
   const exportarAgora = async () => {
     const nome = selProj.value || DADOS.pc_projeto || (P.nome || 'projeto').replace(/\s+/g, '_');
-    const tipo = selExportTipo.value, qualidade = selExportQualidade.value;
+    const tipo = selExportTipo.value, resolucao = semResolucao() ? 'projeto' : (selExportRes.value || 'projeto');
     const rotTipo = { mp4: 'Vídeo + áudio (MP4)', video: 'Só vídeo (MP4)', audio: 'Só áudio (M4A)', legendas: 'Legendas (SRT)', xml: 'Premiere (XML)' }[tipo] || tipo;
-    const rotQual = tipo === 'legendas' || tipo === 'xml' ? '' : ' · ' + ({ alta: 'Alta', padrao: 'Padrão', compacta: 'Compacta' }[qualidade] || qualidade);
+    const rotQual = semResolucao() ? '' : ' · ' + tamanhoRes(resolucao).join('×');
     expAtual = { id: null, nome, t0: Date.now(), rotulo: nome + ' · ' + rotTipo + rotQual, estado: { status: 'preparando', progresso: 0, mensagem: 'Salvando o projeto' }, textoBotao: 'Exportando 0%' };
     document.getElementById('janela-progresso')?.remove();
     mostrarProgresso();
@@ -4677,7 +4786,7 @@ if (DADOS.pc_projeto !== undefined) {
       ultimoBaixado = JSON.stringify(P);
       expAtual.estado = { status: 'preparando', progresso: 0, mensagem: 'Iniciando a exportação' }; pintarProgresso();
       const er = await fetch('/api/exportar/' + encodeURIComponent(nome), {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rascunho: false, tipo, qualidade, pasta_saida: pastaSaidaSalva() })
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rascunho: false, tipo, qualidade: 'padrao', resolucao, balanco: selExportBal.value, pasta_saida: pastaSaidaSalva() })
       });
       const inicio = await er.json();
       if (!er.ok && !(er.status === 409 && inicio.id)) throw new Error(inicio.erro || 'Não consegui iniciar a exportação');
@@ -4717,11 +4826,14 @@ if (DADOS.pc_projeto !== undefined) {
     const j = document.createElement('div'); j.className = 'janela-fundo'; j.id = 'janela-export';
     j.innerHTML = `<div class="janela exp" role="dialog" aria-modal="true" aria-label="Exportar"><header><h2>Exportar</h2><button class="icone" data-fechar title="Fechar (Esc)" aria-label="Fechar">✕</button></header>
       <div class="exp-corpo"><h3>Formato</h3>${op('tipo', selExportTipo, [['mp4', 'Vídeo + áudio', 'MP4'], ['video', 'Só vídeo', 'MP4 mudo'], ['audio', 'Só áudio', 'M4A'], ['legendas', 'Legendas', 'SRT'], ['xml', 'Premiere', 'XML']])}
-      <h3>Qualidade</h3>${op('qualidade', selExportQualidade, [['alta', 'Alta', 'arquivo maior'], ['padrao', 'Padrão', 'equilibrado'], ['compacta', 'Compacta', 'arquivo menor']])}
+      <div data-so-res><h3>Resolução</h3>${op('resolucao', selExportRes, opcoesRes())}</div>
+      <div data-so-xml><h3>Mascote no Premiere</h3>${op('balanco', selExportBal, [['keyframes', 'Com movimento', 'keyframes em cada clipe'], ['aninhado', 'Aninhado', 'troca a expressão dentro; o movimento fica por fora'], ['sem', 'Parado', 'sem flutuar nem zoom']])}</div>
       <h3>Salvar em</h3><div class="exp-pasta"><input type="text" class="exp-pasta-cam" spellcheck="false" placeholder="Pasta padrão"><button type="button" data-escolher>Escolher pasta…</button></div></div>
       <footer><button type="button" data-fechar>Cancelar</button><button type="button" class="principal" data-ir>Exportar</button></footer></div>`;
     document.body.appendChild(j);
-    const qual = () => j.querySelector('[data-g="qualidade"]').classList.toggle('desligado', selExportTipo.value === 'legendas' || selExportTipo.value === 'xml');
+    if (!opcoesRes().some(([v]) => v === selExportRes.value)) selExportRes.value = 'projeto'; // mudou o formato: volta pra do projeto
+    j.querySelectorAll('[data-g="resolucao"] .exp-op').forEach((x) => x.classList.toggle('on', x.dataset.v === selExportRes.value));
+    const qual = () => { j.querySelector('[data-g="resolucao"]').classList.toggle('desligado', semResolucao()); j.querySelector('[data-so-xml]').hidden = selExportTipo.value !== 'xml'; j.querySelector('[data-so-res]').hidden = selExportTipo.value === 'xml'; };
     qual();
     const campo = j.querySelector('.exp-pasta-cam');
     campo.value = pastaSaidaSalva();
@@ -4733,7 +4845,7 @@ if (DADOS.pc_projeto !== undefined) {
     document.addEventListener('keydown', tecla, true);
     j.addEventListener('click', (e) => {
       const b = e.target.closest('.exp-op');
-      if (b) { const g = b.parentElement.dataset.g, sel = g === 'tipo' ? selExportTipo : selExportQualidade; sel.value = b.dataset.v; b.parentElement.querySelectorAll('.exp-op').forEach((x) => x.classList.toggle('on', x === b)); selExportTipo.onchange(); qual(); return; }
+      if (b) { const g = b.parentElement.dataset.g, sel = g === 'tipo' ? selExportTipo : g === 'balanco' ? selExportBal : selExportRes; sel.value = b.dataset.v; b.parentElement.querySelectorAll('.exp-op').forEach((x) => x.classList.toggle('on', x === b)); selExportTipo.onchange(); qual(); return; }
       if (e.target.closest('[data-escolher]')) {
         const bt = e.target.closest('[data-escolher]'); bt.disabled = true; bt.textContent = 'Escolhendo…';
         fetch('/api/escolher?tipo=saida&inicial=' + encodeURIComponent(campo.value.trim())).then((r) => r.json()).then((r) => {
@@ -4745,6 +4857,80 @@ if (DADOS.pc_projeto !== undefined) {
       if (e.target.closest('[data-ir]')) { guardarPastaSaida(campo.value); fechar(); exportarAgora(); return; }
       if (e.target === j || e.target.closest('[data-fechar]')) fechar();
     });
+  };
+
+  // Arquivo > Importar XML (mesmo caminho da tela inicial: /api/escolher -> /api/importar; sem diálogo nativo,
+  // seletor da página -> /api/importar-arquivo). Vira um projeto novo; "Abrir projeto" salva este antes de trocar.
+  let importandoXml = false;
+  const entradaXml = document.createElement('input'); entradaXml.type = 'file'; entradaXml.accept = '.xml,.zip'; entradaXml.hidden = true; entradaXml.id = 'entrada-xml';
+  document.body.appendChild(entradaXml);
+  const janelaImp = (html, classe = '') => {
+    let j = document.getElementById('janela-imp');
+    if (!j) { j = document.createElement('div'); j.className = 'janela-fundo'; j.id = 'janela-imp'; document.body.appendChild(j); }
+    j.innerHTML = `<div class="janela prog${classe}" role="dialog" aria-modal="true" aria-label="Importar XML">${html}</div>`;
+    return j;
+  };
+  const fecharImp = () => document.getElementById('janela-imp')?.remove();
+  const progressoImp = (nome, txt, pct) => janelaImp(`<div class="prog-topo"><span class="prog-titulo">Importando XML</span><span class="prog-arq">${esc(nome)}</span></div>
+    <div class="prog-barra" style="margin-top:10px"><div class="prog-enche" style="width:${pct == null ? 100 : pct}%"></div></div><div class="prog-etapa">${esc(txt)}</div>`);
+  const resultadoImp = (r, nome) => {
+    if (!r.ok) {
+      const j = janelaImp(`<div class="prog-topo"><span class="prog-titulo">Não deu pra importar</span><span class="prog-arq">${esc(nome)}</span></div><pre class="prog-erro">${esc(r.erro || 'Erro desconhecido.')}</pre><footer><button type="button" class="principal" data-r="ok">OK</button></footer>`, ' erro');
+      j.querySelector('[data-r]').onclick = fecharImp; j.querySelector('[data-r]').focus(); return;
+    }
+    const s = r.resumo || {}, fm = s.formato || {}, pl = (n, a, b) => n + ' ' + (n === 1 ? a : b);
+    let h = `<div class="prog-topo"><span class="prog-titulo">Projeto "${esc(String(r.nome || '').replace(/_/g, ' '))}" criado</span><span class="prog-arq">${esc(nome)}</span></div>`;
+    h += `<div class="prog-etapa">${fm.largura}x${fm.altura}, ${String(fm.fps).replace('.', ',')} fps, ${(s.duracao || 0).toFixed(1).replace('.', ',')} s: ${pl(s.trechos || 0, 'trecho', 'trechos')}, ${pl(s.sobre || 0, 'clipe por cima', 'clipes por cima')}, ${pl(s.sfx || 0, 'som', 'sons')}, ${pl(s.legendas || 0, 'legenda', 'legendas')}${r.do_zaza_edit ? ' (XML do Zaza Edit)' : ''}.</div>`;
+    if ((r.faltando || []).length) h += `<div class="prog-tempo">Faltam ${r.faltando.length} mídia(s); o projeto abre assim mesmo e lá tem o botão pra apontar a pasta.</div><ul class="imp-lista">${r.faltando.slice(0, 8).map((x) => `<li>${esc(x.procurar)}</li>`).join('')}</ul>`;
+    if ((r.avisos || []).length) h += `<div class="prog-tempo">O que não deu pra trazer:</div><ul class="imp-lista">${r.avisos.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`;
+    h += `<footer><button type="button" data-r="fica">Continuar aqui</button><button type="button" class="principal" data-r="abrir">Abrir projeto</button></footer>`;
+    const j = janelaImp(h, ' ok');
+    j.querySelector('[data-r="fica"]').onclick = fecharImp;
+    const bt = j.querySelector('[data-r="abrir"]'); bt.focus();
+    bt.onclick = async () => {
+      if (sujo()) { // salva este projeto antes de trocar (senão o navegador pergunta se quer sair sem salvar)
+        bt.disabled = true; bt.textContent = 'Salvando este projeto...';
+        try {
+          const nomeAtual = selProj.value || DADOS.pc_projeto || (P.nome || 'projeto').replace(/\s+/g, '_');
+          const res = await (await salvarNoPC(nomeAtual)).json();
+          if (!res.ok) throw new Error(res.erro || 'não salvou');
+          ultimoBaixado = JSON.stringify(P);
+        } catch (e) { bt.disabled = false; bt.textContent = 'Abrir projeto'; aviso('Não consegui salvar este projeto antes de abrir o outro: ' + (e.message || '')); return; }
+      }
+      location.href = '/?projeto=' + encodeURIComponent(r.nome);
+    };
+  };
+  const importarCaminhoXml = async (cam) => {
+    const nome = cam.split(/[\\/]/).pop();
+    importandoXml = true; progressoImp(nome, 'Lendo o XML e copiando a mídia pro projeto (vídeo grande demora)...', null);
+    let r;
+    try { r = await (await fetch('/api/importar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ caminho: cam }) })).json(); }
+    catch (e) { r = { ok: false, erro: 'O app não respondeu.' }; }
+    importandoXml = false; resultadoImp(r, nome);
+  };
+  const importarArquivoXml = (f) => {
+    if (!/\.(xml|zip)$/i.test(f.name)) return resultadoImp({ ok: false, erro: 'Escolha um arquivo .xml (ou o .zip que o Zaza Edit gera).' }, f.name);
+    importandoXml = true; progressoImp(f.name, 'Enviando...', 0);
+    const x = new XMLHttpRequest();
+    x.open('POST', '/api/importar-arquivo/' + encodeURIComponent(f.name));
+    x.upload.onprogress = (e) => {
+      if (!e.lengthComputable) return;
+      const p = e.loaded * 100 / e.total, j = document.getElementById('janela-imp'); if (!j) return;
+      j.querySelector('.prog-enche').style.width = p + '%';
+      j.querySelector('.prog-etapa').textContent = p >= 100 ? 'Lendo o XML e copiando a mídia pro projeto...' : 'Enviando ' + Math.round(p) + '%';
+    };
+    x.onload = () => { let r = {}; try { r = JSON.parse(x.responseText); } catch (e) { r = { ok: false, erro: 'Resposta estranha do app.' }; } importandoXml = false; resultadoImp(r, f.name); };
+    x.onerror = () => { importandoXml = false; resultadoImp({ ok: false, erro: 'Erro de conexão no envio.' }, f.name); };
+    x.send(f);
+  };
+  entradaXml.onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) importarArquivoXml(f); };
+  importarXmlPC = async () => {
+    if (importandoXml) return;
+    let r = {};
+    try { r = await (await fetch('/api/escolher?tipo=xml')).json(); } catch (e) { r = {}; }
+    if (r.ok && r.caminho) return importarCaminhoXml(r.caminho);
+    if (r.ok) return; // cancelou o diálogo
+    entradaXml.click(); // sem diálogo do Windows (ou falhou): seletor da página
   };
 }
 </script>
@@ -5242,6 +5428,6 @@ function ligarNuvem() {
 })();
 </script>
 
-<!-- editor v7.45 -->
+<!-- editor v7.46 -->
 </body>
 </html>
