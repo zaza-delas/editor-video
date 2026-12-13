@@ -144,6 +144,7 @@ body.arrastando-div.lin, body.arrastando-div.lin * { cursor: row-resize !importa
 .prog-resumo { margin: 6px 0 0; padding: 6px 10px; background: #12141c; border: 1px solid #262a38; border-radius: 6px; color: #8d93a8; font-size: 11px; line-height: 1.5; white-space: pre-wrap; max-height: 140px; overflow: auto; }
 .prog-erro { max-height: 160px; overflow: auto; margin: 4px 0 0; padding: 8px 10px; background: #1a0f12; border: 1px solid #5a2a30; border-radius: 6px; color: #ffb4b4; font-size: 12px; white-space: pre-wrap; }
 .janela.prog footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; padding: 0; border: 0; }
+.imp-lista { margin: 4px 0 0; padding-left: 18px; font-size: 12px; color: var(--fraco); max-height: 120px; overflow: auto; }
 .janela.exp footer { display: flex; justify-content: flex-end; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--linha); }
 .janela .corpo { overflow-y: auto; padding: 10px 14px 16px; columns: 2 320px; column-gap: 24px; }
 .janela section { break-inside: avoid; margin-bottom: 12px; }
@@ -250,33 +251,33 @@ body.arrastando-div.lin, body.arrastando-div.lin * { cursor: row-resize !importa
 .regua i { position: absolute; bottom: 0; width: 1px; height: 5px; background: var(--linha); }
 .regua i.g { height: 10px; background: var(--fraco); }
 .pista { position: relative; margin-bottom: 4px; }
-.h-video { height: 50px; } .h-som { height: 34px; } .h-leg { height: 30px; } .h-sfx { height: 34px; } .h-balao { height: 26px; } .h-sobre { height: 40px; }
+.h-video { height: calc(50px * var(--ef, 1)); } .h-som { height: calc(34px * var(--ef, 1)); } .h-leg { height: calc(30px * var(--ef, 1)); } .h-sfx { height: calc(34px * var(--ef, 1)); } .h-balao { height: calc(26px * var(--ef, 1)); } .h-sobre { height: calc(40px * var(--ef, 1)); } /* --ef: Alt+roda na linha do tempo */
 .pista.alvo { outline: 1px dashed #ffffff55; outline-offset: -1px; border-radius: 5px; }
 .pista.vazia { background: repeating-linear-gradient(90deg, #ffffff08 0 12px, transparent 12px 24px); border-radius: 5px; }
 .b-sobre { background: #5a52c8; }
 .b-sobre .minis { position: absolute; inset: 0; display: flex; overflow: hidden; opacity: .6; pointer-events: none; }
-.b-sobre .minis div { flex: 0 0 auto; width: 25px; height: 44px; background-repeat: no-repeat; }
+.b-sobre .minis div { flex: 0 0 auto; width: calc(25px * var(--ef, 1)); height: calc(40px * var(--ef, 1) - 4px); background-repeat: no-repeat; }
 .bloco.b-sobre .rot { background: rgba(30, 24, 80, .75); left: 2px; right: auto; max-width: calc(100% - 4px); padding: 0 4px; border-radius: 3px; }
 .bloco { position: absolute; top: 0; bottom: 0; border-radius: 5px; overflow: hidden; cursor: grab; touch-action: none; font-size: 12px; border: 2px solid transparent; }
 .bloco.sel { border-color: #fff; z-index: 3; } /* acima do marcador de transição: a alça do selecionado ganha */
 .bloco .rot { position: absolute; left: 4px; top: 2px; right: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
 .b-video { background: #5b3fc4; }
-.b-video .minis { position: absolute; left: 0; right: 0; top: 0; height: 46px; display: flex; overflow: hidden; pointer-events: none; }
-.b-video .minis div { flex: 0 0 auto; width: 25px; height: 46px; background-repeat: no-repeat; }
+.b-video .minis { position: absolute; left: 0; right: 0; top: 0; height: calc(50px * var(--ef, 1) - 4px); display: flex; overflow: hidden; pointer-events: none; }
+.b-video .minis div { flex: 0 0 auto; width: calc(25px * var(--ef, 1)); height: calc(50px * var(--ef, 1) - 4px); background-repeat: no-repeat; }
 .b-video .rot { background: rgba(0, 0, 0, .55); left: 2px; right: auto; max-width: calc(100% - 4px); padding: 0 4px; border-radius: 3px; }
-.b-video svg.onda { position: absolute; left: 0; bottom: 0; height: 18px; width: 100%; pointer-events: none; }
+.b-video svg.onda { position: absolute; left: 0; bottom: 0; height: calc(18px * var(--ef, 1)); width: 100%; pointer-events: none; }
 .b-video svg.onda path { stroke: #c9b8ff; stroke-width: 1; }
 .b-leg { background: var(--c-texto); color: var(--c-texto-t); }
 .b-leg .rot { top: 5px; }
 .b-sfx { background: #1d5a45; color: var(--c-audio-t); }
 .b-som { background: #2f6326; color: #c4f2b0; }
-.b-som svg.onda { position: absolute; inset: 13px 0 0 0; width: 100%; height: 17px; pointer-events: none; }
+.b-som svg.onda { position: absolute; inset: 13px 0 0 0; width: 100%; height: calc(34px * var(--ef, 1) - 17px); pointer-events: none; }
 .b-som svg.onda path { stroke: #93e07a; stroke-width: 1; opacity: .9; }
 .b-som .rot, .b-sfx .rot { top: 1px; font-size: 11px; }
 .b-sfx.fala { background: #2f6326; box-shadow: inset 3px 0 0 #ffb547; } /* som separado de um vídeo */
 .bloco .elo { display: inline-block; font-size: 10px; padding: 0 4px; border-radius: 3px; background: #ffb547; color: #2a1a00; font-weight: 600; margin-right: 4px; }
 .pista.solta { outline: 2px dashed #2d7ff9; outline-offset: -2px; border-radius: 5px; background-color: #2d7ff91a; }
-.b-sfx svg.onda { position: absolute; inset: 14px 0 0 0; width: 100%; height: 18px; pointer-events: none; }
+.b-sfx svg.onda { position: absolute; inset: 14px 0 0 0; width: 100%; height: calc(34px * var(--ef, 1) - 16px); pointer-events: none; }
 .b-sfx svg.onda path { stroke: var(--c-audio-t); stroke-width: 1; opacity: .7; }
 .b-balao { background: var(--c-balao); }
 .b-balao .rot { top: 3px; }
@@ -575,8 +576,8 @@ button.perigo:hover:not(:disabled) { color: #fff; border-color: #b45467; backgro
     <select id="pc-export-tipo" hidden aria-label="Formato da exportação" style="width:128px">
       <option value="mp4">Vídeo + áudio</option><option value="video">Só vídeo</option><option value="audio">Só áudio</option><option value="legendas">Legendas SRT</option><option value="xml">Premiere (XML)</option>
     </select>
-    <select id="pc-export-qualidade" hidden aria-label="Qualidade da exportação" style="width:92px">
-      <option value="padrao">Padrão</option><option value="alta">Alta</option><option value="compacta">Compacta</option>
+    <select id="pc-export-resolucao" hidden aria-label="Resolução da exportação" style="width:92px">
+      <option value="projeto">Do projeto</option><option value="2160">4K</option><option value="1080">1080p</option><option value="720">720p</option><option value="480">480p</option>
     </select>
     <button id="pc-exportar" class="principal" hidden>Exportar</button>
     <button id="bt-midia" title="Adicionar mídia do computador (Ctrl+O)"><svg style="width:16px;height:16px;vertical-align:-3px;stroke:currentColor;fill:none;stroke-width:2"><use href="#i-midia"/></svg> Mídia</button>
@@ -637,8 +638,8 @@ button.perigo:hover:not(:disabled) { color: #fff; border-color: #b45467; backgro
       <button class="icone" id="bt-ima" title="Ímã (S): ligado = tudo grudado; desligado = arrastar deixa vazio"><svg><use href="#i-ima"/></svg></button>
       <button class="icone" id="bt-varios" title="Selecionar vários (ou Ctrl/Shift + clique)"><svg><use href="#i-varios"/></svg></button>
       <div class="zoom">
-        <button class="icone" id="bt-zmenos" title="Afastar (-)"><svg><use href="#i-menos"/></svg></button>
-        <input type="range" id="zoom" min="20" max="300" value="90" aria-label="Zoom da linha do tempo">
+        <button class="icone" id="bt-zmenos" title="Afastar (-) · Ctrl+roda do mouse: zoom no ponto do mouse · Alt+roda: altura das faixas"><svg><use href="#i-menos"/></svg></button>
+        <input type="range" id="zoom" min="2.9957" max="5.7038" step="any" value="4.4998" aria-label="Zoom da linha do tempo">
         <button class="icone" id="bt-zmais" title="Aproximar (=)"><svg><use href="#i-mais"/></svg></button>
       </div>
     </div>
@@ -680,6 +681,7 @@ const LISTA = { trecho: () => P.trechos, legenda: () => P.legendas, sfx: () => P
 function selecionados() { if (!sel) return []; if (multi.length > 1) return multi.map((i) => ({ tipo: sel.tipo, i })); return [sel]; }
 function itemDe(s) { return s.tipo === 'balao' ? P.balao : LISTA[s.tipo]()[s.i]; }
 let pxs = 90;
+let escFaixa = (() => { try { const v = +localStorage.getItem('kbeditor:faixa'); return v >= 0.6 && v <= 2.5 ? v : 1; } catch (e) { return 1; } })(); // altura das faixas (Alt+roda)
 // ímã (como o magnetic timeline): ligado = trechos do V1 sempre grudados; desligado = arrastar deixa vazio ("antes")
 let imaLigado = (() => { try { return localStorage.getItem('kbeditor:ima') !== '0'; } catch (e) { return true; } })();
 let abaSons = 'midia'; // abas do painel da esquerda: midia (Project/Source), texto, efeitos
@@ -2038,16 +2040,16 @@ function classeMini(nome, m) {
   if (!estiloMinis) { estiloMinis = document.createElement('style'); document.head.appendChild(estiloMinis); }
   const cls = c ? c.cls : 'mn' + Object.keys(classesMini).length;
   classesMini[nome] = { cls, src: m.mini.src, n: m.mini.n };
-  estiloMinis.textContent = Object.values(classesMini).map((k) => `.${k.cls}{background-image:url(${k.src});background-size:${k.n * 25}px 100%}`).join('\n');
+  estiloMinis.textContent = Object.values(classesMini).map((k) => `.${k.cls}{background-image:url(${k.src});background-size:calc(${k.n} * 25px * var(--ef, 1)) 100%}`).join('\n');
   return cls;
 }
 function minis(t, x, w) {
   const m = M[t.midia]; if (!m || !m.mini) return '';
-  const tw = 25, n = Math.ceil(w / tw), maxOff = x.base != null ? x.base - 1 / FPS : 1e9, cls = classeMini(t.midia, m); let h = ''; // congelado repete o último quadro
+  const tw = 25 * escFaixa, n = Math.ceil(w / tw), maxOff = x.base != null ? x.base - 1 / FPS : 1e9, cls = classeMini(t.midia, m); let h = ''; // congelado repete o último quadro
   for (let i = 0; i < n; i++) {
-    const pt = proxyT(t.midia, x.de + Math.min(maxOff, (i * tw + tw / 2) / pxs)); if (pt == null) { h += '<div style="width:25px"></div>'; continue; }
+    const pt = proxyT(t.midia, x.de + Math.min(maxOff, (i * tw + tw / 2) / pxs)); if (pt == null) { h += '<div></div>'; continue; }
     const idx = Math.min(m.mini.n - 1, Math.floor(pt * m.mini.por_seg));
-    h += `<div class="${cls}" style="background-position:-${idx * tw}px 0"></div>`;
+    h += `<div class="${cls}" style="background-position:-${(idx * tw).toFixed(2)}px 0"></div>`;
   }
   return `<div class="minis">${h}</div>`;
 }
@@ -2057,7 +2059,7 @@ function desenharTimeline() {
   const L = linha(), tr = $('trilho');
   if (largRolagem == null) largRolagem = $('rolagem').clientWidth; // ler clientWidth aqui forçava o layout da linha do tempo inteira a cada redesenho
   tr.style.width = Math.max(L.total * pxs + 120, largRolagem) + 'px';
-  const passo = pxs >= 120 ? 0.5 : pxs >= 50 ? 1 : pxs >= 25 ? 2 : 5;
+  const passo = pxs >= 120 ? 0.5 : pxs >= 50 ? 1 : pxs >= 25 ? 2 : pxs >= 10 ? 5 : pxs >= 5 ? 10 : pxs >= 1.7 ? 30 : pxs >= 0.85 ? 60 : pxs >= 0.34 ? 150 : 300;
   let regua = '';
   for (let i = 0; i * passo <= L.total + 1e-6; i++) {
     const s = i * passo, grande = Math.abs(s - Math.round(s)) < 1e-6 && (Math.round(s) % (passo >= 2 ? passo : 1) === 0);
@@ -2242,7 +2244,8 @@ $('trilho').addEventListener('pointerdown', (e) => {
   const faixaItem = som ? (tipo === 'trecho' ? ['a1', 0] : tipo === 'sobre' ? ['asob', (P.sobre[i] || {}).pista || 0] : null) : tipoPistaItem({ tipo, i });
   if (faixaItem && pistaBloqueada(faixaItem[0], faixaItem[1])) { e.preventDefault(); aviso('Faixa bloqueada: desbloqueie pelo cabeçalho para editar'); return; }
   if (!som && itemPistaBloqueada({ tipo, i })) { e.preventDefault(); aviso('Faixa bloqueada: desbloqueie pelo cabeçalho para editar'); return; }
-  arr = { modo: alca || 'mover', tipo, i, som, add: e.ctrlKey || e.metaKey || e.shiftKey || modoVarios, x0: e.clientX, antes: JSON.stringify(P), base: clone(P), mexeu: false };
+  arr = { modo: alca || 'mover', tipo, i, som, add: e.ctrlKey || e.metaKey || e.shiftKey || modoVarios, x0: e.clientX, y0: e.clientY, antes: JSON.stringify(P), base: clone(P), mexeu: false,
+    proprio: intervalo({ tipo, i }) || [] }; // pontas do item na origem: não atraem o ímã (a borda grudava 8 px e pulava)
   $('trilho').setPointerCapture(e.pointerId);
 });
 $('trilho').addEventListener('pointermove', (e) => {
@@ -2253,7 +2256,7 @@ $('trilho').addEventListener('pointermove', (e) => {
     arr.mexeu = true; parar(); mostrarSelecaoArea(e.clientX, e.clientY); return;
   }
   if (arr.modo === 'colocar') { if (Math.hypot(e.clientX - arr.x0, e.clientY - arr.y0) > 8) arr.mexeu = true; return; }
-  if (!arr.mexeu && Math.abs(e.clientX - arr.x0) < 4) return;
+  if (!arr.mexeu && (arr.modo === 'mover' ? Math.hypot(e.clientX - arr.x0, arr.som ? 0 : e.clientY - arr.y0) < 4 : e.clientX === arr.x0)) return;
   if (!arr.mexeu) {
     multi = [];
     if (arr.modo === 'mover' && !arr.som) { // v7.27: faixa "+ nova" pra soltar e criar faixa
@@ -2326,6 +2329,11 @@ function soltar(e) {
     else if (a.tipo === 'trecho' && sel && sel.tipo === 'sobre') aviso('Clipe movido para uma nova faixa de vídeo');
     if (a.virar === 'trecho' && sel && sel.tipo === 'trecho') aviso('Entrou no vídeo');
     if (a.tipo === 'sobre' && sel && sel.tipo === 'sobre') compactar('sobre');
+    if (a.obj) { // V1 -> V2 (e volta) troca a lista e o índice do item: a seleção segue o próprio objeto
+      const tp = ['trecho', 'sobre', 'legenda', 'sfx', 'efeito'].find((k) => LISTA[k]().includes(a.obj));
+      if (tp) sel = { tipo: tp, i: LISTA[tp]().indexOf(a.obj) }; else if (a.obj === P.balao) sel = { tipo: 'balao', i: 0 };
+      multi = [];
+    }
     confirmar(a.antes); tudo(); return;
   }
   // clique: seleciona; se a agulha estiver fora do item, leva ela pro começo dele
@@ -2369,7 +2377,9 @@ function intervalo(s) {
 }
 function aplicarArraste(dt) {
   const B = arr.base; P = clone(B); guiaT = null;
-  const pts = pontosIma({ tipo: arr.tipo, i: arr.i }), total = 1e6; // v7.33: sem parede no fim: arrastar pra direita aumenta a sequência
+  arr.sobreposicaoV1 = false; // aviso vale só pro quadro final (antes ficava de um quadro do meio do arraste)
+  const proprio = arr.proprio || [], longe = (p) => !proprio.some((x) => Math.abs(x - p) < 1e-3);
+  const pts = pontosIma({ tipo: arr.tipo, i: arr.i }).filter(longe), total = 1e6; // v7.33: sem parede no fim: arrastar pra direita aumenta a sequência
   const comIma = (t) => { const m = ima(t, pts); if (m != null) { guiaT = m; return m; } return t; };
   if (arr.tipo === 'legenda') {
     const g = P.legendas[arr.i], d = g.ate - g.de;
@@ -2449,7 +2459,7 @@ function aplicarArraste(dt) {
     (P.efeitos || []).forEach((f) => pts.push(f.de, f.ate));
     let ini = Math.max(0, x0.ini + dt);
     if (imaLigado) {
-      const mi = ima(ini, pts), mf = ima(ini + x0.dur, pts);
+      const ptsF = pts.filter(longe), mi = ima(ini, ptsF), mf = ima(ini + x0.dur, ptsF);
       if (mi != null) { ini = mi; guiaT = mi; }
       else if (mf != null) { ini = mf - x0.dur; guiaT = mf; }
     }
@@ -2521,6 +2531,7 @@ function aplicarArraste(dt) {
     remapear(B.trechos, P.trechos, (k) => k);
     sel = { tipo: 'trecho', i: arr.i };
   }
+  arr.obj = sel ? itemDe(sel) : null; // o item arrastado (no P deste quadro): no soltar a seleção volta nele
   textoAtual = null; desenharTimeline(); props();
 }
 
@@ -3810,7 +3821,7 @@ let kSegurado = false;
 function teclaJ() { if (kSegurado) return passoQuadro(-1); const r = reverso; if (tocando) parar(); reverso = r ? Math.min(8, r * 2) : 1; aviso(`◀ pra trás ${reverso}x (K para)`); }
 function teclaK() { kSegurado = true; if (tocando || reverso) parar(); }
 function teclaL() { if (kSegurado) return passoQuadro(1); if (!tocando) tocar(); }
-function ajustarTimeline() { const L = linha(), r = $('rolagem'); pxs = Math.min(300, Math.max(20, (r.clientWidth - 40) / Math.max(1, L.total || 0))); $('zoom').value = pxs; desenharTimeline(); r.scrollLeft = 0; }
+function ajustarTimeline() { const L = linha(), r = $('rolagem'); pxs = limitarPxs((r.clientWidth - 40) / Math.max(1, L.total || 0)); sliderZoom(); desenharTimeline(); r.scrollLeft = 0; }
 function vazioEm(tempo) { const L = linha(); return L.tr.findIndex((x) => x.antes > 0 && tempo >= x.ini - x.antes - 1e-6 && tempo < x.ini); }
 function fecharVazio(k) { const t = P.trechos[k]; if (!t || !t.antes) return; mudar(() => { const velho = clone(P.trechos); delete t.antes; remapear(velho, P.trechos, (j) => j); textoAtual = null; tudo(); }); aviso('Vazio fechado'); }
 function fecharTodosVazios() {
@@ -4205,10 +4216,12 @@ document.addEventListener('pointerdown', (e) => { if (document.querySelector('.m
 addEventListener('resize', () => fecharMenus());
 $('rolagem').addEventListener('scroll', () => fecharMenus());
 const modoPC = () => DADOS.pc_projeto !== undefined;
+let importarXmlPC = null; // Arquivo > Importar XML (só no app do PC; a função mora no bloco do modo PC)
 const nomeCmd = (c) => (typeof c.nome === 'function' ? c.nome() : c.nome);
 const CMD = {
   importar: { nome: 'Importar mídia...', teclas: ['Ctrl+I', 'Ctrl+O'], g: 'Arquivo', fn: () => $('arq-midia').click(), global: true },
   salvar: { nome: () => (modoPC() ? 'Salvar' : ($('bt-baixar').textContent || '').trim() || 'Baixar projeto'), ajuda: 'Salvar (no app e no site) / baixar o projeto', teclas: ['Ctrl+S'], g: 'Arquivo', fn: salvarProjeto, global: true },
+  importarXml: { nome: 'Importar XML (Premiere / Zaza Edit)...', ajuda: 'Importar XML: vira um projeto novo', g: 'Arquivo', fn: () => importarXmlPC && importarXmlPC(), mostrar: () => modoPC() && !!importarXmlPC },
   sincronizar: { nome: 'Sincronizar com o GitHub', g: 'Arquivo', fn: () => $('pc-sync').click(), mostrar: () => !$('pc-sync').hidden },
   voltar: { nome: 'Voltar pros projetos', g: 'Arquivo', fn: () => $('bt-menu').click(), mostrar: () => !$('bt-menu').hidden },
   desfazer: { nome: 'Desfazer', teclas: ['Ctrl+Z'], g: 'Editar', fn: desfazer, ativo: () => pilhaD.length > 0, global: true },
@@ -4247,8 +4260,10 @@ const CMD = {
   inicio: { nome: 'Ir pro início', teclas: ['Home'], g: 'Reprodução', fn: () => { parar(); irPara(0); } },
   fim: { nome: 'Ir pro fim', teclas: ['End'], g: 'Reprodução', fn: () => { parar(); irPara(linha().total); } },
   cheia: { nome: 'Tela cheia do player', teclas: ['F', 'Ctrl+`'], g: 'Exibir', fn: () => telaCheia() },
-  zMais: { nome: 'Aproximar a linha do tempo', teclas: ['='], g: 'Exibir', fn: () => zoom(pxs * 1.3) },
-  zMenos: { nome: 'Afastar a linha do tempo', teclas: ['-'], g: 'Exibir', fn: () => zoom(pxs / 1.3) },
+  zMais: { nome: 'Aproximar a linha do tempo', teclas: ['=', 'Ctrl+='], g: 'Exibir', fn: () => zoom(pxs * 1.3, 'agulha') },
+  zMenos: { nome: 'Afastar a linha do tempo', teclas: ['-', 'Ctrl+-'], g: 'Exibir', fn: () => zoom(pxs / 1.3, 'agulha') },
+  fMais: { nome: 'Faixas mais altas', teclas: ['Alt+='], g: 'Exibir', fn: () => alturaFaixas(escFaixa * 1.15) },
+  fMenos: { nome: 'Faixas mais baixas', teclas: ['Alt+-'], g: 'Exibir', fn: () => alturaFaixas(escFaixa / 1.15) },
   ajustar: { nome: 'Ajustar a linha do tempo à tela', teclas: ['\\'], g: 'Exibir', fn: ajustarTimeline },
   painelEfeitos: { nome: 'Efeitos', g: 'Exibir', fn: () => abrirAbaE('efeitos') },
   painelTrans: { nome: 'Transições', g: 'Exibir', fn: () => abrirAbaE('transicoes') },
@@ -4275,7 +4290,7 @@ function mudarFormato(k) { if (k === formatoAtual()) return; mudar(() => { troca
 $('bt-formato').onclick = (e) => { const b = $('bt-formato'), r = b.getBoundingClientRect(); if (document.querySelector('.menu-pop')) return fecharMenus(); abrirMenu([{ titulo: 'Formato do vídeo' }, ...subFormato()], r.left, r.top - 4); };
 const NOMES_MENU = { arquivo: 'Arquivo', editar: 'Editar', clipe: 'Clipe', sequencia: 'Sequência', exibir: 'Exibir', ajuda: 'Ajuda' };
 const MENUS = {
-  arquivo: () => [C('importar'), C('salvar'), C('sincronizar'), '-', C('voltar')],
+  arquivo: () => [C('importar'), C('importarXml'), '-', C('salvar'), C('sincronizar'), '-', C('voltar')],
   editar: () => [C('desfazer'), C('refazer'), '-', C('recortar'), C('copiar'), C('colar'), C('duplicar'), '-', C('apagar'), C('apagarRipple'), '-', C('selTudo'), C('desmarcar')],
   clipe: () => [C('cortar'), C('aparaIni'), C('aparaFim'), '-', C('vinculo'), C('desativar'), C('mudo'), '-', C('transPadrao'), { rot: 'Transição de entrada', sub: () => subTransicao() }, { rot: 'Efeito no clipe', sub: () => subFxClipe() }, { rot: 'Filtro', sub: () => subFiltro() }, { rot: 'Movimento do trecho', sub: () => subEfeitoTrecho() }, C('painelLumetri')],
   sequencia: () => [{ rot: 'Formato do vídeo', sub: subFormato }, '-', C('ferSel'), C('ferNav'), C('ima'), C('varios'), '-', C('addTexto'), { rot: 'Efeito na agulha (camada)', sub: () => Object.entries(FX).map(([k, d]) => ({ rot: d.nome, fn: () => addEfeito(k) })).concat(['-'], Object.entries(FXC).map(([k, d]) => ({ rot: d.nome, fn: () => addFxCamada(k, T) }))) }, '-', C('fecharVazios'), C('irAnt'), C('irProx')],
@@ -4356,12 +4371,14 @@ function janelaAtalhos() {
   const grupos = {}, add = (g, nome, teclas) => (grupos[g] = grupos[g] || []).push([nome, teclas]);
   for (const c of Object.values(CMD)) if (c.teclas) add(c.g, c.ajuda || nomeCmd(c), c.teclas);
   add('Reprodução', 'Quadro a quadro (segure K)', ['K+J', 'K+L']);
-  add('Exibir', 'Zoom da linha do tempo', ['Ctrl+roda do mouse']);
+  add('Exibir', 'Zoom da linha do tempo (no ponto do mouse)', ['Ctrl+roda do mouse']);
+  add('Exibir', 'Rolar a linha do tempo pros lados', ['Shift+roda do mouse']);
+  add('Exibir', 'Altura das faixas', ['Alt+roda do mouse']);
   add('Geral', 'Juntar na seleção', ['Ctrl+clique', 'Shift+clique']);
   add('Geral', 'Menu do clipe, da mídia ou da linha do tempo', ['Botão direito']);
   add('Geral', 'Fechar menu / navalha / desmarcar', ['Esc']);
   const ordem = ['Arquivo', 'Editar', 'Clipe', 'Ferramentas', 'Reprodução', 'Exibir', 'Ajuda', 'Geral'];
-  const kb = (t) => t === '=' ? '<kbd>=</kbd> ou <kbd>+</kbd>' : t.split('+').map((p) => `<kbd>${esc(p)}</kbd>`).join('+');
+  const kb = (t) => t === '=' ? '<kbd>=</kbd> ou <kbd>+</kbd>' : /^(Ctrl|Alt)\+=$/.test(t) ? `<kbd>${t.slice(0, -2)}</kbd>+<kbd>=</kbd>` : /^(Ctrl|Alt)\+-$/.test(t) ? `<kbd>${t.slice(0, -2)}</kbd>+<kbd>-</kbd>` : t.split('+').map((p) => `<kbd>${esc(p)}</kbd>`).join('+');
   const corpo = ordem.filter((g) => grupos[g]).map((g) => `<section><h3>${g}</h3>${grupos[g].map(([n, ts]) => `<div class="at"><span>${esc(n)}</span><span>${ts.map(kb).join(' <span style="color:var(--fraco)">ou</span> ')}</span></div>`).join('')}</section>`).join('');
   abrirJanela('Atalhos do teclado', corpo, 'Padrão do Premiere Pro (Windows). Mudou nesta versão: Ctrl+D agora põe a transição padrão (duplicar virou Ctrl+Shift+D); Ctrl+K corta (Ctrl+B continua); Shift+Delete apaga fechando o vazio.', true);
 }
@@ -4389,20 +4406,38 @@ function botaoIma() { const b = $('bt-ima'); b.classList.toggle('on', imaLigado)
 $('bt-ima').onclick = alternarIma; botaoIma();
 $('bt-varios').title = 'Seleção múltipla: Ctrl/Shift + clique; arraste no espaço vazio para criar um retângulo de seleção';
 $('bt-varios').onclick = () => { modoVarios = !modoVarios; $('bt-varios').classList.toggle('on', modoVarios); aviso(modoVarios ? 'Ctrl/Shift + clique para adicionar itens à seleção' : 'Seleção simples'); };
+/* Zoom e altura da linha do tempo (padrão Premiere/CapCut): Ctrl+roda = zoom ancorado no mouse, Shift+roda = rolar
+   pros lados, Alt+roda = altura das faixas, roda sozinha = rolar pra cima/baixo, = / + e - (ou Ctrl+= / Ctrl+-) =
+   zoom ancorado na agulha (no meio, se ela estiver fora da tela). Afastar vai até caber a sequência inteira. */
+const PXS_MAX = 300;
+function pxsMin() { const w = ($('rolagem').clientWidth || 800) - 40; return Math.min(20, Math.max(0.2, w / Math.max(1, linha().total || 0))); }
+function limitarPxs(v) { return Math.min(PXS_MAX, Math.max(pxsMin(), v)); }
+function sliderZoom() { const z = $('zoom'); z.min = Math.log(pxsMin()).toFixed(4); z.max = Math.log(PXS_MAX).toFixed(4); z.value = Math.log(pxs); }
 function zoom(v, ancoraX = null) {
-  const r = $('rolagem'), desloc = ancoraX == null ? r.clientWidth / 2 : ancoraX - r.getBoundingClientRect().left;
+  const r = $('rolagem'), larg = r.clientWidth;
+  let desloc = ancoraX == null ? larg / 2 : ancoraX - r.getBoundingClientRect().left;
+  if (ancoraX === 'agulha') { const xa = T * pxs - r.scrollLeft; desloc = xa >= 0 && xa <= larg ? xa : larg / 2; }
+  desloc = Math.min(Math.max(desloc, 0), larg);
   const tempo = (r.scrollLeft + desloc) / pxs;
-  pxs = Math.min(300, Math.max(20, v)); $('zoom').value = pxs; desenharTimeline();
+  pxs = limitarPxs(v); sliderZoom(); desenharTimeline();
   r.scrollLeft = Math.max(0, tempo * pxs - desloc);
 }
-$('zoom').oninput = (e) => zoom(+e.target.value);
-$('bt-zmenos').onclick = () => zoom(pxs / 1.3);
-$('bt-zmais').onclick = () => zoom(pxs * 1.3);
-$('rolagem').addEventListener('wheel', (e) => {
-  const r = $('rolagem');
-  if (e.ctrlKey || e.metaKey) { e.preventDefault(); zoom(pxs * (e.deltaY < 0 ? 1.15 : 1 / 1.15), e.clientX); }
-  else if (e.shiftKey) { e.preventDefault(); r.scrollLeft += Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY; }
-  else if (e.altKey) { e.preventDefault(); $('rolagem').parentElement.scrollTop += e.deltaY || e.deltaX; }
+$('zoom').oninput = (e) => zoom(Math.exp(+e.target.value));
+$('bt-zmenos').onclick = () => zoom(pxs / 1.3, 'agulha');
+$('bt-zmais').onclick = () => zoom(pxs * 1.3, 'agulha');
+function alturaFaixas(v) {
+  escFaixa = Math.round(Math.min(2.5, Math.max(0.6, v)) * 100) / 100;
+  document.querySelector('.caixa.tl').style.setProperty('--ef', escFaixa);
+  try { localStorage.setItem('kbeditor:faixa', String(escFaixa)); } catch (e) { }
+  desenharTimeline(); // miniaturas: a largura de cada quadradinho acompanha a altura
+}
+document.querySelector('.caixa.tl').style.setProperty('--ef', escFaixa);
+document.querySelector('.tl-corpo').addEventListener('wheel', (e) => { // cabeçalhos + régua + faixas
+  const r = $('rolagem'), d = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+  if (!d) return;
+  if (e.ctrlKey || e.metaKey) { e.preventDefault(); zoom(pxs * Math.pow(1.15, Math.max(-3, Math.min(3, -d / 100))), e.clientX); }
+  else if (e.shiftKey) { e.preventDefault(); r.scrollLeft += d; }
+  else if (e.altKey) { e.preventDefault(); alturaFaixas(escFaixa * (d < 0 ? 1.1 : 1 / 1.1)); }
 }, { passive: false });
 $('bt-baixar').onclick = () => {
   fecharPendente();
@@ -4516,15 +4551,25 @@ $('titulo-edicao').onkeydown = (e) => {
 $('titulo-edicao').onblur = () => { if (editandoTitulo) confirmarEdicaoTitulo(); };
 
 atualizarTituloProjeto();
-requestAnimationFrame(() => { const L = linha(); pxs = Math.min(300, Math.max(20, ($('rolagem').clientWidth - 40) / Math.max(1, L.total || 0))); $('zoom').value = pxs; tudo(); escalar(); requestAnimationFrame(quadro); });
+requestAnimationFrame(() => { const L = linha(); pxs = limitarPxs(($('rolagem').clientWidth - 40) / Math.max(1, L.total || 0)); sliderZoom(); tudo(); escalar(); requestAnimationFrame(quadro); });
 
 // Modo PC: seletor de projetos, salvar direto e sync Git
 if (DADOS.pc_projeto !== undefined) {
   const selProj = $('pc-projetos'), btSalvar = $('pc-salvar'), btSync = $('pc-sync'), btExportar = $('pc-exportar'), btBaixar = $('bt-baixar');
-  const selExportTipo = $('pc-export-tipo'), selExportQualidade = $('pc-export-qualidade');
+  const selExportTipo = $('pc-export-tipo'), selExportRes = $('pc-export-resolucao');
   selProj.hidden = false; btSalvar.hidden = false; btSync.hidden = false; btExportar.hidden = false;
-  // v7.33: formato e qualidade ficam num pop-up que abre no Exportar (os selects escondidos só guardam a escolha)
-  selExportTipo.onchange = () => { selExportQualidade.disabled = selExportTipo.value === 'legendas' || selExportTipo.value === 'xml'; };
+  // v7.33: formato e resolução ficam num pop-up que abre no Exportar (os selects escondidos só guardam a escolha)
+  const semResolucao = () => ['legendas', 'xml', 'audio'].includes(selExportTipo.value);
+  selExportTipo.onchange = () => { selExportRes.disabled = semResolucao(); };
+  // Resolução = lado menor do vídeo (vertical 1080x1920 em 720p sai 720x1280). Só até a do projeto: aumentar não ganha
+  // nitidez (4K só aparece em projeto 4K). A qualidade da codificação é sempre a padrão.
+  const RES_NOMES = { 2160: '4K', 1080: '1080p', 720: '720p', 480: '480p' };
+  const tamanhoRes = (r) => { const w = FW(), h = FH(), m = Math.min(w, h); if (r === 'projeto' || +r === m) return [w, h]; const par = (x) => Math.max(2, Math.round(x / 2) * 2); return [par(w * r / m), par(h * r / m)]; };
+  const opcoesRes = () => {
+    const m = Math.min(FW(), FH()), lista = [['projeto', (RES_NOMES[m] || m + 'p'), tamanhoRes('projeto').join('×') + ' · do projeto']];
+    for (const r of [2160, 1080, 720, 480]) if (r < m) lista.push([String(r), RES_NOMES[r], tamanhoRes(r).join('×')]);
+    return lista;
+  };
   selExportTipo.onchange();
   if (btBaixar) btBaixar.style.display = 'none';
 
@@ -4649,9 +4694,9 @@ if (DADOS.pc_projeto !== undefined) {
   const guardarPastaSaida = (v) => { try { v = String(v || '').trim(); v ? localStorage.setItem('zazaedit.pastaSaida', v) : localStorage.removeItem('zazaedit.pastaSaida'); } catch (_) {} };
   const exportarAgora = async () => {
     const nome = selProj.value || DADOS.pc_projeto || (P.nome || 'projeto').replace(/\s+/g, '_');
-    const tipo = selExportTipo.value, qualidade = selExportQualidade.value;
+    const tipo = selExportTipo.value, resolucao = semResolucao() ? 'projeto' : (selExportRes.value || 'projeto');
     const rotTipo = { mp4: 'Vídeo + áudio (MP4)', video: 'Só vídeo (MP4)', audio: 'Só áudio (M4A)', legendas: 'Legendas (SRT)', xml: 'Premiere (XML)' }[tipo] || tipo;
-    const rotQual = tipo === 'legendas' || tipo === 'xml' ? '' : ' · ' + ({ alta: 'Alta', padrao: 'Padrão', compacta: 'Compacta' }[qualidade] || qualidade);
+    const rotQual = semResolucao() ? '' : ' · ' + tamanhoRes(resolucao).join('×');
     expAtual = { id: null, nome, t0: Date.now(), rotulo: nome + ' · ' + rotTipo + rotQual, estado: { status: 'preparando', progresso: 0, mensagem: 'Salvando o projeto' }, textoBotao: 'Exportando 0%' };
     document.getElementById('janela-progresso')?.remove();
     mostrarProgresso();
@@ -4663,7 +4708,7 @@ if (DADOS.pc_projeto !== undefined) {
       ultimoBaixado = JSON.stringify(P);
       expAtual.estado = { status: 'preparando', progresso: 0, mensagem: 'Iniciando a exportação' }; pintarProgresso();
       const er = await fetch('/api/exportar/' + encodeURIComponent(nome), {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rascunho: false, tipo, qualidade, pasta_saida: pastaSaidaSalva() })
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rascunho: false, tipo, qualidade: 'padrao', resolucao, pasta_saida: pastaSaidaSalva() })
       });
       const inicio = await er.json();
       if (!er.ok && !(er.status === 409 && inicio.id)) throw new Error(inicio.erro || 'Não consegui iniciar a exportação');
@@ -4703,11 +4748,13 @@ if (DADOS.pc_projeto !== undefined) {
     const j = document.createElement('div'); j.className = 'janela-fundo'; j.id = 'janela-export';
     j.innerHTML = `<div class="janela exp" role="dialog" aria-modal="true" aria-label="Exportar"><header><h2>Exportar</h2><button class="icone" data-fechar title="Fechar (Esc)" aria-label="Fechar">✕</button></header>
       <div class="exp-corpo"><h3>Formato</h3>${op('tipo', selExportTipo, [['mp4', 'Vídeo + áudio', 'MP4'], ['video', 'Só vídeo', 'MP4 mudo'], ['audio', 'Só áudio', 'M4A'], ['legendas', 'Legendas', 'SRT'], ['xml', 'Premiere', 'XML']])}
-      <h3>Qualidade</h3>${op('qualidade', selExportQualidade, [['alta', 'Alta', 'arquivo maior'], ['padrao', 'Padrão', 'equilibrado'], ['compacta', 'Compacta', 'arquivo menor']])}
+      <h3>Resolução</h3>${op('resolucao', selExportRes, opcoesRes())}
       <h3>Salvar em</h3><div class="exp-pasta"><input type="text" class="exp-pasta-cam" spellcheck="false" placeholder="Pasta padrão"><button type="button" data-escolher>Escolher pasta…</button></div></div>
       <footer><button type="button" data-fechar>Cancelar</button><button type="button" class="principal" data-ir>Exportar</button></footer></div>`;
     document.body.appendChild(j);
-    const qual = () => j.querySelector('[data-g="qualidade"]').classList.toggle('desligado', selExportTipo.value === 'legendas' || selExportTipo.value === 'xml');
+    if (!opcoesRes().some(([v]) => v === selExportRes.value)) selExportRes.value = 'projeto'; // mudou o formato: volta pra do projeto
+    j.querySelectorAll('[data-g="resolucao"] .exp-op').forEach((x) => x.classList.toggle('on', x.dataset.v === selExportRes.value));
+    const qual = () => j.querySelector('[data-g="resolucao"]').classList.toggle('desligado', semResolucao());
     qual();
     const campo = j.querySelector('.exp-pasta-cam');
     campo.value = pastaSaidaSalva();
@@ -4719,7 +4766,7 @@ if (DADOS.pc_projeto !== undefined) {
     document.addEventListener('keydown', tecla, true);
     j.addEventListener('click', (e) => {
       const b = e.target.closest('.exp-op');
-      if (b) { const g = b.parentElement.dataset.g, sel = g === 'tipo' ? selExportTipo : selExportQualidade; sel.value = b.dataset.v; b.parentElement.querySelectorAll('.exp-op').forEach((x) => x.classList.toggle('on', x === b)); selExportTipo.onchange(); qual(); return; }
+      if (b) { const g = b.parentElement.dataset.g, sel = g === 'tipo' ? selExportTipo : selExportRes; sel.value = b.dataset.v; b.parentElement.querySelectorAll('.exp-op').forEach((x) => x.classList.toggle('on', x === b)); selExportTipo.onchange(); qual(); return; }
       if (e.target.closest('[data-escolher]')) {
         const bt = e.target.closest('[data-escolher]'); bt.disabled = true; bt.textContent = 'Escolhendo…';
         fetch('/api/escolher?tipo=saida&inicial=' + encodeURIComponent(campo.value.trim())).then((r) => r.json()).then((r) => {
@@ -4731,6 +4778,80 @@ if (DADOS.pc_projeto !== undefined) {
       if (e.target.closest('[data-ir]')) { guardarPastaSaida(campo.value); fechar(); exportarAgora(); return; }
       if (e.target === j || e.target.closest('[data-fechar]')) fechar();
     });
+  };
+
+  // Arquivo > Importar XML (mesmo caminho da tela inicial: /api/escolher -> /api/importar; sem diálogo nativo,
+  // seletor da página -> /api/importar-arquivo). Vira um projeto novo; "Abrir projeto" salva este antes de trocar.
+  let importandoXml = false;
+  const entradaXml = document.createElement('input'); entradaXml.type = 'file'; entradaXml.accept = '.xml,.zip'; entradaXml.hidden = true; entradaXml.id = 'entrada-xml';
+  document.body.appendChild(entradaXml);
+  const janelaImp = (html, classe = '') => {
+    let j = document.getElementById('janela-imp');
+    if (!j) { j = document.createElement('div'); j.className = 'janela-fundo'; j.id = 'janela-imp'; document.body.appendChild(j); }
+    j.innerHTML = `<div class="janela prog${classe}" role="dialog" aria-modal="true" aria-label="Importar XML">${html}</div>`;
+    return j;
+  };
+  const fecharImp = () => document.getElementById('janela-imp')?.remove();
+  const progressoImp = (nome, txt, pct) => janelaImp(`<div class="prog-topo"><span class="prog-titulo">Importando XML</span><span class="prog-arq">${esc(nome)}</span></div>
+    <div class="prog-barra" style="margin-top:10px"><div class="prog-enche" style="width:${pct == null ? 100 : pct}%"></div></div><div class="prog-etapa">${esc(txt)}</div>`);
+  const resultadoImp = (r, nome) => {
+    if (!r.ok) {
+      const j = janelaImp(`<div class="prog-topo"><span class="prog-titulo">Não deu pra importar</span><span class="prog-arq">${esc(nome)}</span></div><pre class="prog-erro">${esc(r.erro || 'Erro desconhecido.')}</pre><footer><button type="button" class="principal" data-r="ok">OK</button></footer>`, ' erro');
+      j.querySelector('[data-r]').onclick = fecharImp; j.querySelector('[data-r]').focus(); return;
+    }
+    const s = r.resumo || {}, fm = s.formato || {}, pl = (n, a, b) => n + ' ' + (n === 1 ? a : b);
+    let h = `<div class="prog-topo"><span class="prog-titulo">Projeto "${esc(String(r.nome || '').replace(/_/g, ' '))}" criado</span><span class="prog-arq">${esc(nome)}</span></div>`;
+    h += `<div class="prog-etapa">${fm.largura}x${fm.altura}, ${String(fm.fps).replace('.', ',')} fps, ${(s.duracao || 0).toFixed(1).replace('.', ',')} s: ${pl(s.trechos || 0, 'trecho', 'trechos')}, ${pl(s.sobre || 0, 'clipe por cima', 'clipes por cima')}, ${pl(s.sfx || 0, 'som', 'sons')}, ${pl(s.legendas || 0, 'legenda', 'legendas')}${r.do_zaza_edit ? ' (XML do Zaza Edit)' : ''}.</div>`;
+    if ((r.faltando || []).length) h += `<div class="prog-tempo">Faltam ${r.faltando.length} mídia(s); o projeto abre assim mesmo e lá tem o botão pra apontar a pasta.</div><ul class="imp-lista">${r.faltando.slice(0, 8).map((x) => `<li>${esc(x.procurar)}</li>`).join('')}</ul>`;
+    if ((r.avisos || []).length) h += `<div class="prog-tempo">O que não deu pra trazer:</div><ul class="imp-lista">${r.avisos.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`;
+    h += `<footer><button type="button" data-r="fica">Continuar aqui</button><button type="button" class="principal" data-r="abrir">Abrir projeto</button></footer>`;
+    const j = janelaImp(h, ' ok');
+    j.querySelector('[data-r="fica"]').onclick = fecharImp;
+    const bt = j.querySelector('[data-r="abrir"]'); bt.focus();
+    bt.onclick = async () => {
+      if (sujo()) { // salva este projeto antes de trocar (senão o navegador pergunta se quer sair sem salvar)
+        bt.disabled = true; bt.textContent = 'Salvando este projeto...';
+        try {
+          const nomeAtual = selProj.value || DADOS.pc_projeto || (P.nome || 'projeto').replace(/\s+/g, '_');
+          const res = await (await salvarNoPC(nomeAtual)).json();
+          if (!res.ok) throw new Error(res.erro || 'não salvou');
+          ultimoBaixado = JSON.stringify(P);
+        } catch (e) { bt.disabled = false; bt.textContent = 'Abrir projeto'; aviso('Não consegui salvar este projeto antes de abrir o outro: ' + (e.message || '')); return; }
+      }
+      location.href = '/?projeto=' + encodeURIComponent(r.nome);
+    };
+  };
+  const importarCaminhoXml = async (cam) => {
+    const nome = cam.split(/[\\/]/).pop();
+    importandoXml = true; progressoImp(nome, 'Lendo o XML e copiando a mídia pro projeto (vídeo grande demora)...', null);
+    let r;
+    try { r = await (await fetch('/api/importar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ caminho: cam }) })).json(); }
+    catch (e) { r = { ok: false, erro: 'O app não respondeu.' }; }
+    importandoXml = false; resultadoImp(r, nome);
+  };
+  const importarArquivoXml = (f) => {
+    if (!/\.(xml|zip)$/i.test(f.name)) return resultadoImp({ ok: false, erro: 'Escolha um arquivo .xml (ou o .zip que o Zaza Edit gera).' }, f.name);
+    importandoXml = true; progressoImp(f.name, 'Enviando...', 0);
+    const x = new XMLHttpRequest();
+    x.open('POST', '/api/importar-arquivo/' + encodeURIComponent(f.name));
+    x.upload.onprogress = (e) => {
+      if (!e.lengthComputable) return;
+      const p = e.loaded * 100 / e.total, j = document.getElementById('janela-imp'); if (!j) return;
+      j.querySelector('.prog-enche').style.width = p + '%';
+      j.querySelector('.prog-etapa').textContent = p >= 100 ? 'Lendo o XML e copiando a mídia pro projeto...' : 'Enviando ' + Math.round(p) + '%';
+    };
+    x.onload = () => { let r = {}; try { r = JSON.parse(x.responseText); } catch (e) { r = { ok: false, erro: 'Resposta estranha do app.' }; } importandoXml = false; resultadoImp(r, f.name); };
+    x.onerror = () => { importandoXml = false; resultadoImp({ ok: false, erro: 'Erro de conexão no envio.' }, f.name); };
+    x.send(f);
+  };
+  entradaXml.onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) importarArquivoXml(f); };
+  importarXmlPC = async () => {
+    if (importandoXml) return;
+    let r = {};
+    try { r = await (await fetch('/api/escolher?tipo=xml')).json(); } catch (e) { r = {}; }
+    if (r.ok && r.caminho) return importarCaminhoXml(r.caminho);
+    if (r.ok) return; // cancelou o diálogo
+    entradaXml.click(); // sem diálogo do Windows (ou falhou): seletor da página
   };
 }
 </script>

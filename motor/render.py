@@ -1638,9 +1638,43 @@ def encode_final(p, rascunho, qualidade="padrao"):
     crf = {"alta": "16", "compacta": "24"}[qualidade]
     return ["-preset", "medium", "-threads", X264_T, "-crf", crf]
 
+RESOLUCOES = (2160, 1080, 720, 480)  # lado menor do vídeo exportado (4K, 1080p, 720p, 480p)
+
+
+def tamanho_saida(p, resolucao):
+    """(largura, altura) da exportação na resolução pedida (lado menor = resolucao, proporção do projeto, números
+    pares), ou None quando é a do projeto (sem escalar). Vertical 1080x1920 em 720 -> 720x1280."""
+    if resolucao in (None, "", "projeto"):
+        return None
+    try:
+        alvo = int(str(resolucao).lower().rstrip("p").replace("4k", "2160"))
+    except ValueError:
+        raise ErroProjeto("Resolução de exportação inválida.")
+    if alvo not in RESOLUCOES:
+        raise ErroProjeto("Resolução de exportação inválida.")
+    W, H = p["formato"]["largura"], p["formato"]["altura"]
+    menor = min(W, H)
+    if alvo == menor:
+        return None
+    par = lambda x: max(2, int(round(x / 2.0)) * 2)
+    return par(W * alvo / menor), par(H * alvo / menor)
+
+
+def escala_saida(p, de, para):
+    """Filtro que leva o vídeo pronto pra resolução da exportação (só na codificação final: uma compressão só)."""
+    wh = p.get("_saida_wh")
+    if not wh:
+        return f"[{de}]null[{para}]"
+    return f"[{de}]scale={wh[0]}:{wh[1]}:flags=lanczos,setsar=1[{para}]"
+
+
 def passada_unica(p, entradas, filtros, rascunho, tmp, saida, qualidade="padrao"):
     """O grafo inteiro num ffmpeg só (projeto sem efeito de linha do tempo/transição)."""
     script = os.path.join(tmp, "grafo.txt")
+    mapa_v = "[vf]"
+    if p.get("_saida_wh"):
+        filtros = filtros + [escala_saida(p, "vf", "vfr")]
+        mapa_v = "[vfr]"
     with open(script, "w", encoding="utf-8") as f:
         f.write(";\n".join(filtros))
     bruto = os.path.join(tmp, "sem_loudnorm.mp4")
@@ -1649,7 +1683,7 @@ def passada_unica(p, entradas, filtros, rascunho, tmp, saida, qualidade="padrao"
     cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-stats", "-filter_complex_threads", FT]
     for e in entradas:
         cmd += e
-    cmd += ["-filter_complex_script", script, "-map", "[vf]", "-map", "[af]"] + (["-map", "[efx]"] if p.get("_duck") else []) + [
+    cmd += ["-filter_complex_script", script, "-map", mapa_v, "-map", "[af]"] + (["-map", "[efx]"] if p.get("_duck") else []) + [
             "-c:v", "libx264", *encode_final(p, rascunho, qualidade), "-pix_fmt", "yuv420p", "-r", str(F),
             "-c:a", "pcm_f32le", "-t", f"{p['_total']:.3f}", bruto.replace(".mp4", ".mkv")]
     bruto = bruto.replace(".mp4", ".mkv")
@@ -1766,17 +1800,21 @@ def em_passadas(p, textos, rascunho, pre, tmp, janelas, saida, qualidade="padrao
         fil.append(f"[2:v]fps={F}{esc_txt},format=yuva420p[txt]")
         fil.append(f"[{atual}][txt]overlay=0:0:eof_action=pass:format=yuv420[vt]")
         atual = "vt"
-    fil.append(f"[{atual}]null[vf]")
+    fil.append(escala_saida(p, atual, "vf"))
     bruto = os.path.join(tmp, "sem_loudnorm.mkv")
     rodar_grafo(ent, fil, ["-map", "[vf]", "-map", "1:a", "-c:v", "libx264", *encode_final(p, rascunho, qualidade), "-pix_fmt", "yuv420p",
                            "-r", str(F), "-c:a", "copy", "-t", f"{total:.3f}", bruto], "passada 3 (junta e textos)", total)
     return bruto
 
 
-def render(p, saida, rascunho, qualidade="padrao"):
+def render(p, saida, rascunho, qualidade="padrao", resolucao=None):
     if qualidade not in ("padrao", "alta", "compacta"):
         raise ErroProjeto("Qualidade de exportação inválida.")
+    # resolução da exportação (app do PC): o vídeo é montado no tamanho do projeto e só a codificação final escala
+    p["_saida_wh"] = None if rascunho else tamanho_saida(p, resolucao)
     t0 = time.time()
+    if p["_saida_wh"]:
+        log(f"resolução da exportação: {p['_saida_wh'][0]}x{p['_saida_wh'][1]} (projeto {p['formato']['largura']}x{p['formato']['altura']})")
     tmp = tempfile.mkdtemp(prefix="render_")
     _PROG.update(a=0.0, b=1.0, ult=0.0, etapa="")
     _GPU["ok"] = None  # testa a placa de novo a cada render (driver pode ter mudado)
