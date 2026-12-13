@@ -315,3 +315,7 @@ Pedido do Zaza: montar o XML, editar no Premiere (cortes, textos, zoom por cena)
 - Volume com keyframes (ducking/fade feitos no Premiere): fica o volume mais usado, um aviso só. Marcador "Leia" de outro gerador não vira aviso.
 - Teste: testes-v746/ (gerar_xml.py = XML no jeito do Premiere com borrado+Transform+moldura+velocidade+folga+textos; render e prévia da página conferidos quadro a quadro) e will_v2 do canal (35 textos, render 45-75 s lado a lado com a prévia do agente: textos, mascote e borrado iguais).
 - Não testado no Premiere real: como ele exporta o Transform e os textos (Essential Graphics) no XML. Os dois jeitos possíveis são lidos; quando chegar um XML exportado pelo Premiere, conferir.
+
+## Zaza Edit v7.47 (13/12/2026): export nunca fica parado (o "trava em 63%")
+- Todo ffmpeg do export roda com -progress, -nostdin e um vigia: sem andar (quadro/tempo/tamanho) e sem gastar processador por 150 s (`ZAZA_RENDER_SEM_SINAL`), ou gastando processador sem andar por 20 min, é morto e refeito (na CPU, um por vez); travou de novo = erro claro. A barra mostra "· 1 passo travou e foi refeito" e o resumo do fim diz qual passo e se era a placa.
+- Transição cruzada (chicote/dissolver) sempre na CPU e com nome na barra ("preparando a transição do clipe N"). Causa provável do 63% (não reproduzida aqui, sem placa NVIDIA): NVENC nesse pré-render. Teste: tests/test_vigia_ffmpeg.py (ffmpeg falso que trava) e trava63-proj/.
