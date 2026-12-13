@@ -319,3 +319,14 @@ Pedido do Zaza: montar o XML, editar no Premiere (cortes, textos, zoom por cena)
 ## Zaza Edit v7.47 (13/12/2026): export nunca fica parado (o "trava em 63%")
 - Todo ffmpeg do export roda com -progress, -nostdin e um vigia: sem andar (quadro/tempo/tamanho) e sem gastar processador por 150 s (`ZAZA_RENDER_SEM_SINAL`), ou gastando processador sem andar por 20 min, é morto e refeito (na CPU, um por vez); travou de novo = erro claro. A barra mostra "· 1 passo travou e foi refeito" e o resumo do fim diz qual passo e se era a placa.
 - Transição cruzada (chicote/dissolver) sempre na CPU e com nome na barra ("preparando a transição do clipe N"). Causa provável do 63% (não reproduzida aqui, sem placa NVIDIA): NVENC nesse pré-render. Teste: tests/test_vigia_ffmpeg.py (ffmpeg falso que trava) e trava63-proj/.
+
+## Agrupar estilo CapCut (branch `agrupar`, 13/12/2026, pedido do Zaza)
+Pedido: agrupar vídeo + imagem + texto que estão em faixas e tempos diferentes, e mexer na timeline "bem de boa", como no CapCut.
+- **Selecionar vários de qualquer faixa**: Ctrl/Shift+clique e seleção por área pegam itens de faixas diferentes (antes só do mesmo tipo). Ctrl+clique num item de grupo junta ou tira o grupo inteiro.
+- **Agrupar** (Ctrl+G, Clipe > Agrupar, clique direito, botão no painel) e **Desagrupar** (Ctrl+Shift+G). No projeto.json cada item ganha `"grupo": "<id>"` (o mesmo id em todos do grupo); render e Premiere ignoram. Grupo com um item só some sozinho.
+- Clicar em qualquer item do grupo seleciona o grupo; arrastar (pelo meio) qualquer um anda com todos o mesmo tanto, cada um na faixa dele (o grupo não troca de faixa). Ímã: a ponta de qualquer item do grupo gruda nas pontas de quem está fora. Arrastar a borda (aparar) mexe só naquele item. Vários selecionados sem grupo também andam juntos.
+- Nada fora do grupo anda (regra v7.30). Faixa bloqueada: o grupo com item nela não anda nem é apagado (aviso).
+- **Trecho do V1 no grupo**: anda junto; os outros trechos do V1 ficam no tempo deles (o vazio vira `antes`, igual arrastar um trecho sozinho). Ele não passa por cima de trecho do V1 de fora do grupo: o grupo para encostado no lado mais perto ("Encostou no trecho do V1 de fora do grupo"). Apagar o grupo segue a regra do ímã de sempre (ímã ligado fecha o vazio do V1).
+- **Apagar / duplicar / copiar-colar** agem no grupo todo. Duplicar põe a cópia logo depois do fim do grupo; colar põe na agulha; as cópias mantêm a distância entre si e viram um grupo novo. Cópia de trecho do V1 entra no V1 se o lugar estiver livre; se tiver vídeo ali, vai por cima (V2) sem cortar nem empurrar nada. O balão não copia.
+- Na timeline: faixinha colorida em cima do bloco + elo pequeno, a mesma cor em todo o grupo.
+- Teste: tests/test_agrupar.py (lógica do arraste no node) e testes-agrupar/ no workspace do agente (t1-t4, clicando na página).
