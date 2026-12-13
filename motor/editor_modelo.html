@@ -1261,8 +1261,38 @@ function desenharMidia(g, el, encaixe, zoom, foco, cena) { // foco (v7.23): pont
     g.save(); g.beginPath(); g.rect(x, y, ww, hh); g.clip();
     g.drawImage(el, px - cz.z * (px - x), py - cz.z * (py - y), ww * cz.z, hh * cz.z); g.restore();
   };
-  if (encaixe === 'borrado') { g.save(); if (FILTRO_OK) g.filter = (g.filter && g.filter !== 'none' ? g.filter + ' ' : '') + `blur(${(40 * cv.width / FW()).toFixed(1)}px) brightness(0.92)`; pinta(cobrir * 1.05, 1); g.restore(); pinta(conter, z, cena); }
+  if (encaixe === 'borrado' && EXP && FILTRO_OK && fundoBorradoExp(g, el, W, H, iw, ih, cobrir)) pinta(conter, z, cena);
+  else if (encaixe === 'borrado') { g.save(); if (FILTRO_OK) g.filter = (g.filter && g.filter !== 'none' ? g.filter + ' ' : '') + `blur(${(40 * cv.width / FW()).toFixed(1)}px) brightness(0.92)`; pinta(cobrir * 1.05, 1); g.restore(); pinta(conter, z, cena); }
   else if (encaixe === 'conter') pinta(conter, z, cena); else pinta(cobrir, z);
+}
+let FUNDO_EXP = null;
+function fundoBorradoExp(g, el, W, H, iw, ih, s) {
+  /* v7.49 (export pela placa): fundo borrado igual ao render.py (scale cobrindo + crop no centro, gblur sigma 40,
+     eq brightness -0.08). O blur do canvas mistura transparente na borda (a prévia aumenta 5% pra esconder); o gblur
+     do ffmpeg repete a borda: aqui a imagem vai num canvas com margem de 3 sigma esticando a última linha/coluna.
+     brightness -0.08 do eq = tirar ~24 de cada canal (inverte, soma, inverte). false = desenha do jeito da prévia. */
+  if (g.globalAlpha !== 1 || g.globalCompositeOperation !== 'source-over') return false;
+  const sig = 40 * W / FW(), m = Math.ceil(3 * sig), cw = W + 2 * m, ch = H + 2 * m;
+  if (!FUNDO_EXP) { const c = document.createElement('canvas'); FUNDO_EXP = { c, g: c.getContext('2d') }; }
+  const a = FUNDO_EXP, ag = a.g;
+  if (a.c.width !== cw || a.c.height !== ch) { a.c.width = cw; a.c.height = ch; }
+  ag.setTransform(1, 0, 0, 1, 0, 0); ag.globalAlpha = 1; ag.globalCompositeOperation = 'source-over'; ag.filter = 'none';
+  ag.imageSmoothingEnabled = true; ag.imageSmoothingQuality = 'high';
+  ag.drawImage(el, (iw - W / s) / 2, (ih - H / s) / 2, W / s, H / s, m, m, W, H);
+  ag.imageSmoothingEnabled = false; // borda repetida (como o gblur)
+  ag.drawImage(a.c, m, m, 1, H, 0, m, m, H); ag.drawImage(a.c, m + W - 1, m, 1, H, m + W, m, m, H);
+  ag.drawImage(a.c, 0, m, cw, 1, 0, 0, cw, m); ag.drawImage(a.c, 0, m + H - 1, cw, 1, 0, m + H, cw, m);
+  g.save();
+  g.beginPath(); g.rect(0, 0, W, H); g.clip(); // mesma área do fundo da prévia (a tela toda, no sistema de agora)
+  const f0 = g.filter && g.filter !== 'none' ? g.filter + ' ' : '';
+  g.filter = f0 + `blur(${sig.toFixed(1)}px)`;
+  g.drawImage(a.c, -m, -m);
+  g.filter = 'none';
+  g.globalCompositeOperation = 'difference'; g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
+  g.globalCompositeOperation = 'lighter'; g.fillStyle = 'rgb(24,24,24)'; g.fillRect(0, 0, W, H);
+  g.globalCompositeOperation = 'difference'; g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
+  g.restore();
+  return true;
 }
 function cenaEm(o, u) { // v7.46: zoom_cena no segundo u do trecho (chaves em linha reta, como o render e o Premiere)
   let zc = o && o.zoom_cena; if (typeof zc === 'number') zc = { zoom: zc }; if (!zc) return null;
@@ -1448,7 +1478,7 @@ function pintarTrecho(g, x, u, el, tempo) { // um trecho no tempo local u (u < 0
   const t = x.t, m = M[t.midia] || {}, W = cv.width, H = cv.height;
   if (!el) return;
   if (m.tipo === 'video') {
-    const vl = velDe(t), ult = x.de + x.base * vl - 1 / FPS, parado = u >= x.base, src = parado ? ult : x.de + u * vl;
+    const vl = velDe(t), ult = EXP ? x.de + (Math.ceil(x.base * FPS - 1e-6) - 1) / FPS * vl : x.de + x.base * vl - 1 / FPS, parado = u >= x.base, src = parado ? ult : x.de + u * vl;
     let pt = proxyT(t.midia, src); if (pt == null) pt = proxyT(t.midia, Math.min(Math.max(src, x.de), ult));
     if (pt == null) { foraDaCopia(g); return; }
     usar(el, pt, parado, vl, x.de);
@@ -2224,7 +2254,7 @@ function desenharSobre() {
   const div = lista.find((o) => METADES[o.metade]);
   if (div) { // tela dividida: o vídeo principal vai pra outra metade (recorte do centro) e o clipe cobre a dele
     const el = prep(div), img = copiaDoQuadro(), [ox, oy, ow, oh] = METADES[OPOSTA[div.metade]].map((v, i) => v * (i % 2 ? H : W));
-    cx.fillStyle = '#000'; cx.fillRect(0, 0, W, H);
+    if (!EXP) { cx.fillStyle = '#000'; cx.fillRect(0, 0, W, H); } // v7.49: exportando, a metade do clipe fica com o quadro de baixo (o clipe aparece por cima dele, como no render)
     cx.drawImage(img.c, (W - ow) / 2, (H - oh) / 2, ow, oh, ox, oy, ow, oh);
     if (el) {
       const [qx, qy, qw, qh] = METADES[div.metade].map((v, i) => v * (i % 2 ? H : W)), iw = el.videoWidth || el.naturalWidth, ih = el.videoHeight || el.naturalHeight, s = Math.max(qw / iw, qh / ih);
