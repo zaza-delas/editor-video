@@ -532,11 +532,12 @@ def _atempo(v):
     return ",".join(f"atempo={x:.6f}" for x in passos)
 
 
-def retemporizar(p, tmp):
+def retemporizar(p, tmp, so_audio=False):
     """v7.46: clipe com velocidade (do Premiere: Speed/Duration) vira um arquivo já na velocidade nova, só com o
     pedaço usado (vídeo com setpts, cada faixa de áudio com atempo, sem mudar o tom), e o trecho passa a apontar
     pra ele com de=0. O resto do render (transições, efeitos, pedaços) não precisa saber de velocidade.
-    `interpolar`: true = quadros intermediários calculados (como o Optical Flow), senão repete quadros."""
+    `interpolar`: true = quadros intermediários calculados (como o Optical Flow), senão repete quadros.
+    so_audio (v7.49, export pela placa): o vídeo sai minúsculo e sem interpolar (só o som importa)."""
     F = p["formato"]["fps"]
     feitos = {}
     n = 0
@@ -552,7 +553,9 @@ def retemporizar(p, tmp):
                 info = o.get("_info") or sondar(cam)
                 saida = os.path.join(tmp, f"vel_{len(feitos):03d}.mkv")
                 fv = f"setpts=(PTS-STARTPTS)/{v:.6f}"
-                if o.get("interpolar") and v < 1:
+                if so_audio:
+                    fv += f",fps={F},scale=16:16"
+                elif o.get("interpolar") and v < 1:
                     fv += f",minterpolate=fps={F}:mi_mode=mci:mc_mode=aobmc:vsbmc=1"
                 else:
                     fv += f",fps={F}"
@@ -1391,9 +1394,10 @@ def efeitos_linha(p, entradas, filtros, atual, W, H, F, off=0.0, jan=None):
     return atual
 
 
-def montar(p, textos, rascunho, so_trecho=None, prontos=None, base_so=False):
+def montar(p, textos, rascunho, so_trecho=None, prontos=None, base_so=False, so_audio=False):
     """Grafo inteiro. so_trecho=k: só o trecho k (vídeo+áudio prontos, pra pré-render).
-    prontos=lista ffconcat dos trechos já prontos: entra como uma entrada só, no lugar do concat."""
+    prontos=lista ffconcat dos trechos já prontos: entra como uma entrada só, no lugar do concat.
+    so_audio (v7.49, export pela placa de vídeo): só a parte do som ([af] e [efx]); o vídeo nem é lido."""
     W, H, F = p["formato"]["largura"], p["formato"]["altura"], p["formato"]["fps"]
     if rascunho:  # tudo em meia resolução desde o começo
         W, H = W // 2, H // 2
@@ -1408,9 +1412,10 @@ def montar(p, textos, rascunho, so_trecho=None, prontos=None, base_so=False):
         if prontos or (so_trecho is not None and k != so_trecho):
             continue
         if t.get("_antes") and so_trecho is None:  # buraco do ímã desligado: preto e mudo
-            filtros.append(f"color=c=black:s={W}x{H}:r={F}:d={t['_antes']:.4f},format=yuv420p,setsar=1[g{k}v]")
+            if not so_audio:
+                filtros.append(f"color=c=black:s={W}x{H}:r={F}:d={t['_antes']:.4f},format=yuv420p,setsar=1[g{k}v]")
             filtros.append(f"anullsrc=r=48000:cl=stereo,atrim=duration={t['_antes']:.4f},aformat=sample_fmts=fltp:channel_layouts=stereo[g{k}a]")
-            vs_as.append(f"[g{k}v][g{k}a]")
+            vs_as.append(f"[g{k}a]" if so_audio else f"[g{k}v][g{k}a]")
         cam = p["_midia"][t["midia"]]
         dur = t["_dur"]
         idx = len(entradas)
@@ -1418,7 +1423,8 @@ def montar(p, textos, rascunho, so_trecho=None, prontos=None, base_so=False):
             entradas.append(["-loop", "1", "-framerate", str(F), "-t", f"{dur:.3f}", "-i", cam])
         else:  # lê só o que sai do arquivo; o congelado (v7.23) é o tpad repetindo o último quadro
             entradas.append(["-threads", "1", "-ss", f"{float(t['de']):.3f}", "-t", f"{t['_src']:.3f}", "-i", cam])  # 1 thread por entrada: menos memória
-        filtros += video_trecho(p, t, f"[{idx}:v]", f"v{k}", W, H, F, rascunho, dur, f"t{k}")
+        if not so_audio:
+            filtros += video_trecho(p, t, f"[{idx}:v]", f"v{k}", W, H, F, rascunho, dur, f"t{k}")
 
         info = t["_info"]
         fade = min(0.012, dur / 4)
@@ -1436,26 +1442,30 @@ def montar(p, textos, rascunho, so_trecho=None, prontos=None, base_so=False):
                 nomes.append(f"[{nm}]")
             mix = "".join(nomes) + (f"amix=inputs={len(nomes)}:normalize=0," if len(nomes) > 1 else "anull,")
             filtros.append(f"{mix}{tratar_voz(t)}apad,atrim=duration={dur:.3f},{bordas}[a{k}]")
-        vs_as.append(f"[v{k}][a{k}]")
+        vs_as.append(f"[a{k}]" if so_audio else f"[v{k}][a{k}]")
 
     if so_trecho is not None:
         filtros.append(f"[v{so_trecho}]null[vf]")
         filtros.append(f"[a{so_trecho}]anull[af]")
         return entradas, filtros
-    if not prontos:
+    if so_audio:
+        filtros.append("".join(vs_as) + f"concat=n={len(vs_as)}:v=0:a=1[ac0]")
+    elif not prontos:
         filtros.append("".join(vs_as) + f"concat=n={len(vs_as)}:v=1:a=1[vc0][ac0]")
     cauda = p.get("_cauda") or 0.0
     if cauda:  # v7.33: depois do fim do V1, preto e mudo até o último item das outras faixas
-        filtros.append(f"[vc0]tpad=stop_mode=add:stop_duration={cauda:.4f}:color=black[vc]")
+        if not so_audio:
+            filtros.append(f"[vc0]tpad=stop_mode=add:stop_duration={cauda:.4f}:color=black[vc]")
         filtros.append(f"[ac0]apad=pad_dur={cauda:.4f}[ac]")
     else:
-        filtros.append("[vc0]null[vc]")
+        if not so_audio:
+            filtros.append("[vc0]null[vc]")
         filtros.append("[ac0]anull[ac]")
 
     # transições entre trechos (v7.23), depois clipes por cima, efeitos da linha do tempo, granulado e textos
     # base_so: sem transições, efeitos, granulado e textos (render em passadas, v7.23)
-    atual = "vc" if base_so else transicoes(p, entradas, filtros, "vc", W, H, F, rascunho)
-    if pista_oculta(p, "video", 0):
+    atual = "vc" if base_so or so_audio else transicoes(p, entradas, filtros, "vc", W, H, F, rascunho)
+    if pista_oculta(p, "video", 0) and not so_audio:
         filtros.append(f"color=c=black:s={W}x{H}:r={F}:d={p['_total']:.4f},format=yuv420p[vc_oculta]")
         atual = "vc_oculta"
 
@@ -1466,12 +1476,15 @@ def montar(p, textos, rascunho, so_trecho=None, prontos=None, base_so=False):
         cam = p["_midia"][o["midia"]]
         dur, em = o["_dur"], float(o.get("em", 0))
         idx = len(entradas)
-        if o.get("_pre"):  # v7.40: clipe com movimento já pronto (transparência + som do clipe)
+        if o.get("_pre") and not so_audio:  # v7.40: clipe com movimento já pronto (transparência + som do clipe)
             entradas.append(["-threads", "1", "-i", o["_pre"]["arq"]])
         elif o["_imagem"]:
             entradas.append(["-loop", "1", "-framerate", str(F), "-t", f"{dur:.3f}", "-i", cam])
         else:
             entradas.append(["-threads", "1", "-ss", f"{float(o.get('de', 0)):.3f}", "-t", f"{dur:.3f}", "-i", cam])
+        if so_audio:
+            _audio_sobre(p, o, j, idx, dur, em, filtros, aud_sobre)
+            continue
         k = W / p["formato"]["largura"]
         larg = par(float(o.get("largura", p["formato"]["largura"])) * k)
         pre = f"[{idx}:v]setpts=PTS-STARTPTS,fps={F}"
@@ -1551,28 +1564,25 @@ def montar(p, textos, rascunho, so_trecho=None, prontos=None, base_so=False):
                 y = f"{float(o['y']) * k:.1f}" if o.get("y") is not None else "(H-h)/2"
             filtros.append(f"[{atual}][so{j}]overlay=x='{x}':y='{y}':eof_action=pass:{en}[vso{j}]")
         atual = f"vso{j}"
-        if not (o.get("mudo") or pista_muda(p, "asob", o.get("pista", 0)) or o["_imagem"] or o["_info"]["audios"] == 0):
-            fx = (o.get("faixas") or [{"faixa": 0}])[0].get("faixa", 0)
-            filtros.append(f"[{idx}:a:{fx}]asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,"
-                           f"{tratar_voz(o)}atrim=duration={dur:.3f},volume={float(o.get('volume', 1.0)):.4f},adelay={int(round(em * 1000))}:all=1[sa{j}]")
-            aud_sobre.append(f"[sa{j}]")
+        _audio_sobre(p, o, j, idx, dur, em, filtros, aud_sobre)
 
-    if not base_so:
+    if not base_so and not so_audio:
         atual = efeitos_linha(p, entradas, filtros, atual, W, H, F)
-    gr = FX.granulado(atual, "vgr", p.get("granulado"), W, H, F) if not base_so else []
+    gr = FX.granulado(atual, "vgr", p.get("granulado"), W, H, F) if not base_so and not so_audio else []
     if gr:
         filtros += gr
         atual = "vgr"
 
     # textos por cima
-    if textos:
+    if textos and not so_audio:
         idx = len(entradas)
         entradas.append(["-f", "concat", "-safe", "0", "-i", textos])
         esc_txt = f",scale={W}:{H}" if rascunho else ""
         filtros.append(f"[{idx}:v]fps={F}{esc_txt},format=yuva420p[txt]")
         filtros.append(f"[{atual}][txt]overlay=0:0:eof_action=pass:format=yuv420[vt]")
         atual = "vt"
-    filtros.append(f"[{atual}]null[vf]")
+    if not so_audio:
+        filtros.append(f"[{atual}]null[vf]")
 
     # sfx e música. sfx com "fala": true (áudio de vídeo desvinculado na página, v7.25) entra junto da fala:
     # não abaixa no ducking e conta como voz. "faixa" escolhe a faixa de áudio do arquivo (OmeTV tem 2).
@@ -1612,6 +1622,15 @@ def montar(p, textos, rascunho, so_trecho=None, prontos=None, base_so=False):
     else:
         filtros.append(f"{mixes[0]}anull[af]")
     return entradas, filtros
+
+
+def _audio_sobre(p, o, j, idx, dur, em, filtros, aud_sobre):
+    """Som de um clipe por cima (entrada idx) no tempo dele, em [sa{j}]."""
+    if not (o.get("mudo") or pista_muda(p, "asob", o.get("pista", 0)) or o["_imagem"] or o["_info"]["audios"] == 0):
+        fx = (o.get("faixas") or [{"faixa": 0}])[0].get("faixa", 0)
+        filtros.append(f"[{idx}:a:{fx}]asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,"
+                       f"{tratar_voz(o)}atrim=duration={dur:.3f},volume={float(o.get('volume', 1.0)):.4f},adelay={int(round(em * 1000))}:all=1[sa{j}]")
+        aud_sobre.append(f"[sa{j}]")
 
 
 def medir_lufs(cam):
@@ -1966,6 +1985,39 @@ def em_passadas(p, textos, rascunho, pre, tmp, janelas, saida, qualidade="padrao
     return bruto
 
 
+def audio_final(p, bruto, tmp):
+    """Som final a partir do bruto (áudio [af] e, com ducking, [efx] na 2ª faixa): ducking + volume no alvo (LUFS)
+    com limitador. Devolve o wav pronto pra juntar com o vídeo. (v7.49: separado do render() pro export pela placa.)"""
+    alvo = p["formato"]["lufs"]
+    fonte = bruto
+    if p.get("_duck"):  # fala (faixa 0) abaixa os efeitos (faixa 1) e as duas se juntam
+        fonte = os.path.join(tmp, "mix_ducking.wav")
+        ffmpeg_simples(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", bruto, "-filter_complex",
+                        "[0:a:0]asplit=2[voz][chave];[0:a:1][chave]sidechaincompress=threshold=0.03:ratio=6:attack=15:release=250[efxd];"
+                        "[voz][efxd]amix=inputs=2:normalize=0:duration=first[m]", "-map", "[m]", "-c:a", "pcm_f32le", fonte],
+                       "abaixar a música na fala")
+    avancar(0.2)
+    med = medir_lufs(fonte)
+    avancar(0.35)
+    teto = 10 ** (-2.5 / 20)  # alimiter olha pico de amostra (e o AAC sobe ~0,5): 1 dB de folga pro pico real ficar < -1,5
+    ganho = (alvo - float(med["input_i"])) if med and med["input_i"] not in ("-inf", "inf") else 0.0
+    wav = os.path.join(tmp, "audio_final.wav")
+    for passada in range(3):
+        af = (f"volume={ganho:.2f}dB,alimiter=limit={teto:.4f}:attack=5:release=50:level=false,"
+              "aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo")
+        ffmpeg_simples(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", fonte, "-vn", "-af", af,
+                        "-c:a", "pcm_f32le", wav], "ajustar o volume")
+        m = medir_lufs(wav)
+        avancar(0.35 + 0.15 * (passada + 1))
+        if not m or m["input_i"] in ("-inf", "inf"):
+            break
+        erro = alvo - float(m["input_i"])
+        if abs(erro) <= 0.3:
+            break
+        ganho += erro
+    return wav
+
+
 def render(p, saida, rascunho, qualidade="padrao", resolucao=None):
     if qualidade not in ("padrao", "alta", "compacta"):
         raise ErroProjeto("Qualidade de exportação inválida.")
@@ -2020,33 +2072,7 @@ def render(p, saida, rascunho, qualidade="padrao", resolucao=None):
         # cai sozinho no modo dinâmico quando o pico ou a faixa dinâmica não deixam, e aí entregava
         # -16,4 em vez de -14 (iraniana, 10/11). Aqui: ganho = alvo - medido, limita em -1,5 dBTP,
         # mede de novo e completa o que o limitador comeu (até 3 passadas, só o áudio).
-        alvo = p["formato"]["lufs"]
-        fonte = bruto
-        if p.get("_duck"):  # fala (faixa 0) abaixa os efeitos (faixa 1) e as duas se juntam
-            fonte = os.path.join(tmp, "mix_ducking.wav")
-            ffmpeg_simples(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", bruto, "-filter_complex",
-                            "[0:a:0]asplit=2[voz][chave];[0:a:1][chave]sidechaincompress=threshold=0.03:ratio=6:attack=15:release=250[efxd];"
-                            "[voz][efxd]amix=inputs=2:normalize=0:duration=first[m]", "-map", "[m]", "-c:a", "pcm_f32le", fonte],
-                           "abaixar a música na fala")
-        avancar(0.2)
-        med = medir_lufs(fonte)
-        avancar(0.35)
-        teto = 10 ** (-2.5 / 20)  # alimiter olha pico de amostra (e o AAC sobe ~0,5): 1 dB de folga pro pico real ficar < -1,5
-        ganho = (alvo - float(med["input_i"])) if med and med["input_i"] not in ("-inf", "inf") else 0.0
-        wav = os.path.join(tmp, "audio_final.wav")
-        for passada in range(3):
-            af = (f"volume={ganho:.2f}dB,alimiter=limit={teto:.4f}:attack=5:release=50:level=false,"
-                  "aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo")
-            ffmpeg_simples(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", fonte, "-vn", "-af", af,
-                            "-c:a", "pcm_f32le", wav], "ajustar o volume")
-            m = medir_lufs(wav)
-            avancar(0.35 + 0.15 * (passada + 1))
-            if not m or m["input_i"] in ("-inf", "inf"):
-                break
-            erro = alvo - float(m["input_i"])
-            if abs(erro) <= 0.3:
-                break
-            ganho += erro
+        wav = audio_final(p, bruto, tmp)
         cmd2 = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", bruto, "-i", wav, "-map", "0:v", "-map", "1:a",
                 "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", saida]
         etapa(0.97, 1.0, "Finalizando o arquivo")

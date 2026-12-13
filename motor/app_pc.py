@@ -186,6 +186,30 @@ def executar_exportacao(nome, job_id, rascunho=False, tipo="mp4", qualidade="pad
             shutil.rmtree(pasta_tmp, ignore_errors=True)
 
 
+def iniciar_exportacao_gpu(nome, job_id, tipo="mp4", qualidade="padrao", pasta_saida=None, resolucao=None):
+    """v7.49 (fase 1, experimental): exportar pela placa de vídeo. A página desenha os quadros (motor da prévia)
+    e manda pra cá; export_gpu.py põe no ffmpeg (NVENC ou CPU) e junta o som do render.py."""
+    try:
+        if tipo not in ("mp4", "video"):
+            raise ValueError("O modo rápido (placa de vídeo) só exporta vídeo (MP4).")
+        pasta_saida = pasta_saida or pasta_saida_padrao()
+        os.makedirs(pasta_saida, exist_ok=True)
+        saida = nome_livre(pasta_saida, nome, ".mp4" if tipo == "mp4" else "_video.mp4")
+        sys.path.insert(0, AQUI)
+        import export_gpu
+        export_gpu.iniciar(job_id, nome, pasta_do(nome), saida, tipo, qualidade, resolucao or "projeto",
+                           lambda **c: estado_exportacao(job_id, **c),
+                           log_app=lambda linha: estado_exportacao(job_id, detalhe=linha[-300:]))
+    except Exception as e:
+        estado_exportacao(job_id, status="falhou", mensagem="Falha na exportação", erro=str(e)[-1800:], fim=time.time())
+
+
+def trabalho_gpu(job_id):
+    if "export_gpu" not in sys.modules:
+        return None
+    return sys.modules["export_gpu"].TRABALHOS.get(job_id)
+
+
 # ------------------------------------------------------------------ nomes e pastas
 
 def nome_seguro(txt, limite=40):
@@ -1151,7 +1175,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
         if path.startswith("/api/exportacao/"):
             partes = path.strip("/").split("/")
-            if len(partes) not in (3, 4):
+            if len(partes) not in (3, 4, 5):
                 return self._json(400, {"ok": False, "erro": "Pedido de exportação inválido"})
             job_id = partes[2]
             if not re.fullmatch(r"[0-9a-f]{32}", job_id):
@@ -1160,6 +1184,16 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 estado = dict(_EXPORTACOES.get(job_id) or {})
             if not estado:
                 return self._json(404, {"ok": False, "erro": "Exportação não encontrada"})
+            if len(partes) == 5 and partes[3] == "pacotes":  # v7.49: tabela de pacotes do vídeo (WebCodecs na página)
+                t = trabalho_gpu(job_id)
+                info = t.pacotes(urllib.parse.unquote(partes[4])) if t else None
+                return self._json(200, {"ok": bool(info), "info": info})
+            if len(partes) == 5 and partes[3] == "texto":  # v7.49: PNG da camada de textos (export pela placa)
+                t = trabalho_gpu(job_id)
+                cam = t.png(partes[4]) if t else None
+                if cam:
+                    return self._arquivo(cam)
+                return self._json(404, {"ok": False, "erro": "Texto não encontrado"})
             if len(partes) == 4 and partes[3] == "arquivo":
                 cam = estado.get("arquivo")
                 if estado.get("status") != "concluido" or not cam or not os.path.isfile(cam):
@@ -1293,6 +1327,37 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                             os.remove(tmp)
             return self._json(400, {"ok": False, "erro": "Pedido inválido"})
 
+        if path.startswith("/api/exportacao/") and path.strip("/").split("/")[-1] in ("quadros", "fim", "cancelar"):
+            # v7.49: export pela placa de vídeo (corpo dos quadros vai direto pro ffmpeg, sem ler tudo na memória)
+            partes = path.strip("/").split("/")
+            t = trabalho_gpu(partes[2]) if len(partes) == 4 else None
+            if not t:
+                self.rfile.read(length) if 0 < length < (1 << 16) else None
+                self.close_connection = True
+                return self._json(404, {"ok": False, "erro": "Exportação não encontrada"})
+            if partes[3] == "quadros":
+                qs_q = urllib.parse.parse_qs(parsed.query)
+                try:
+                    de, ger = int(qs_q.get("de", ["-1"])[0]), int(qs_q.get("ger", ["0"])[0])
+                except ValueError:
+                    de, ger = -1, 0
+                code, obj = t.receber(de, self.rfile, length, ger)
+                return self._json(code, obj)
+            raw = self.rfile.read(length) if length > 0 else b"{}"
+            if partes[3] == "fim":
+                try:
+                    info = json.loads(raw.decode("utf-8") or "{}")
+                except Exception:
+                    info = None
+                code, obj = t.pedir_fim(info)
+                return self._json(code, obj)
+            try:
+                erro = json.loads(raw.decode("utf-8") or "{}").get("erro")
+            except Exception:
+                erro = None
+            t.cancelar(str(erro) if erro else None)
+            return self._json(200, {"ok": True})
+
         raw = self.rfile.read(length) if length > 0 else b"{}"
 
         if path == "/api/novo":
@@ -1330,6 +1395,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             except Exception:
                 opcoes = {}
             rascunho = bool(opcoes.get("rascunho"))
+            gpu = opcoes.get("modo") == "gpu"   # v7.49: "Rápido (placa de vídeo)", experimental
             tipo = opcoes.get("tipo", "mp4")
             qualidade = opcoes.get("qualidade", "padrao")
             resolucao = str(opcoes.get("resolucao") or "projeto").lower().rstrip("p").replace("4k", "2160")
@@ -1349,12 +1415,18 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 return self._json(400, {"ok": False, "erro": "Qualidade de exportação inválida."})
             if resolucao not in RESOLUCOES_EXPORT:
                 return self._json(400, {"ok": False, "erro": "Resolução de exportação inválida (use 2160, 1080, 720 ou 480)."})
+            if gpu and tipo not in ("mp4", "video"):
+                return self._json(400, {"ok": False, "erro": "O modo rápido (placa de vídeo) só exporta vídeo (MP4)."})
+            for x in list(_EXPORTACOES.values()):  # v7.49: export pela placa largado (página recarregada/fechada) não segura o projeto
+                tg = trabalho_gpu(x.get("id")) if x.get("gpu") and x.get("nome") == nome and x.get("status") == "renderizando" else None
+                if tg and tg.t_quadros and time.time() - tg.ultimo > 20:
+                    tg.cancelar("parou de receber quadros (outra exportação começou no lugar)")
             with _TRAVA_EXPORTACOES:
                 ativos = [x for x in _EXPORTACOES.values() if x.get("nome") == nome and x.get("status") in ("na_fila", "renderizando")]
                 if ativos:
                     ativo = ativos[0]
                     mesma_opcao = (ativo.get("tipo", "mp4") == tipo and ativo.get("qualidade", "padrao") == qualidade
-                                   and ativo.get("resolucao", "projeto") == resolucao)
+                                   and ativo.get("resolucao", "projeto") == resolucao and bool(ativo.get("gpu")) == gpu)
                     if mesma_opcao:
                         return self._json(409, {"ok": False, "erro": "Já existe uma exportação com estas opções em andamento", "id": ativo.get("id")})
                     return self._json(409, {"ok": False, "erro": "Já existe uma exportação deste projeto com outras opções. Aguarde ela terminar antes de iniciar outra."})
@@ -1362,11 +1434,18 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 _EXPORTACOES[job_id] = {"id": job_id, "nome": nome, "status": "na_fila",
                                         "mensagem": "Exportação na fila", "rascunho": rascunho,
                                         "tipo": tipo, "qualidade": qualidade, "resolucao": resolucao, "criado": time.time()}
+                if gpu:
+                    _EXPORTACOES[job_id]["gpu"] = {"fase": "preparando"}
+                    _EXPORTACOES[job_id]["modo"] = "gpu"
             extra = {"pasta_saida": pasta_saida} if pasta_saida else {}
             if resolucao != "projeto":
                 extra["resolucao"] = resolucao
             if tipo == "xml" and opcoes.get("balanco") in ("aninhado", "sem"):   # v7.46: movimento do mascote no Premiere
                 extra["balanco"] = opcoes["balanco"]
+            if gpu:
+                extra.pop("balanco", None)
+                iniciar_exportacao_gpu(nome, job_id, tipo, qualidade, **extra)
+                return self._json(202, {"ok": True, "id": job_id, "status": "na_fila", "modo": "gpu"})
             threading.Thread(target=executar_exportacao, args=(nome, job_id, rascunho, tipo, qualidade),
                              kwargs=extra, daemon=True).start()
             return self._json(202, {"ok": True, "id": job_id, "status": "na_fila"})
