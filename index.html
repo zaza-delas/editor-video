@@ -276,6 +276,9 @@ body.arrastando-div.lin, body.arrastando-div.lin * { cursor: row-resize !importa
 .b-som .rot, .b-sfx .rot { top: 1px; font-size: 11px; }
 .b-sfx.fala { background: #2f6326; box-shadow: inset 3px 0 0 #ffb547; } /* som separado de um vídeo */
 .bloco .elo { display: inline-block; font-size: 10px; padding: 0 4px; border-radius: 3px; background: #ffb547; color: #2a1a00; font-weight: 600; margin-right: 4px; }
+/* v7.48: item agrupado: faixinha da cor do grupo em cima + elo pequeno no canto */
+.bloco .marca-grupo { position: absolute; left: 0; right: 0; top: 0; height: 3px; background: var(--gc); pointer-events: none; z-index: 2; }
+.bloco .marca-grupo::after { content: ""; position: absolute; right: 14px; top: 4px; width: 7px; height: 4px; border: 2px solid var(--gc); border-radius: 3px; box-shadow: 5px 0 0 -2px var(--gc); background: rgba(0,0,0,.35); }
 .pista.solta { outline: 2px dashed #2d7ff9; outline-offset: -2px; border-radius: 5px; background-color: #2d7ff91a; }
 .b-sfx svg.onda { position: absolute; inset: 14px 0 0 0; width: 100%; height: calc(34px * var(--ef, 1) - 16px); pointer-events: none; }
 .b-sfx svg.onda path { stroke: var(--c-audio-t); stroke-width: 1; opacity: .7; }
@@ -756,8 +759,63 @@ let multi = [];          // índices do mesmo tipo quando tem mais de um selecio
 let modoVarios = false;  // botão "selecionar vários" (pro celular)
 // efeitos (v7.23): P.efeitos só existe quando tem algum (projeto sem efeito sai igual ao v7.22)
 const LISTA = { trecho: () => P.trechos, legenda: () => P.legendas, sfx: () => P.sfx, sobre: () => P.sobre, efeito: () => P.efeitos || [] };
-function selecionados() { if (!sel) return []; if (multi.length > 1) return multi.map((i) => ({ tipo: sel.tipo, i })); return [sel]; }
+/* v7.48: agrupar como o CapCut. Itens de qualquer faixa e de qualquer tempo ganham o mesmo "grupo" (id) no projeto.json
+   (o render e o Premiere ignoram). Clicar num item do grupo seleciona o grupo; arrastar anda com todos juntos.
+   mista = seleção com tipos diferentes ([{tipo, i}]); vale só enquanto sel for o mesmo objeto (mistaDe). */
+let mista = [], mistaDe = null;
+function selecionados() { if (!sel) return []; if (mista.length > 1 && mistaDe === sel) return mista; if (multi.length > 1) return multi.map((i) => ({ tipo: sel.tipo, i })); return [sel]; }
+const varios = () => selecionados().length > 1;
 function itemDe(s) { return s.tipo === 'balao' ? P.balao : LISTA[s.tipo]()[s.i]; }
+const mesmoItem = (a, b) => a.tipo === b.tipo && a.i === b.i;
+function todosItens() { // [{tipo, i, o}] de todas as faixas
+  const r = [];
+  for (const tipo of ['trecho', 'sobre', 'legenda', 'efeito', 'sfx']) LISTA[tipo]().forEach((o, i) => r.push({ tipo, i, o }));
+  if (P.balao && P.balao.texto) r.push({ tipo: 'balao', i: 0, o: P.balao });
+  return r;
+}
+function comGrupos(itens) { // junta os outros itens dos grupos tocados
+  const gs = new Set(itens.map((s) => (itemDe(s) || {}).grupo).filter(Boolean));
+  const r = itens.filter((s) => itemDe(s));
+  if (gs.size) for (const x of todosItens()) if (gs.has(x.o.grupo) && !r.some((s) => mesmoItem(s, x))) r.push({ tipo: x.tipo, i: x.i });
+  return r;
+}
+function definirSelecao(itens, principal) { // seleção de qualquer mistura de faixas
+  const u = []; for (const s of itens || []) if (s && !u.some((x) => mesmoItem(x, s))) u.push({ tipo: s.tipo, i: s.i });
+  if (!u.length) { sel = null; multi = []; mista = []; return; }
+  const p = principal && u.find((x) => mesmoItem(x, principal)) || u[u.length - 1];
+  sel = { tipo: p.tipo, i: p.i }; multi = []; mista = [];
+  if (u.length < 2) return;
+  if (u.every((x) => x.tipo === p.tipo)) multi = u.map((x) => x.i).sort((a, b) => a - b);
+  else { mista = u; mistaDe = sel; }
+}
+function selDeObjs(objs, principal) { // seleção pelos próprios objetos (depois de ordenar listas, os índices mudam)
+  const r = []; let pr = null;
+  for (const x of todosItens()) if (objs.includes(x.o)) { r.push({ tipo: x.tipo, i: x.i }); if (x.o === principal) pr = r[r.length - 1]; }
+  definirSelecao(r, pr);
+}
+function novoGrupo() { const usados = new Set(todosItens().map((x) => x.o.grupo)); let id; do id = 'g' + Math.random().toString(36).slice(2, 8); while (usados.has(id)); return id; }
+function limparGrupos() { // grupo com um item só deixa de ser grupo (apagou os outros)
+  const n = {}; for (const x of todosItens()) if (x.o.grupo) n[x.o.grupo] = (n[x.o.grupo] || 0) + 1;
+  for (const x of todosItens()) if (x.o.grupo && n[x.o.grupo] < 2) delete x.o.grupo;
+}
+function corGrupo(g) { let h = 0; for (const c of String(g)) h = (h * 31 + c.charCodeAt(0)) % 360; return `hsl(${h},85%,62%)`; }
+function agrupar() {
+  const its = selecionados();
+  if (its.length < 2) return aviso('Selecione 2 ou mais itens pra agrupar (Ctrl+clique ou arraste uma área)');
+  if (its.some(itemPistaBloqueada)) return aviso('Faixa bloqueada: desbloqueie pelo cabeçalho para agrupar');
+  const objs = its.map(itemDe).filter(Boolean), id = novoGrupo(), pr = itemDe(sel);
+  mudar(() => { objs.forEach((o) => { o.grupo = id; }); selDeObjs(objs, pr); tudo(); });
+  aviso(`${objs.length} itens agrupados (Ctrl+Shift+G desagrupa)`);
+}
+function desagrupar() {
+  const its = selecionados(), objs = its.map(itemDe).filter((o) => o && o.grupo);
+  if (!objs.length) return aviso(its.length ? 'Nada agrupado na seleção' : 'Selecione um grupo pra desagrupar');
+  if (its.some(itemPistaBloqueada)) return aviso('Faixa bloqueada: desbloqueie pelo cabeçalho para desagrupar');
+  mudar(() => { objs.forEach((o) => { delete o.grupo; }); tudo(); });
+  aviso('Desagrupado: cada item anda sozinho de novo');
+}
+const temGrupoSel = () => selecionados().some((s) => (itemDe(s) || {}).grupo);
+const podeAgrupar = () => { const os = selecionados().map(itemDe).filter(Boolean); return os.length > 1 && !(os[0].grupo && os.every((o) => o.grupo === os[0].grupo)); }; // já é um grupo só: nada a agrupar
 let pxs = 90;
 let escFaixa = (() => { try { const v = +localStorage.getItem('kbeditor:faixa'); return v >= 0.6 && v <= 2.5 ? v : 1; } catch (e) { return 1; } })(); // altura das faixas (Alt+roda)
 // ímã (como o magnetic timeline): ligado = trechos do V1 sempre grudados; desligado = arrastar deixa vazio ("antes")
@@ -788,10 +846,11 @@ function desfazer() { fecharPendente(); if (!pilhaD.length) return aviso('Nada p
 function refazer() { fecharPendente(); if (!pilhaR.length) return aviso('Nada pra refazer'); pilhaD.push(JSON.stringify(P)); P = JSON.parse(pilhaR.pop()); validarSel(); tudo(); }
 function botoesHist() { $('bt-desfazer').disabled = !pilhaD.length; $('bt-refazer').disabled = !pilhaR.length; }
 function validarSel() {
-  multi = [];
+  multi = []; mista = [];
   if (!sel) return;
   const lista = { trecho: P.trechos, legenda: P.legendas, sfx: P.sfx, sobre: P.sobre, efeito: P.efeitos || [] }[sel.tipo];
   if (sel.tipo === 'balao' ? !P.balao : !lista[sel.i]) sel = null;
+  if (sel) definirSelecao(comGrupos([sel]), sel); // item de grupo: volta com o grupo inteiro selecionado
 }
 
 // ---------- linha do tempo ----------
@@ -2146,6 +2205,8 @@ function desenharTimeline() {
   }
   const selAgora = selecionados(); const S = (tipo, i) => (selAgora.some((x) => x.tipo === tipo && x.i === i) ? ' sel' : '');
   const OFF = (o) => (o && o.desativado ? ' off' : '');
+  // v7.48: marca discreta do grupo (faixinha colorida em cima + elo); a mesma cor em todos os itens do grupo
+  const MG = (o) => (o && o.grupo ? `<i class="marca-grupo" style="--gc:${corGrupo(o.grupo)}" title="No grupo: clicar seleciona todos, arrastar move todos (Ctrl+Shift+G desagrupa)"></i>` : '');
   const alcas = '<span class="alca e" data-alca="ini"></span><span class="alca d" data-alca="fim"></span>';
   let v = '', b = '';
   const rows = { legenda: {}, sfx: {}, sobre: {}, efeito: {} }; // v7.27: só as faixas que têm algo (rows[tipo][pista] = html)
@@ -2159,11 +2220,11 @@ function desenharTimeline() {
     const cong = x.dur - x.base, wb = Math.max(4, Math.min(w, x.base * pxs - (cong > 0 ? 0 : 2)));
     const cg = cong > 0 ? `<div class="cong" style="left:${x.base * pxs}px"><span>❄ ${curto(cong)}</span></div>` : '';
     const elo = t.vinculo ? '<span class="elo" title="Som separado do vídeo (Ctrl+L agrupa)">som separado</span>' : '';
-    v += `<div class="bloco b-video${S('trecho', i)}" data-tipo="trecho" data-i="${i}" style="left:${x.ini * pxs}px;width:${w}px">${minis(t, x, w)}${cg}<span class="rot">${elo}${esc(t.midia)} ${curto(x.dur)}${extra}</span>${selo}${alcas}</div>`;
+    v += `<div class="bloco b-video${S('trecho', i)}" data-tipo="trecho" data-i="${i}" style="left:${x.ini * pxs}px;width:${w}px">${minis(t, x, w)}${cg}<span class="rot">${elo}${esc(t.midia)} ${curto(x.dur)}${extra}</span>${selo}${MG(t)}${alcas}</div>`;
     if (somLigado) { // o mesmo trecho na faixa A1: seleciona, move e corta junto (é o mesmo item)
       const ond = m.picos ? onda(m.picos, 40, x.de, x.de + x.base, wb, 17, vol, (ts) => proxyT(t.midia, ts)) : '';
       const det = t.mudo ? 'mudo' : (vol !== 1 ? Math.round(vol * 100) + '%' : '') + (t.reduzir_ruido || t.realcar_voz ? ' · voz' : '');
-      a1 += `<div class="bloco b-som${S('trecho', i)}${t.mudo ? ' mudo' : ''}" data-tipo="trecho" data-i="${i}" data-som="1" style="left:${x.ini * pxs}px;width:${wb}px">${ond}<span class="rot">${esc(t.midia)}${det ? ' · ' + det : ''}</span>${alcas}</div>`;
+      a1 += `<div class="bloco b-som${S('trecho', i)}${t.mudo ? ' mudo' : ''}" data-tipo="trecho" data-i="${i}" data-som="1" style="left:${x.ini * pxs}px;width:${wb}px">${ond}<span class="rot">${esc(t.midia)}${det ? ' · ' + det : ''}</span>${MG(t)}${alcas}</div>`;
     }
     // marcador da transição entre clipes (como o CapCut): tocar abre a escolha; com transição vira pílula azul com o nome
     const tj = t.transicao && TRANS[t.transicao.tipo] && (i > 0 || t.transicao.tipo === 'escurecer') && !x.antes;
@@ -2175,32 +2236,32 @@ function desenharTimeline() {
   });
   (P.efeitos || []).forEach((f, i) => {
     const nome = (FX[f.tipo] || FXC[f.tipo] || { nome: f.tipo }).nome, det = f.tipo === 'punch' || f.tipo === 'crash' || f.tipo === 'destaque' ? ' ' + Math.round(fxv(f, 'zoom') * 100) + '%' : '';
-    rows.efeito[f.pista || 0] = (rows.efeito[f.pista || 0] || '') + `<div class="bloco b-fx${S('efeito', i)}${OFF(f)}" data-tipo="efeito" data-i="${i}" style="left:${f.de * pxs}px;width:${Math.max(6, (f.ate - f.de) * pxs - 1)}px"><span class="rot">${esc(nome)}${det}</span>${alcas}</div>`;
+    rows.efeito[f.pista || 0] = (rows.efeito[f.pista || 0] || '') + `<div class="bloco b-fx${S('efeito', i)}${OFF(f)}" data-tipo="efeito" data-i="${i}" style="left:${f.de * pxs}px;width:${Math.max(6, (f.ate - f.de) * pxs - 1)}px"><span class="rot">${esc(nome)}${det}</span>${MG(f)}${alcas}</div>`;
   });
   P.legendas.forEach((g, i) => {
-    rows.legenda[g.pista || 0] = (rows.legenda[g.pista || 0] || '') + `<div class="bloco b-leg${S('legenda', i)}${OFF(g)}" data-tipo="legenda" data-i="${i}" style="left:${g.de * pxs}px;width:${Math.max(6, (g.ate - g.de) * pxs - 1)}px" title="${esc(g.en)} / ${esc(g.pt)}"><span class="rot">${esc(g.pt || g.en || 'texto vazio')}</span>${alcas}</div>`;
+    rows.legenda[g.pista || 0] = (rows.legenda[g.pista || 0] || '') + `<div class="bloco b-leg${S('legenda', i)}${OFF(g)}" data-tipo="legenda" data-i="${i}" style="left:${g.de * pxs}px;width:${Math.max(6, (g.ate - g.de) * pxs - 1)}px" title="${esc(g.en)} / ${esc(g.pt)}"><span class="rot">${esc(g.pt || g.en || 'texto vazio')}</span>${MG(g)}${alcas}</div>`;
   });
   P.sfx.forEach((x, i) => {
     const d = durSfx(x), w = Math.max(10, d * pxs), m = M[x.midia] || {}, vol = x.volume ?? 1;
     const ond = onda(m.picos, 40, x.inicio || 0, (x.inicio || 0) + d, w, 17, vol, m.tipo === 'video' ? (ts) => proxyT(x.midia, ts) : null);
     const elo = x.vinculo ? '<span class="elo" title="Som separado do vídeo (Ctrl+L agrupa)">separado</span>' : '';
     const fx = m.tipo === 'video' && (x.faixa || 0) ? ` · faixa ${x.faixa + 1}` : '';
-    rows.sfx[x.pista || 0] = (rows.sfx[x.pista || 0] || '') + `<div class="bloco b-sfx${x.fala || x.vinculo ? ' fala' : ''}${S('sfx', i)}${OFF(x)}" data-tipo="sfx" data-i="${i}" style="left:${x.em * pxs}px;width:${w}px">${ond}<span class="rot">${elo}${esc(x.midia)}${fx}${vol !== 1 ? ' ' + Math.round(vol * 100) + '%' : ''}</span>${alcas}</div>`;
+    rows.sfx[x.pista || 0] = (rows.sfx[x.pista || 0] || '') + `<div class="bloco b-sfx${x.fala || x.vinculo ? ' fala' : ''}${S('sfx', i)}${OFF(x)}" data-tipo="sfx" data-i="${i}" style="left:${x.em * pxs}px;width:${w}px">${ond}<span class="rot">${elo}${esc(x.midia)}${fx}${vol !== 1 ? ' ' + Math.round(vol * 100) + '%' : ''}</span>${MG(x)}${alcas}</div>`;
   });
   P.sobre.forEach((o, i) => {
     const d = durSobre(o), w = Math.max(10, d * pxs - 1), m = M[o.midia] || {};
     const mini = m.mini ? minis({ midia: o.midia }, { de: o.de || 0 }, w) : '';
     const elo = o.vinculo ? '<span class="elo" title="Som separado do clipe (Ctrl+L agrupa)">som separado</span>' : '';
     const nfx = (o.fx || []).length, selo = nfx ? `<span class="selo-fx">✦ ${nfx}${w > 110 ? (nfx > 1 ? ' efeitos' : ' efeito') : ''}</span>` : '';
-    rows.sobre[o.pista || 0] = (rows.sobre[o.pista || 0] || '') + `<div class="bloco b-sobre${S('sobre', i)}${OFF(o)}" data-tipo="sobre" data-i="${i}" style="left:${o.em * pxs}px;width:${w}px">${mini}<span class="rot">${elo}${esc(o.midia)} ${curto(d)}${o.vinculo ? '' : o.mudo ? ', mudo' : (o.reduzir_ruido || o.realcar_voz ? ' · voz' : '')}</span>${selo}${alcas}</div>`;
+    rows.sobre[o.pista || 0] = (rows.sobre[o.pista || 0] || '') + `<div class="bloco b-sobre${S('sobre', i)}${OFF(o)}" data-tipo="sobre" data-i="${i}" style="left:${o.em * pxs}px;width:${w}px">${mini}<span class="rot">${elo}${esc(o.midia)} ${curto(d)}${o.vinculo ? '' : o.mudo ? ', mudo' : (o.reduzir_ruido || o.realcar_voz ? ' · voz' : '')}</span>${selo}${MG(o)}${alcas}</div>`;
     if (m.tipo === 'video' && !o.vinculo) { // som do clipe por cima numa faixa de áudio embaixo, ligado a ele
       const vol = o.mudo ? 0 : (o.volume ?? 1), k = o.pista || 0;
       const ond = m.picos ? onda(m.picos, 40, o.de || 0, (o.de || 0) + d, w, 17, vol, (ts) => proxyT(o.midia, ts)) : '';
-      asob[k] = (asob[k] || '') + `<div class="bloco b-som${S('sobre', i)}${OFF(o)}${o.mudo ? ' mudo' : ''}" data-tipo="sobre" data-i="${i}" data-som="1" style="left:${o.em * pxs}px;width:${w}px">${ond}<span class="rot">${esc(o.midia)}${o.mudo ? ' · mudo' : vol !== 1 ? ' · ' + Math.round(vol * 100) + '%' : ''}</span>${alcas}</div>`;
+      asob[k] = (asob[k] || '') + `<div class="bloco b-som${S('sobre', i)}${OFF(o)}${o.mudo ? ' mudo' : ''}" data-tipo="sobre" data-i="${i}" data-som="1" style="left:${o.em * pxs}px;width:${w}px">${ond}<span class="rot">${esc(o.midia)}${o.mudo ? ' · mudo' : vol !== 1 ? ' · ' + Math.round(vol * 100) + '%' : ''}</span>${MG(o)}${alcas}</div>`;
     }
   });
   if (P.balao && P.balao.texto) {
-    const bb = P.balao; b = `<div class="bloco b-balao${S('balao', 0)}${OFF(bb)}" data-tipo="balao" data-i="0" style="left:${(bb.de || 0) * pxs}px;width:${Math.max(6, ((bb.ate ?? 3.5) - (bb.de || 0)) * pxs - 1)}px"><span class="rot">${esc(bb.texto)}</span>${alcas}</div>`;
+    const bb = P.balao; b = `<div class="bloco b-balao${S('balao', 0)}${OFF(bb)}" data-tipo="balao" data-i="0" style="left:${(bb.de || 0) * pxs}px;width:${Math.max(6, ((bb.ate ?? 3.5) - (bb.de || 0)) * pxs - 1)}px"><span class="rot">${esc(bb.texto)}</span>${MG(bb)}${alcas}</div>`;
   }
   const alvoP = arr && arr.pistaAlvo != null && !arr.zona ? (arr.tipo === 'trecho' ? (arr.virar === 'sobre' ? 'sobre' : '-') : arr.tipo) + ':' + arr.pistaAlvo : '';
   /* v7.27 (pedido do Zaza): a linha do tempo começa só com V1 + A1; cada faixa só aparece quando tem algo nela.
@@ -2269,24 +2330,18 @@ function mostrarSelecaoArea(x, y) {
   elementoSelecaoArea.style.left = box.left + 'px'; elementoSelecaoArea.style.top = box.top + 'px';
   elementoSelecaoArea.style.width = Math.max(1, box.right - box.left) + 'px';
   elementoSelecaoArea.style.height = Math.max(1, box.bottom - box.top) + 'px';
-  const grupos = new Map(), prioridade = ['trecho', 'sobre', 'efeito', 'legenda', 'sfx', 'balao'];
+  // v7.48: pega tudo que a área tocar, de qualquer faixa (como o CapCut), e os grupos inteiros de quem foi tocado
+  const achados = [];
   for (const bloco of $('trilho').querySelectorAll('.bloco[data-tipo][data-i]')) {
     const r = bloco.getBoundingClientRect();
     if (r.right <= box.left || r.left >= box.right || r.bottom <= box.top || r.top >= box.bottom) continue;
-    const tipo = bloco.dataset.tipo, indice = +bloco.dataset.i;
-    if (!grupos.has(tipo)) grupos.set(tipo, new Set());
-    grupos.get(tipo).add(indice);
+    achados.push({ tipo: bloco.dataset.tipo, i: +bloco.dataset.i });
   }
-  const escolhidos = [...grupos.entries()].sort((a, b) => b[1].size - a[1].size || prioridade.indexOf(a[0]) - prioridade.indexOf(b[0]))[0];
-  if (!escolhidos) { sel = null; multi = []; }
-  else {
-    const [tipo, conjunto] = escolhidos, indices = [...conjunto].sort((a, b) => a - b);
-    sel = { tipo, i: indices[indices.length - 1] };
-    multi = indices.length > 1 ? indices : [];
-  }
-  const marcados = new Set(sel ? (multi.length > 1 ? multi : [sel.i]) : []);
+  const base = arr.add ? arr.antesSel || [] : [];
+  definirSelecao(base.concat(comGrupos(achados)), achados[achados.length - 1]);
+  const marcados = selecionados();
   $('trilho').querySelectorAll('.bloco').forEach((bloco) => {
-    bloco.classList.toggle('sel', !!sel && bloco.dataset.tipo === sel.tipo && marcados.has(+bloco.dataset.i));
+    bloco.classList.toggle('sel', marcados.some((s) => s.tipo === bloco.dataset.tipo && s.i === +bloco.dataset.i));
   });
 }
 function esconderSelecaoArea() { if (elementoSelecaoArea) { elementoSelecaoArea.remove(); elementoSelecaoArea = null; } }
@@ -2315,8 +2370,8 @@ $('trilho').addEventListener('pointerdown', (e) => {
   transicaoSel = null;
   const bl = e.target.closest('.bloco');
   if (!bl) {
-    if (ferramenta === 'selecao') { e.preventDefault(); arr = { modo: 'marquee', x0: e.clientX, y0: e.clientY, mexeu: false }; $('trilho').setPointerCapture(e.pointerId); return; }
-    sel = null; multi = []; parar(); irPara(tempoDoPonteiro(e)); tudo(); return;
+    if (ferramenta === 'selecao') { e.preventDefault(); arr = { modo: 'marquee', x0: e.clientX, y0: e.clientY, mexeu: false, add: e.ctrlKey || e.metaKey || e.shiftKey, antesSel: selecionados() }; $('trilho').setPointerCapture(e.pointerId); return; }
+    sel = null; multi = []; mista = []; parar(); irPara(tempoDoPonteiro(e)); tudo(); return;
   }
   const tipo = bl.dataset.tipo, i = +bl.dataset.i, alca = e.target.dataset.alca, som = bl.dataset.som === '1';
   const faixaItem = som ? (tipo === 'trecho' ? ['a1', 0] : tipo === 'sobre' ? ['asob', (P.sobre[i] || {}).pista || 0] : null) : tipoPistaItem({ tipo, i });
@@ -2324,6 +2379,15 @@ $('trilho').addEventListener('pointerdown', (e) => {
   if (!som && itemPistaBloqueada({ tipo, i })) { e.preventDefault(); aviso('Faixa bloqueada: desbloqueie pelo cabeçalho para editar'); return; }
   arr = { modo: alca || 'mover', tipo, i, som, add: e.ctrlKey || e.metaKey || e.shiftKey || modoVarios, x0: e.clientX, y0: e.clientY, antes: JSON.stringify(P), base: clone(P), mexeu: false,
     proprio: intervalo({ tipo, i }) || [] }; // pontas do item na origem: não atraem o ímã (a borda grudava 8 px e pulava)
+  // v7.48: arrastar (pelo meio) um item do grupo ou da seleção de vários anda com todos juntos, mantendo a distância
+  if (!alca && !arr.add) {
+    const atual = selecionados(), noSel = atual.length > 1 && atual.some((s) => mesmoItem(s, { tipo, i }));
+    const juntos = noSel ? comGrupos(atual) : comGrupos([{ tipo, i }]);
+    if (juntos.length > 1) {
+      if (juntos.some(itemPistaBloqueada)) arr.grupoTravado = true;
+      else { arr.grupo = juntos; arr.selAntes = atual; }
+    }
+  }
   $('trilho').setPointerCapture(e.pointerId);
 });
 $('trilho').addEventListener('pointermove', (e) => {
@@ -2335,8 +2399,12 @@ $('trilho').addEventListener('pointermove', (e) => {
   }
   if (arr.modo === 'colocar') { if (Math.hypot(e.clientX - arr.x0, e.clientY - arr.y0) > 8) arr.mexeu = true; return; }
   if (!arr.mexeu && (arr.modo === 'mover' ? Math.hypot(e.clientX - arr.x0, arr.som ? 0 : e.clientY - arr.y0) < 4 : e.clientX === arr.x0)) return;
+  if (arr.grupoTravado) { if (!arr.avisou) { arr.avisou = true; aviso('O grupo tem item em faixa bloqueada: desbloqueie pra mover'); } return; }
+  if (arr.grupo) { // grupo / vários: só anda no tempo (cada item fica na faixa dele)
+    arr.mexeu = true; agendarArraste((e.clientX - arr.x0) / pxs); return;
+  }
   if (!arr.mexeu) {
-    multi = [];
+    multi = []; mista = [];
     if (arr.modo === 'mover' && !arr.som) { // v7.27: faixa "+ nova" pra soltar e criar faixa
       const rot = { legenda: '+ nova faixa de texto', sobre: '+ nova faixa de vídeo', efeito: '+ nova faixa de efeito', trecho: P.trechos.length > 1 ? '+ nova faixa de vídeo (sai do V1 e fica por cima)' : '' }[arr.tipo];
       marcarZonas(arr.tipo === 'sfx' ? { baixo: '+ nova faixa de áudio' } : { cima: rot || '' });
@@ -2384,13 +2452,27 @@ function soltar(e) {
   const a = arr; arr = null; guiaT = null; if (zonasOn && !armado) marcarZonas(null);
   if (a.modo === 'marquee') {
     esconderSelecaoArea();
-    if (!a.mexeu) { sel = null; multi = []; parar(); irPara(tempoDoPonteiro(e)); }
+    if (!a.mexeu) { sel = null; multi = []; mista = []; parar(); irPara(tempoDoPonteiro(e)); }
     tudo();
-    if (a.mexeu) aviso(multi.length > 1 ? multi.length + ' itens selecionados' : (sel ? '1 item selecionado' : 'Nenhum item nessa área'));
+    if (a.mexeu) { const n = selecionados().length; aviso(n > 1 ? n + ' itens selecionados (Ctrl+G agrupa)' : (sel ? '1 item selecionado' : 'Nenhum item nessa área')); }
     return;
   }
   if (a.modo === 'agulha') return;
   if (a.modo === 'colocar') { if (!a.mexeu && e.type === 'pointerup' && armado) colocarMidia(armado, a.alvo); return; }
+  if (a.mexeu && a.grupo) { // v7.48: soltou o grupo: cada item se acomoda na faixa dele, como quando anda sozinho
+    const objs = a.objsGrupo || [], pr = sel ? itemDe(sel) : null;
+    for (const tp of COM_PISTA) {
+      const lista = LISTA[tp](), meus = objs.filter((o) => lista.includes(o));
+      if (!meus.length) continue;
+      for (const o of meus) { if (tp === 'sobre' || tp === 'sfx') sobreporFaixa(tp, o); else acomodar(tp, o); }
+      compactar(tp); lista.sort((x, y) => iv(tp, x)[0] - iv(tp, y)[0]);
+    }
+    selDeObjs(objs, pr);
+    confirmar(a.antes); tudo();
+    const n = objs.length, s_ = Math.abs(a.dt || 0) < 0.0005 ? '' : ` ${(a.dt > 0 ? '+' : '−')}${curto(Math.abs(a.dt))}`;
+    aviso(a.encostou ? 'Encostou no trecho do V1 de fora do grupo' : `${n} itens movidos juntos${s_}`);
+    return;
+  }
   if (a.mexeu) {
     if (sel && COM_PISTA.includes(sel.tipo)) {
       const tp = sel.tipo, lista = LISTA[tp](), o = lista[sel.i];
@@ -2410,19 +2492,21 @@ function soltar(e) {
     if (a.obj) { // V1 -> V2 (e volta) troca a lista e o índice do item: a seleção segue o próprio objeto
       const tp = ['trecho', 'sobre', 'legenda', 'sfx', 'efeito'].find((k) => LISTA[k]().includes(a.obj));
       if (tp) sel = { tipo: tp, i: LISTA[tp]().indexOf(a.obj) }; else if (a.obj === P.balao) sel = { tipo: 'balao', i: 0 };
-      multi = [];
+      multi = []; mista = [];
     }
+    if (sel) definirSelecao(comGrupos([sel]), sel); // aparou a ponta de um item do grupo: o grupo continua selecionado
     confirmar(a.antes); tudo(); return;
   }
   // clique: seleciona; se a agulha estiver fora do item, leva ela pro começo dele
-  if (a.add && sel && sel.tipo === a.tipo && a.tipo !== 'balao') {
-    if (!multi.length) multi = [sel.i];
-    if (multi.includes(a.i)) { multi = multi.filter((j) => j !== a.i); if (sel.i === a.i) sel = { tipo: a.tipo, i: multi[0] }; }
-    else { multi.push(a.i); sel = { tipo: a.tipo, i: a.i }; }
-    multi.sort((x, y) => x - y); if (multi.length < 2) multi = [];
+  // v7.48: item de grupo seleciona o grupo todo; Ctrl/Shift+clique junta (ou tira) itens de qualquer faixa
+  const clicado = { tipo: a.tipo, i: a.i }, doGrupo = comGrupos([clicado]);
+  if (a.add && sel) {
+    const atual = selecionados(), dentro = atual.some((x) => mesmoItem(x, clicado));
+    if (dentro) definirSelecao(atual.filter((x) => !doGrupo.some((y) => mesmoItem(x, y))), mesmoItem(sel, clicado) ? null : sel);
+    else definirSelecao(atual.concat(doGrupo), clicado);
     return tudo();
   }
-  sel = { tipo: a.tipo, i: a.i }; multi = [];
+  definirSelecao(doGrupo, clicado);
   const it = intervalo(sel); if (it && (T < it[0] || T >= it[1])) { parar(); irPara(it[0]); }
   tudo();
 }
@@ -2430,7 +2514,7 @@ $('trilho').addEventListener('pointerup', soltar);
 $('trilho').addEventListener('pointercancel', () => { if (arr && arr.modo === 'marquee') { arr = null; esconderSelecaoArea(); tudo(); } });
 $('trilho').addEventListener('pointercancel', soltar);
 function abrirTransicao(i) { // marcador entre clipes: seleciona o trecho que entra e abre a seção da transição
-  transicaoSel = i; sel = { tipo: 'trecho', i }; multi = []; secAbertas.add('trans'); abaProps = 'video';
+  transicaoSel = i; sel = { tipo: 'trecho', i }; multi = []; mista = []; secAbertas.add('trans'); abaProps = 'video';
   const x = linha().tr[i]; if (x) { parar(); irPara(Math.max(0, x.ini - 0.6)); }
   tudo();
   setTimeout(() => { const d = document.querySelector('[data-sec="trans"]'); if (d) d.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, 30);
@@ -2453,7 +2537,66 @@ function intervalo(s) {
   if (s.tipo === 'efeito') { const f = (P.efeitos || [])[s.i]; return f && [f.de, f.ate]; }
   if (s.tipo === 'balao') return P.balao && [P.balao.de || 0, P.balao.ate ?? 3.5];
 }
+/* v7.48: arrastar um grupo (ou vários selecionados). Todos andam o mesmo tanto no tempo e ficam na faixa deles.
+   Trecho do V1 no grupo: anda junto e os outros trechos do V1 ficam no tempo deles (vazio vira "antes", como
+   arrastar um trecho sozinho). Ele não passa por cima de trecho do V1 de fora do grupo: o grupo para encostado. */
+function intervaloEm(Q, L0, s) { // [ini, fim] do item s no projeto Q (L0 = estrutura dos trechos de Q)
+  if (s.tipo === 'trecho') { const x = L0[s.i]; return [x.ini, x.ini + x.dur]; }
+  if (s.tipo === 'balao') return [Q.balao.de || 0, Q.balao.ate ?? 3.5];
+  const o = { legenda: Q.legendas, sfx: Q.sfx, sobre: Q.sobre, efeito: Q.efeitos || [] }[s.tipo][s.i];
+  return iv(s.tipo, o);
+}
+function arrasteGrupo(dt) {
+  const B = arr.base; P = clone(B); guiaT = null;
+  const mem = arr.grupo, L0 = estrutura(B.trechos), its = mem.map((s) => intervaloEm(B, L0, s));
+  const ini0 = Math.min(...its.map((x) => x[0]));
+  // ímã: a ponta (começo ou fim) de qualquer item do grupo gruda nas pontas de quem está fora do grupo
+  const fora = (tipo, i) => !mem.some((s) => s.tipo === tipo && s.i === i), pts = [0, T];
+  L0.forEach((x, k) => { if (fora('trecho', k)) pts.push(x.ini, x.ini + x.dur); });
+  B.legendas.forEach((o, k) => { if (fora('legenda', k)) pts.push(o.de, o.ate); });
+  B.sfx.forEach((o, k) => { if (fora('sfx', k)) pts.push(o.em, o.em + durSfx(o)); });
+  B.sobre.forEach((o, k) => { if (fora('sobre', k)) pts.push(o.em, o.em + durSobre(o)); });
+  (B.efeitos || []).forEach((o, k) => { if (fora('efeito', k)) pts.push(o.de, o.ate); });
+  if (B.balao && fora('balao', 0)) pts.push(B.balao.de || 0, B.balao.ate ?? 3.5);
+  let d = Math.max(dt, -ini0), corr = null, gruda = null;
+  for (const [a, b] of its) for (const p of [a, b]) { const m = ima(p + d, pts); if (m != null && (corr == null || Math.abs(m - p - d) < Math.abs(corr))) { corr = m - p - d; gruda = m; } }
+  if (corr != null) d += corr; else d = q(d);
+  d = Math.max(d, -ini0);
+  // V1: o trecho do grupo não entra em cima de trecho do V1 de fora do grupo (para encostado do lado mais perto)
+  const trM = mem.filter((s) => s.tipo === 'trecho').map((s) => s.i);
+  if (trM.length) {
+    const proibidos = [];
+    for (const k of trM) L0.forEach((x, n) => { if (!trM.includes(n)) proibidos.push([x.ini - (L0[k].ini + L0[k].dur), x.ini + x.dur - L0[k].ini]); });
+    proibidos.sort((a, b) => a[0] - b[0]);
+    const junt = []; for (const p of proibidos) { const u = junt[junt.length - 1]; if (u && p[0] < u[1] - 1e-6) u[1] = Math.max(u[1], p[1]); else junt.push([...p]); }
+    const dentro = junt.find(([a, b]) => d > a + 1e-3 && d < b - 1e-3);
+    if (dentro) {
+      const [a, b] = dentro; d = (d - a <= b - d && a >= -ini0 - 1e-6) ? a : b; gruda = null;
+      arr.encostou = true;
+    } else arr.encostou = false;
+    const ordem = L0.map((x, k) => ({ k, ini: trM.includes(k) ? x.ini + d : x.ini, dur: x.dur })).sort((x, y) => x.ini - y.ini || x.k - y.k);
+    P.trechos = ordem.map((x) => clone(B.trechos[x.k]));
+    let fim = 0;
+    ordem.forEach((x, pos) => { const gap = Math.max(0, x.ini - fim); if (gap > 0.0005) P.trechos[pos].antes = r3(gap); else delete P.trechos[pos].antes; fim = x.ini + x.dur; });
+    arr.ordemV1 = ordem.map((x) => x.k);
+  }
+  for (const s of mem) {
+    if (s.tipo === 'trecho') continue;
+    const o = s.tipo === 'balao' ? P.balao : LISTA[s.tipo]()[s.i];
+    if (s.tipo === 'legenda' || s.tipo === 'efeito' || s.tipo === 'balao') { const de = o.de || 0, ate = o.ate ?? 3.5; o.de = r3(de + d); o.ate = r3(ate + d); }
+    else o.em = r3(o.em + d);
+  }
+  guiaT = gruda;
+  arr.dt = d;
+  // seleção: os mesmos itens (os trechos do V1 podem ter trocado de ordem)
+  const novoI = (s) => (s.tipo === 'trecho' && arr.ordemV1 ? { tipo: 'trecho', i: arr.ordemV1.indexOf(s.i) } : s);
+  const prin = sel && mem.find((s) => mesmoItem(s, { tipo: arr.tipo, i: arr.i }));
+  definirSelecao(mem.map(novoI), prin ? novoI(prin) : null);
+  arr.objsGrupo = mem.map((s) => itemDe(novoI(s)));
+  textoAtual = null; desenharTimeline(); props();
+}
 function aplicarArraste(dt) {
+  if (arr.grupo) return arrasteGrupo(dt);
   const B = arr.base; P = clone(B); guiaT = null;
   arr.sobreposicaoV1 = false; // aviso vale só pro quadro final (antes ficava de um quadro do meio do arraste)
   const proprio = arr.proprio || [], longe = (p) => !proprio.some((x) => Math.abs(x - p) < 1e-3);
@@ -2498,7 +2641,7 @@ function aplicarArraste(dt) {
     const t = { midia: o.midia };
     if ((M[o.midia] || {}).tipo === 'imagem') t.duracao = r3(d);
     else { t.de = r3(o.de || 0); t.ate = r3(o.ate); }
-    for (const k of ['volume', 'mudo', 'faixas', 'reduzir_ruido', 'realcar_voz', 'espelhar', 'cor', 'vinculo', 'fx']) {
+    for (const k of ['volume', 'mudo', 'faixas', 'reduzir_ruido', 'realcar_voz', 'espelhar', 'cor', 'vinculo', 'fx', 'grupo']) {
       if (o[k] != null) t[k] = clone(o[k]);
     }
     const resultado = sobrescreverV1(B.trechos, -1, em, d, t);
@@ -2564,7 +2707,7 @@ function aplicarArraste(dt) {
       const o = { midia: t.midia, em: r3(ini), largura: FW() };
       if ((M[t.midia] || {}).tipo === 'imagem') o.duracao = r3(x0.dur);
       else { o.de = r3(t.de); o.ate = r3(t.ate); }
-      for (const k of ['volume', 'mudo', 'faixas', 'reduzir_ruido', 'realcar_voz', 'espelhar', 'cor', 'vinculo', 'fx']) {
+      for (const k of ['volume', 'mudo', 'faixas', 'reduzir_ruido', 'realcar_voz', 'espelhar', 'cor', 'vinculo', 'fx', 'grupo']) {
         if (t[k] != null) o[k] = clone(t[k]);
       }
       if (arr.pistaAlvo != null) o.pista = arr.pistaAlvo;
@@ -2622,17 +2765,17 @@ function dividir(tempo = T, alvoD = sel) { // corta no tempo (agulha, navalha ou
   if (tipo === 'balao' && dentro) return aviso('O balão não divide');
   if ((tipo === 'legenda' || tipo === 'efeito') && dentro) {
     const lista = LISTA[tipo](), g = lista[alvoD.i];
-    mudar(() => { const b = clone(g); g.ate = tq; b.de = tq; lista.splice(alvoD.i + 1, 0, b); sel = { tipo, i: alvoD.i + 1 }; multi = []; textoAtual = null; tudo(); });
+    mudar(() => { const b = clone(g); g.ate = tq; b.de = tq; lista.splice(alvoD.i + 1, 0, b); sel = { tipo, i: alvoD.i + 1 }; multi = []; mista = []; textoAtual = null; tudo(); });
     return aviso(tipo === 'legenda' ? 'Texto dividido' : 'Efeito dividido');
   }
   if (tipo === 'sfx' && dentro) { // som solto (ou separado do vídeo): corta só ele
     const s0 = P.sfx[alvoD.i], d = durSfx(s0), c = tq - s0.em;
-    mudar(() => { const b = clone(s0); s0.duracao = r3(c); b.em = tq; b.inicio = r3((s0.inicio || 0) + c); b.duracao = r3(d - c); P.sfx.push(b); P.sfx.sort((x, y) => x.em - y.em); sel = { tipo: 'sfx', i: P.sfx.indexOf(b) }; multi = []; tudo(); });
+    mudar(() => { const b = clone(s0); s0.duracao = r3(c); b.em = tq; b.inicio = r3((s0.inicio || 0) + c); b.duracao = r3(d - c); P.sfx.push(b); P.sfx.sort((x, y) => x.em - y.em); sel = { tipo: 'sfx', i: P.sfx.indexOf(b) }; multi = []; mista = []; tudo(); });
     return aviso('Áudio dividido');
   }
   if (tipo === 'sobre' && dentro) { // clipe por cima: os dois pedaços ficam na mesma pista
     const o = P.sobre[alvoD.i], d = durSobre(o), c = tq - o.em, img = (M[o.midia] || {}).tipo === 'imagem';
-    mudar(() => { const b = clone(o); b.em = tq; if (img) { o.duracao = r3(c); b.duracao = r3(d - c); } else { o.ate = r3((o.de || 0) + c * velDe(o)); b.de = r3((o.de || 0) + c * velDe(o)); } delete o.saida; delete b.entrada; P.sobre.push(b); sel = { tipo: 'sobre', i: P.sobre.length - 1 }; multi = []; tudo(); });
+    mudar(() => { const b = clone(o); b.em = tq; if (img) { o.duracao = r3(c); b.duracao = r3(d - c); } else { o.ate = r3((o.de || 0) + c * velDe(o)); b.de = r3((o.de || 0) + c * velDe(o)); } delete o.saida; delete b.entrada; P.sobre.push(b); sel = { tipo: 'sobre', i: P.sobre.length - 1 }; multi = []; mista = []; tudo(); });
     return aviso('Clipe dividido');
   }
   const L = linha(), k = trechoEm(tempo, L.tr, false), x = L.tr[k];
@@ -2640,7 +2783,7 @@ function dividir(tempo = T, alvoD = sel) { // corta no tempo (agulha, navalha ou
   if (tempo < x.ini - 1e-6) return aviso('Aqui é vazio: nada pra cortar');
   if (x.dur > x.base && tempo - x.ini > x.base - 0.05) return aviso('O congelado não divide: diminua ou tire o congelar');
   if (tempo - x.ini < 0.05 || x.ini + x.dur - tempo < 0.05) return aviso('Ponha a agulha mais pro meio do trecho');
-  mudar(() => { const t = P.trechos[k], b = partir(t, r3(x.de + (tempo - x.ini) * velDe(t))); P.trechos.splice(k + 1, 0, b); sel = { tipo: 'trecho', i: k + 1 }; multi = []; tudo(); });
+  mudar(() => { const t = P.trechos[k], b = partir(t, r3(x.de + (tempo - x.ini) * velDe(t))); P.trechos.splice(k + 1, 0, b); sel = { tipo: 'trecho', i: k + 1 }; multi = []; mista = []; tudo(); });
   aviso('Dividido');
 }
 function partir(t, c) { // divide o trecho no segundo c do original: transição fica no 1º pedaço, congelar no 2º
@@ -2717,21 +2860,26 @@ function apagar(ripple) { // ripple (Shift+Delete, como o Premiere): o trecho so
   if (transicaoSel != null) {
     const i = transicaoSel, t = P.trechos[i];
     if (!t || !t.transicao) { transicaoSel = null; desenharTimeline(); return aviso('Esse corte não tem transição para remover'); }
-    return mudar(() => { delete t.transicao; transicaoSel = null; sel = { tipo: 'trecho', i }; multi = []; tudo(); aviso('Transição removida'); });
+    return mudar(() => { delete t.transicao; transicaoSel = null; sel = { tipo: 'trecho', i }; multi = []; mista = []; tudo(); aviso('Transição removida'); });
   }
   if (ripple !== true) ripple = false;
   const deixarVazio = ripple ? () => {} : deixarVazio0;
   if (!sel) return aviso('Selecione algo na linha do tempo');
   if (itemPistaBloqueada(sel)) return aviso('Faixa bloqueada: desbloqueie pelo cabeçalho para editar');
-  if (multi.length > 1) {
-    const tipo = sel.tipo, idx = [...multi].sort((a, b) => b - a);
-    if (tipo === 'trecho' && idx.length >= P.trechos.length) return aviso('O vídeo precisa de pelo menos um trecho');
+  if (varios()) { // vários (do mesmo tipo ou de faixas diferentes, ex.: um grupo): apaga todos
+    const its = selecionados();
+    if (its.some(itemPistaBloqueada)) return aviso('Faixa bloqueada: desbloqueie pelo cabeçalho para editar');
+    const trs = its.filter((s) => s.tipo === 'trecho').map((s) => s.i).sort((a, b) => b - a);
+    if (trs.length && trs.length >= P.trechos.length) return aviso('O vídeo precisa de pelo menos um trecho');
     return mudar(() => {
-      for (const k of idx) {
-        if (tipo === 'trecho') { const velho = clone(P.trechos); deixarVazio(k); P.trechos.splice(k, 1); remapear(velho, P.trechos, (j) => (j < k ? j : j === k ? -1 : j - 1)); }
-        else LISTA[tipo]().splice(k, 1);
+      for (const k of trs) { const velho = clone(P.trechos); deixarVazio(k); P.trechos.splice(k, 1); remapear(velho, P.trechos, (j) => (j < k ? j : j === k ? -1 : j - 1)); }
+      for (const tipo of COM_PISTA) {
+        const idx = its.filter((s) => s.tipo === tipo).map((s) => s.i).sort((a, b) => b - a);
+        for (const k of idx) LISTA[tipo]().splice(k, 1);
+        if (idx.length) compactar(tipo);
       }
-      aviso(`${idx.length} apagados`); sel = null; multi = []; textoAtual = null; tudo();
+      if (its.some((s) => s.tipo === 'balao')) delete P.balao;
+      aviso(`${its.length} apagados`); sel = null; multi = []; mista = []; textoAtual = null; tudo();
     });
   }
   if (sel.tipo === 'trecho') {
@@ -2749,7 +2897,52 @@ function apagar(ripple) { // ripple (Shift+Delete, como o Premiere): o trecho so
     sel = null; textoAtual = null; tudo();
   });
 }
+// v7.48: copiar/duplicar/colar um grupo ou uma seleção de faixas diferentes. As cópias mantêm a distância entre si
+// e viram um grupo novo. Trecho do V1: entra no V1 se o lugar estiver livre; se tiver vídeo ali, vai por cima (V2),
+// sem cortar nem empurrar nada de fora.
+function pacoteSel(its) { return its.filter((s) => s.tipo !== 'balao' && itemDe(s)).map((s) => ({ tipo: s.tipo, o: clone(itemDe(s)), t0: (intervalo(s) || [0])[0] })); }
+const precisaPacote = () => varios() && (mista.length > 1 && mistaDe === sel || temGrupoSel());
+function trechoParaSobre(t, em) {
+  const o = { midia: t.midia, em: r3(em), largura: FW() };
+  if ((M[t.midia] || {}).tipo === 'imagem') o.duracao = r3(durBase(t)); else { o.de = r3(t.de || 0); o.ate = r3(t.ate); }
+  for (const k of ['volume', 'mudo', 'faixas', 'reduzir_ruido', 'realcar_voz', 'espelhar', 'cor', 'fx', 'grupo', 'velocidade']) if (t[k] != null) o[k] = clone(t[k]);
+  return o;
+}
+function colocarCopias(pacote, desloc) {
+  const ids = {}, usados = new Set(todosItens().map((x) => x.o.grupo).filter(Boolean)), feitos = [], L = linha();
+  const ocup = L.tr.map((x) => [x.ini, x.ini + x.dur]), novosV1 = [];
+  const idNovo = (g) => { if (!ids[g]) { let id; do id = novoGrupo(); while (usados.has(id)); usados.add(id); ids[g] = id; } return ids[g]; };
+  for (const it of [...pacote].sort((x, y) => x.t0 - y.t0)) {
+    const c = clone(it.o), ini = Math.max(0, r3(it.t0 + desloc)); delete c.vinculo;
+    if (c.grupo) c.grupo = idNovo(c.grupo);
+    if (it.tipo === 'trecho') {
+      delete c.antes; const d = durTrecho(c);
+      if (!ocup.some(([a, b]) => ini < b - 0.001 && ini + d > a + 0.001)) { novosV1.push({ ini, t: c }); ocup.push([ini, ini + d]); feitos.push(c); }
+      else { const o = trechoParaSobre(c, ini); acomodar('sobre', o); P.sobre.push(o); feitos.push(o); }
+      continue;
+    }
+    if (it.tipo === 'legenda' || it.tipo === 'efeito') { const d = c.ate - c.de; c.de = ini; c.ate = r3(ini + d); } else c.em = ini;
+    if (it.tipo === 'efeito') P.efeitos = P.efeitos || [];
+    acomodar(it.tipo, c); LISTA[it.tipo]().push(c); feitos.push(c);
+  }
+  if (novosV1.length) {
+    const ordem = L.tr.map((x) => ({ ini: x.ini, t: x.t })).concat(novosV1).sort((x, y) => x.ini - y.ini);
+    let fim = 0; P.trechos = ordem.map((x) => { const gap = Math.max(0, x.ini - fim); if (gap > 0.0005) x.t.antes = r3(gap); else delete x.t.antes; fim = x.ini + durTrecho(x.t); return x.t; });
+  }
+  for (const tp of COM_PISTA) LISTA[tp]().sort((x, y) => iv(tp, x)[0] - iv(tp, y)[0]);
+  return feitos;
+}
+function duplicarPacote() {
+  const its = selecionados();
+  if (its.some(itemPistaBloqueada)) return aviso('Faixa bloqueada: desbloqueie pelo cabeçalho para editar');
+  const pac = pacoteSel(its); if (!pac.length) return aviso('Nada pra duplicar');
+  const ivs = its.map(intervalo).filter(Boolean), ini = Math.min(...ivs.map((x) => x[0])), fim = Math.max(...ivs.map((x) => x[1]));
+  let n = 0;
+  mudar(() => { const feitos = colocarCopias(pac, fim - ini); n = feitos.length; selDeObjs(feitos); textoAtual = null; tudo(); });
+  aviso(`${n} duplicados logo depois${its.some((s) => s.tipo === 'balao') ? ' (o balão não duplica)' : ''}`);
+}
 function duplicar() {
+  if (precisaPacote()) return duplicarPacote();
   if (!sel) return aviso('Selecione algo pra duplicar');
   if (itemPistaBloqueada(sel)) return aviso('Faixa bloqueada: desbloqueie pelo cabeçalho para editar');
   if (sel.tipo === 'balao') return aviso('Só tem um balão');
@@ -2762,7 +2955,7 @@ function duplicar() {
         const cp = clone(P.trechos[k]); delete cp.vinculo; delete cp.antes; P.trechos.splice(k + 1, 0, cp);
         remapear(velho, P.trechos, (j) => (j <= k ? j : j + 1)); novos++;
       }
-      sel = { tipo, i: idx[idx.length - 1] + novos }; multi = [];
+      sel = { tipo, i: idx[idx.length - 1] + novos }; multi = []; mista = [];
     } else {
       const lista = LISTA[tipo](), total = linha().total, feitos = [];
       const fim = Math.max(...idx.map((i) => iv(tipo, lista[i])[1])), ini = Math.min(...idx.map((i) => iv(tipo, lista[i])[0]));
@@ -2773,7 +2966,7 @@ function duplicar() {
         acomodar(tipo, c); lista.push(c); feitos.push(c);
       }
       lista.sort((a, b) => iv(tipo, a)[0] - iv(tipo, b)[0]);
-      sel = { tipo, i: lista.indexOf(feitos[feitos.length - 1]) }; multi = feitos.length > 1 ? feitos.map((c) => lista.indexOf(c)).sort((a, b) => a - b) : [];
+      sel = { tipo, i: lista.indexOf(feitos[feitos.length - 1]) }; multi = feitos.length > 1 ? feitos.map((c) => lista.indexOf(c)).sort((a, b) => a - b) : []; mista = [];
     }
     textoAtual = null; tudo();
   });
@@ -2865,7 +3058,7 @@ function inserirSobrescrevendoV1(nome, tempo = T) {
   mudar(() => {
     const resultado = sobrescreverV1(P.trechos, -1, inicio, dur, novo);
     P.trechos = resultado.trechos;
-    sel = { tipo: 'trecho', i: resultado.indice }; multi = []; textoAtual = null; tudo();
+    sel = { tipo: 'trecho', i: resultado.indice }; multi = []; mista = []; textoAtual = null; tudo();
   });
   aviso('Clipe colocado na V1; o trecho de baixo foi aparado');
 }
@@ -2894,7 +3087,7 @@ function inserirNoVideoEm(nome, T, prontos) { // no tempo T (agulha ou onde solt
     }
     P.trechos.splice(j, 0, ...novos);
     remapear(velho, P.trechos, (i) => (i < j ? i : i + novos.length));
-    sel = { tipo: 'trecho', i: j }; multi = novos.length > 1 ? novos.map((_, z) => j + z) : []; textoAtual = null; tudo();
+    sel = { tipo: 'trecho', i: j }; multi = novos.length > 1 ? novos.map((_, z) => j + z) : []; mista = []; textoAtual = null; tudo();
   });
   aviso(prontos ? `Colado no vídeo em ${curto(T)}` : `${nome} entrou no vídeo em ${curto(T)}`);
 }
@@ -2909,7 +3102,7 @@ function alternarDesativado() {
 function selecionarTodos(tipo) {
   tipo = tipo || (sel && sel.tipo !== 'balao' ? sel.tipo : 'trecho');
   const n = LISTA[tipo]().length; if (!n) return;
-  sel = { tipo, i: 0 }; multi = n > 1 ? [...Array(n).keys()] : []; tudo();
+  sel = { tipo, i: 0 }; multi = n > 1 ? [...Array(n).keys()] : []; mista = []; tudo();
 }
 function addLegenda() {
   const de = r3(q(T)), total = linha().total;
@@ -2925,7 +3118,7 @@ function addSfx(nome, tempo = T, pista = 0) { // som solto numa faixa de áudio;
     const novo = { midia: nome, em, volume: 1 };
     if (m.tipo === 'video') { const seg = segmentoCompleto(m); if (!seg) return aviso('Ainda não consegui ler a duração desse vídeo. Reimporte a mídia e tente novamente.'); if (seg.a) novo.inicio = r3(seg.a); novo.duracao = r3(seg.b - seg.a); }
     if (pista) novo.pista = pista;
-    sobreporFaixa('sfx', novo); P.sfx.push(novo); P.sfx.sort((a, b) => a.em - b.em); sel = { tipo: 'sfx', i: P.sfx.indexOf(novo) }; multi = []; tudo();
+    sobreporFaixa('sfx', novo); P.sfx.push(novo); P.sfx.sort((a, b) => a.em - b.em); sel = { tipo: 'sfx', i: P.sfx.indexOf(novo) }; multi = []; mista = []; tudo();
   });
   aviso(m.tipo === 'video' ? `Só o som de ${nome} em ${curto(em)}` : `${nome} em ${curto(em)}`);
 }
@@ -2941,7 +3134,7 @@ function addEfeito(tipo, tempo = T, pista) { // efeito na agulha (ou onde soltou
     if ('x' in f && x && x.t.foco) { f.x = x.t.foco.x; f.y = x.t.foco.y; if (n > 1) f.camera = Math.min(n - 1, Math.floor(f.y * n)); }
     if (pista) f.pista = pista;
     P.efeitos = P.efeitos || []; acomodar('efeito', f); P.efeitos.push(f); P.efeitos.sort((a, b) => a.de - b.de);
-    sel = { tipo: 'efeito', i: P.efeitos.indexOf(f) }; multi = []; tudo();
+    sel = { tipo: 'efeito', i: P.efeitos.indexOf(f) }; multi = []; mista = []; tudo();
   });
   aviso(`${D.nome} em ${curto(de)}${'x' in D.campos ? ': toque no vídeo pra marcar o ponto' : ''}`);
 }
@@ -2953,7 +3146,7 @@ function addSobre(nome, tempo = T, pista = 0) { // clipe por cima (V2+) na pista
     if (m.tipo === 'imagem') novo.duracao = 2;
     else { const seg = segmentoCompleto(m); if (!seg) return aviso('Ainda não consegui ler a duração desse vídeo. Reimporte a mídia e tente novamente.'); novo.de = r3(seg.a); novo.ate = r3(seg.b); }
     if (pista) novo.pista = pista;
-    sobreporFaixa('sobre', novo); P.sobre.push(novo); sel = { tipo: 'sobre', i: P.sobre.indexOf(novo) }; multi = []; tudo();
+    sobreporFaixa('sobre', novo); P.sobre.push(novo); sel = { tipo: 'sobre', i: P.sobre.indexOf(novo) }; multi = []; mista = []; tudo();
   });
   aviso(`${nome} por cima (V${(P.sobre[sel.i].pista || 0) + 2}) em ${curto(em)}`);
 }
@@ -3035,8 +3228,8 @@ function alternarVinculo() {
       const tr0 = P.trechos.find((t) => t.vinculo === ref.o.vinculo), so0 = P.sobre.find((o) => o.vinculo === ref.o.vinculo);
       dono = tr0 || so0;
       for (const id of ids) (reagrupar(id) === 'junto' ? junto++ : solto++);
-      if (dono) { const k = P.trechos.indexOf(dono); sel = k >= 0 ? { tipo: 'trecho', i: k } : { tipo: 'sobre', i: P.sobre.indexOf(dono) }; multi = []; }
-      else { sel = null; multi = []; }
+      if (dono) { const k = P.trechos.indexOf(dono); sel = k >= 0 ? { tipo: 'trecho', i: k } : { tipo: 'sobre', i: P.sobre.indexOf(dono) }; multi = []; mista = []; }
+      else { sel = null; multi = []; mista = []; }
       compactar('sfx'); textoAtual = null; tudo();
     });
     return aviso(solto && !junto ? 'O som saiu do lugar: só desfiz o vínculo (o vídeo segue sem som; Ctrl+Z volta)' : junto > 1 ? `${junto} agrupados` : 'Vídeo e som agrupados de novo');
@@ -3059,7 +3252,7 @@ function alternarVinculo() {
 const LETRA_TR = { zoom: 'Z', dissolver: 'Di', escurecer: 'Pr', chicote: 'Ch', flash: 'Fl', glitch: 'Gl', desfoque: 'De' };
 function abrirMenuTrans(i, el) {
   const t = P.trechos[i], menu = $('menu-trans'); if (!t) return;
-  transicaoSel = i; sel = { tipo: 'trecho', i }; multi = []; desenharTimeline(); props();
+  transicaoSel = i; sel = { tipo: 'trecho', i }; multi = []; mista = []; desenharTimeline(); props();
   el = document.querySelector(`.trans[data-trans="${i}"]`) || el;
   const primeiro = i === 0, atual = (t.transicao || {}).tipo || '', tipos = primeiro ? ['escurecer'] : Object.keys(TRANS);
   const r = el.getBoundingClientRect();
@@ -3078,7 +3271,7 @@ $('menu-trans').addEventListener('click', (e) => {
   if (b.hasAttribute('data-tt-mais')) return abrirTransicao(i);
   const v = b.dataset.tt, t = P.trechos[i]; if (!t) return;
   if ((t.transicao || {}).tipo === v || (!v && !t.transicao)) return;
-  mudar(() => { if (!v) delete t.transicao; else t.transicao = { tipo: v, dur: durTransPadrao(v) }; sel = { tipo: 'trecho', i }; multi = []; tudo(); });
+  mudar(() => { if (!v) delete t.transicao; else t.transicao = { tipo: v, dur: durTransPadrao(v) }; sel = { tipo: 'trecho', i }; multi = []; mista = []; tudo(); });
   aviso(v ? `Transição: ${TRANS[v][0]}` : 'Sem transição (corte seco)');
 });
 document.addEventListener('pointerdown', (e) => { if (!$('menu-trans').hidden && !e.target.closest('#menu-trans') && !e.target.closest('.trans')) fecharMenuTrans(); }, true);
@@ -3482,6 +3675,16 @@ function props() {
   const real = $('props'); if (real.contains(document.activeElement) && document.activeElement.matches('textarea, input[type=number], input[type=text]')) return;
   const el = { set innerHTML(v) { if (v !== props.ult) { real.innerHTML = v; props.ult = v; } } }; // só troca o HTML quando mudou
   abasProps();
+  if (sel && mista.length > 1 && mistaDe === sel) { // v7.48: seleção de faixas diferentes (ou grupo misto)
+    const its = selecionados(), nomes1 = { trecho: ['trecho do V1', 'trechos do V1'], sobre: ['clipe por cima', 'clipes por cima'], legenda: ['texto', 'textos'], sfx: ['áudio', 'áudios'], efeito: ['efeito', 'efeitos'], balao: ['balão', 'balões'] };
+    const cont = {}; its.forEach((x) => { cont[x.tipo] = (cont[x.tipo] || 0) + 1; });
+    const objs = its.map(itemDe).filter(Boolean), gs = new Set(objs.map((o) => o.grupo)), umGrupo = gs.size === 1 && !gs.has(undefined);
+    const ivs = its.map(intervalo).filter(Boolean), de = Math.min(...ivs.map((x) => x[0])), ate = Math.max(...ivs.map((x) => x[1]));
+    el.innerHTML = `<div class="tit-item"><h2>${umGrupo ? 'Grupo' : 'Seleção'}: ${its.length} itens</h2><small>${Object.entries(cont).map(([t, n]) => n + ' ' + (nomes1[t] || [t, t])[n > 1 ? 1 : 0]).join(' · ')}</small></div>
+      <p class="dica">De ${curto(de)} a ${curto(ate)}. ${umGrupo ? 'Arraste qualquer um: todos andam juntos. Delete apaga, Ctrl+Shift+D duplica, Ctrl+C copia o grupo.' : 'Arraste qualquer um: todos andam juntos. Ctrl+G agrupa pra ficarem sempre juntos.'}</p>
+      <div class="linha-botoes">${umGrupo ? '<button data-acao="desagrupar">Desagrupar (Ctrl+Shift+G)</button>' : '<button data-acao="agrupar">Agrupar (Ctrl+G)</button>'}${!umGrupo && objs.some((o) => o.grupo) ? '<button data-acao="desagrupar">Desagrupar</button>' : ''}<button data-limpar>Só um</button></div>`;
+    return;
+  }
   if (sel && multi.length > 1) {
     const nomes = { trecho: 'trechos de vídeo', legenda: 'textos', sfx: 'áudios', sobre: 'clipes por cima', efeito: 'efeitos' }, lista = LISTA[sel.tipo](), itens = multi.map((i) => lista[i]);
     const v0 = Math.round(((itens[0] || {}).volume ?? 1) * 100), todosOff = itens.every((o) => o.desativado);
@@ -3489,7 +3692,7 @@ function props() {
       ${['trecho', 'sfx', 'sobre'].includes(sel.tipo) ? barra('Volume', 'volume', v0, 0, 200, 1, pct) : ''}
       ${sel.tipo === 'trecho' ? `<label class="alternar"><input type="checkbox" data-c="mudo" ${itens.every((o) => o.mudo) ? 'checked' : ''}> Sem som</label>` : `<label class="alternar"><input type="checkbox" data-c="desativado" ${todosOff ? 'checked' : ''}> Desativados</label>`}
       ${sel.tipo === 'trecho' || sel.tipo === 'sobre' ? `${barra('Reduzir ruído', 'reduzir_ruido', Math.round(((itens[0] || {}).reduzir_ruido || 0) * 100), 0, 100, 5, (v) => (v ? v + '%' : 'não'))}<label class="alternar"><input type="checkbox" data-c="realcar_voz" ${itens.every((o) => o.realcar_voz) ? 'checked' : ''}> Realçar voz</label><p class="dica">Efeitos e filtros da esquerda vão em todos os selecionados.</p>` : ''}
-      <div class="linha-botoes">${multi.length < lista.length ? `<button data-todos>Selecionar todos (${lista.length})</button>` : ''}<button data-limpar>Só um</button></div>`;
+      <div class="linha-botoes">${itens.every((o) => o.grupo && o.grupo === itens[0].grupo) ? '<button data-acao="desagrupar">Desagrupar (Ctrl+Shift+G)</button>' : '<button data-acao="agrupar">Agrupar (Ctrl+G)</button>'}${multi.length < lista.length ? `<button data-todos>Selecionar todos (${lista.length})</button>` : ''}<button data-limpar>Só um</button></div>`;
     return;
   }
   if (!sel) { el.innerHTML = resumoProjeto(); return; }
@@ -3669,7 +3872,7 @@ $('props').addEventListener('toggle', (e) => { const d = e.target; if (!d.datase
 // - Clipe por cima: move a posição x/y do clipe (tamanho continua no painel).
 // - Legenda e balão: ajustam a altura apenas daquele item.
 function alvoXY() {
-  if (!sel || multi.length > 1) return null;
+  if (!sel || varios()) return null;
   if (itemPistaBloqueada(sel)) return null;
   const faixa = tipoPistaItem(sel);
   if (faixa && pistaOculta(faixa[0], faixa[1])) return null;
@@ -3799,12 +4002,14 @@ $('props').addEventListener('click', (e) => {
     return;
   }
   if (e.target.closest('[data-todos]')) return selecionarTodos(sel.tipo);
-  if (e.target.closest('[data-limpar]')) { multi = []; return tudo(); }
+  if (e.target.closest('[data-limpar]')) { multi = []; mista = []; return tudo(); }
   const ac = e.target.closest('[data-acao]');
+  if (ac && ac.dataset.acao === 'agrupar') return agrupar();
+  if (ac && ac.dataset.acao === 'desagrupar') return desagrupar();
   if (ac && ac.dataset.acao === 'elo') return alternarVinculo();
   if (ac && ac.dataset.acao === 'fechar-vazio') { const t = P.trechos[sel.i]; if (t && t.antes) mudar(() => { const velho = clone(P.trechos); delete t.antes; remapear(velho, P.trechos, (k) => k); textoAtual = null; tudo(); }); return; }
   if (ac && ac.dataset.acao === 'cor-zerar') { const os = selecionados().filter((s) => s.tipo === 'trecho' || s.tipo === 'sobre').map(itemDe).filter((o) => o && o.cor); if (os.length) mudar(() => { os.forEach((o) => delete o.cor); tudo(); }); return; }
-  if (ac && ac.dataset.acao === 'lum-agulha') { const L = linha(), k = trechoEm(T, L.tr, false); if (L.tr[k]) { sel = { tipo: 'trecho', i: k }; multi = []; tudo(); } return; }
+  if (ac && ac.dataset.acao === 'lum-agulha') { const L = linha(), k = trechoEm(T, L.tr, false); if (L.tr[k]) { sel = { tipo: 'trecho', i: k }; multi = []; mista = []; tudo(); } return; }
   const bf = e.target.closest('[data-fonte]'); if (bf) return menuFonte(bf);
   if (ac && ac.dataset.acao === 'foco-centro') { const o = alvo(); if (o && o.foco) mudar(() => { delete o.foco; tudo(); }); return; } if (e.target.closest('[data-ouvir-sel]')) { garantirAudio(); const s = P.sfx[sel.i]; tocarSom(s.midia, s.volume ?? 1, s.inicio || 0, (s.inicio || 0) + durSfx(s), s.faixa); } });
 
@@ -3813,6 +4018,12 @@ let prancheta = null; // Ctrl+C: { tipo, itens, ini }
 const temSel = () => !!sel;
 function copiar(quieto) {
   const its = selecionados(); if (!its.length) { aviso('Selecione algo pra copiar'); return false; }
+  if (precisaPacote()) { // grupo / faixas diferentes: cola mantendo a distância entre eles
+    const pac = pacoteSel(its); if (!pac.length) { aviso('O balão não copia'); return false; }
+    prancheta = { tipo: 'mista', itens: pac, ini: Math.min(...pac.map((x) => x.t0)) };
+    if (!quieto) aviso(`${pac.length} copiados (Ctrl+V cola na agulha)`);
+    return true;
+  }
   if (sel.tipo === 'balao') { aviso('O balão não copia'); return false; }
   prancheta = { tipo: sel.tipo, itens: its.map((s) => clone(itemDe(s))).filter(Boolean), ini: Math.min(...its.map((s) => (intervalo(s) || [0])[0])) };
   if (!quieto) aviso(its.length > 1 ? `${its.length} copiados (Ctrl+V cola na agulha)` : 'Copiado (Ctrl+V cola na agulha)');
@@ -3824,6 +4035,7 @@ function colar(tempo = T) {
   if (!prancheta) return aviso('Nada copiado ainda (Ctrl+C)');
   const { tipo, itens, ini } = prancheta;
   if (tipo === 'trecho') return inserirNoVideoEm(null, tempo, itens);
+  if (tipo === 'mista') { let k = 0; mudar(() => { const feitos = colocarCopias(itens, q(tempo) - ini); k = feitos.length; selDeObjs(feitos); textoAtual = null; tudo(); }); return aviso(`${k} colados em ${curto(tempo)}`); }
   const desloc = q(tempo) - ini, total = linha().total; let n = 0;
   mudar(() => {
     if (tipo === 'efeito') P.efeitos = P.efeitos || [];
@@ -3835,14 +4047,14 @@ function colar(tempo = T) {
       acomodar(tipo, c); lista.push(c); feitos.push(c);
     }
     lista.sort((a, b) => iv(tipo, a)[0] - iv(tipo, b)[0]);
-    if (feitos.length) { sel = { tipo, i: lista.indexOf(feitos[feitos.length - 1]) }; multi = feitos.length > 1 ? feitos.map((c) => lista.indexOf(c)).sort((a, b) => a - b) : []; }
+    if (feitos.length) { sel = { tipo, i: lista.indexOf(feitos[feitos.length - 1]) }; multi = feitos.length > 1 ? feitos.map((c) => lista.indexOf(c)).sort((a, b) => a - b) : []; mista = []; }
     n = feitos.length; textoAtual = null; tudo();
   });
   aviso(n ? (n > 1 ? `${n} colados em ${curto(tempo)}` : `Colado em ${curto(tempo)}`) : 'Não coube: a agulha está no fim do vídeo');
 }
 function aparar(lado) { // Q = início até a agulha, W = fim até a agulha (ripple: o resto do V1 anda junto, como no Premiere)
   const tq = r3(q(T)), msg = lado === 'ini' ? 'Início aparado até a agulha' : 'Fim aparado até a agulha';
-  if (sel && sel.tipo !== 'trecho' && multi.length < 2) { // item selecionado que tem a agulha dentro
+  if (sel && sel.tipo !== 'trecho' && !varios()) { // item selecionado que tem a agulha dentro
     const it = intervalo(sel);
     if (it && tq > it[0] + 0.04 && tq < it[1] - 0.04) {
       const o = itemDe(sel), tipo = sel.tipo;
@@ -3865,7 +4077,7 @@ function aparar(lado) { // Q = início até a agulha, W = fim até a agulha (rip
     if (img) t.duracao = r3(lado === 'ini' ? x.base - u : u);
     else if (lado === 'ini') t.de = r3(x.de + u); else t.ate = r3(x.de + u);
     remapear(velho, P.trechos, (j) => j);
-    sel = { tipo: 'trecho', i: k }; multi = []; textoAtual = null;
+    sel = { tipo: 'trecho', i: k }; multi = []; mista = []; textoAtual = null;
     if (lado === 'ini') { parar(); irPara(x.ini); }
     tudo();
   });
@@ -3880,8 +4092,8 @@ function porTransicao(i, tipo) { // tipo '' = sem transição
   const t = P.trechos[i]; if (!t) return;
   if (tipo && i === 0 && tipo !== 'escurecer') return aviso('No 1º trecho só vale Escurecer (abre do preto)');
   if (tipo && vazioAntes(t) > 0) return aviso('Tem vazio antes desse trecho: feche o vazio pra ter transição');
-  if ((t.transicao || {}).tipo === tipo || (!tipo && !t.transicao)) { sel = { tipo: 'trecho', i }; multi = []; tudo(); return aviso(tipo ? `Esse corte já tem ${TRANS[tipo][0]}` : 'Esse corte já é seco'); }
-  mudar(() => { if (!tipo) delete t.transicao; else t.transicao = { tipo, dur: durTransPadrao(tipo) }; sel = { tipo: 'trecho', i }; multi = []; tudo(); });
+  if ((t.transicao || {}).tipo === tipo || (!tipo && !t.transicao)) { sel = { tipo: 'trecho', i }; multi = []; mista = []; tudo(); return aviso(tipo ? `Esse corte já tem ${TRANS[tipo][0]}` : 'Esse corte já é seco'); }
+  mudar(() => { if (!tipo) delete t.transicao; else t.transicao = { tipo, dur: durTransPadrao(tipo) }; sel = { tipo: 'trecho', i }; multi = []; mista = []; tudo(); });
   aviso(tipo ? `Transição: ${TRANS[tipo][0]}${i ? ` no corte ${i} → ${i + 1}` : ''}` : 'Sem transição (corte seco)');
 }
 function transicaoPadrao() { // Ctrl+D (Premiere): transição padrão (dissolver) no corte mais perto da agulha
@@ -3979,7 +4191,7 @@ function efeitoTrecho(v, alvos) {
       else if (v === 'espelhar') { if (liga) o.espelhar = true; else delete o.espelhar; }
       else if (v === 'congelar') mudarCongelar(o, 'on', liga);
     }
-    if (its.length === 1) { sel = its[0]; multi = []; }
+    if (its.length === 1) { sel = its[0]; multi = []; mista = []; }
     textoAtual = null; tudo();
   });
   aviso(`${FX_TRECHO[v][0]}: ${liga ? 'ligado' : 'desligado'}`);
@@ -3996,7 +4208,7 @@ function animarTexto(modo, d) { // palavra a palavra / tudo junto: na legenda so
 function aplicarFx(k, d) { // k = 'cat:valor'; d = onde soltou (ou null = selecionado / agulha)
   const [cat, v] = k.split(':');
   if (cat === 'trans') {
-    let i = d && d.corte != null ? d.corte : sel && sel.tipo === 'trecho' && multi.length < 2 && (sel.i > 0 || v === 'escurecer') ? sel.i : corteMaisPerto(T);
+    let i = d && d.corte != null ? d.corte : sel && sel.tipo === 'trecho' && !varios() && (sel.i > 0 || v === 'escurecer') ? sel.i : corteMaisPerto(T);
     if (i < 0) i = v === 'escurecer' ? 0 : -1;
     if (i < 0) return aviso('Precisa de dois trechos encostados pra ter transição');
     return porTransicao(i, v === 'nenhuma' ? '' : v);
@@ -4051,7 +4263,7 @@ function miniFx(k) {
   return '<div class="fx-mini" style="background:#2c2450"><b>💬</b></div>';
 }
 function fxAtivo(k) { // o selecionado já tem isso?
-  const [cat, v] = k.split(':'), o = sel && multi.length < 2 ? itemDe(sel) : null; if (!o) return false;
+  const [cat, v] = k.split(':'), o = sel && !varios() ? itemDe(sel) : null; if (!o) return false;
   if (cat === 'trans') return sel.tipo === 'trecho' && ((o.transicao || {}).tipo || 'nenhuma') === v;
   if (cat === 'cfx') return (sel.tipo === 'trecho' || sel.tipo === 'sobre') && (o.fx || []).some((f) => f.tipo === v);
   if (cat === 'filtro') return (sel.tipo === 'trecho' || sel.tipo === 'sobre') && filtroDe(o.cor) === v;
@@ -4104,7 +4316,7 @@ function addFxClipe(tipo, alvos) { // efeito no clipe inteiro (lista fx do trech
   let n = 0;
   mudar(() => {
     for (const { o } of its) { if ((o.fx || []).some((f) => f.tipo === tipo)) continue; o.fx = (o.fx || []).concat([{ tipo }]); n++; }
-    if (its.length === 1) { sel = its[0].s; multi = []; }
+    if (its.length === 1) { sel = its[0].s; multi = []; mista = []; }
     abaProps = 'efeitos'; textoAtual = null; tudo();
   });
   aviso(n ? `${D.nome}${its.length > 1 ? ` em ${n} clipes` : ' no clipe'}` : `Esse clipe já tem ${D.nome}`);
@@ -4116,7 +4328,7 @@ function addFxCamada(tipo, tempo, pista) { // efeito na camada: pega a tela toda
   mudar(() => {
     const f = { tipo, de, ate }; if (pista) f.pista = pista;
     P.efeitos = P.efeitos || []; acomodar('efeito', f); P.efeitos.push(f); P.efeitos.sort((a, b) => a.de - b.de);
-    sel = { tipo: 'efeito', i: P.efeitos.indexOf(f) }; multi = []; tudo();
+    sel = { tipo: 'efeito', i: P.efeitos.indexOf(f) }; multi = []; mista = []; tudo();
   });
   aviso(`${D.nome} na camada, de ${curto(de)} a ${curto(ate)} (tela toda)`);
 }
@@ -4183,12 +4395,12 @@ document.addEventListener('pointercancel', () => { if (arrFx) { arrFx = null; co
 // ---------- v7.26: Lumetri (painel de cor) ----------
 let abaProps = 'video'; // v7.27: aba do clipe no painel da direita (video, cor, filtro, efeitos, som)
 function abasProps() {
-  const rot = !sel ? 'Projeto' : multi.length > 1 ? 'Seleção' : ({ trecho: 'Clipe', sobre: 'Clipe', legenda: 'Legenda', sfx: 'Áudio', efeito: 'Efeito', balao: 'Balão' })[sel.tipo] || '';
+  const rot = !sel ? 'Projeto' : varios() ? 'Seleção' : ({ trecho: 'Clipe', sobre: 'Clipe', legenda: 'Legenda', sfx: 'Áudio', efeito: 'Efeito', balao: 'Balão' })[sel.tipo] || '';
   const html = `<span class="aba-ativa"><span>Propriedades: ${rot}</span></span>`;
   if (html !== abasProps.ult) { $('abas-props').innerHTML = html; abasProps.ult = html; }
 }
 function abrirCor() { // Exibir > Lumetri / menu do clipe: aba Cor do clipe (sem clipe selecionado: o da agulha)
-  if (!sel || (sel.tipo !== 'trecho' && sel.tipo !== 'sobre') || multi.length > 1) { const L = linha(), k = trechoEm(T, L.tr, false); if (!L.tr[k]) return aviso('Ponha um clipe no V1 primeiro'); sel = { tipo: 'trecho', i: k }; multi = []; }
+  if (!sel || (sel.tipo !== 'trecho' && sel.tipo !== 'sobre') || varios()) { const L = linha(), k = trechoEm(T, L.tr, false); if (!L.tr[k]) return aviso('Ponha um clipe no V1 primeiro'); sel = { tipo: 'trecho', i: k }; multi = []; mista = []; }
   abaProps = 'cor'; tudo();
 }
 ['lb', 'lc', 'lv'].forEach((s) => secAbertas.add(s)); // seções do Lumetri começam abertas
@@ -4311,11 +4523,13 @@ const CMD = {
   apagar: { nome: 'Apagar', teclas: ['Delete', 'Backspace'], g: 'Editar', fn: () => apagar(), ativo: temSel },
   apagarRipple: { nome: 'Apagar e fechar o vazio', teclas: ['Shift+Delete', 'Shift+Backspace'], g: 'Editar', fn: () => apagar(true), ativo: temSel },
   selTudo: { nome: 'Selecionar tudo (do mesmo tipo)', teclas: ['Ctrl+A'], g: 'Editar', fn: () => selecionarTodos() },
-  desmarcar: { nome: 'Desmarcar tudo', teclas: ['Ctrl+Shift+A'], g: 'Editar', fn: () => { sel = null; multi = []; tudo(); } },
+  desmarcar: { nome: 'Desmarcar tudo', teclas: ['Ctrl+Shift+A'], g: 'Editar', fn: () => { sel = null; multi = []; mista = []; tudo(); } },
   cortar: { nome: 'Cortar na agulha', teclas: ['Ctrl+K', 'Ctrl+B'], g: 'Clipe', fn: () => dividir() },
   aparaIni: { nome: 'Aparar o início até a agulha', teclas: ['Q'], g: 'Clipe', fn: () => aparar('ini') },
   aparaFim: { nome: 'Aparar o fim até a agulha', teclas: ['W'], g: 'Clipe', fn: () => aparar('fim') },
   vinculo: { nome: () => (selecionados().some((s) => (itemDe(s) || {}).vinculo) ? 'Agrupar vídeo e som' : 'Desagrupar vídeo e som'), ajuda: 'Agrupar / desagrupar vídeo e som', teclas: ['Ctrl+L'], g: 'Clipe', fn: alternarVinculo, ativo: temSel },
+  agrupar: { nome: 'Agrupar', ajuda: 'Agrupar os selecionados (qualquer faixa, qualquer tempo)', teclas: ['Ctrl+G'], g: 'Clipe', fn: agrupar, ativo: podeAgrupar },
+  desagrupar: { nome: 'Desagrupar', teclas: ['Ctrl+Shift+G'], g: 'Clipe', fn: desagrupar, ativo: temGrupoSel },
   desativar: { nome: 'Ativar / desativar', teclas: ['H', 'Shift+E'], g: 'Clipe', fn: alternarDesativado, ativo: temSel },
   mudo: { nome: 'Sem som / com som', g: 'Clipe', fn: alternarMudo, ativo: temSel },
   transPadrao: { nome: 'Transição padrão (dissolver)', teclas: ['Ctrl+D'], g: 'Clipe', fn: transicaoPadrao },
@@ -4353,7 +4567,7 @@ const CMD = {
 };
 const TECLA = new Map(); for (const [id, c] of Object.entries(CMD)) for (const t of c.teclas || []) TECLA.set(t, { id, ...c });
 function C(id, extra) { const c = CMD[id]; return { rot: nomeCmd(c), tecla: (c.teclas || [])[0], fn: c.fn, off: c.ativo ? !c.ativo() : false, marcado: c.marcado ? c.marcado() : false, mostrar: c.mostrar ? !!c.mostrar() : true, ...(extra || {}) }; }
-function alvoTransMenu() { return sel && sel.tipo === 'trecho' && multi.length < 2 ? sel.i : corteMaisPerto(T); }
+function alvoTransMenu() { return sel && sel.tipo === 'trecho' && !varios() ? sel.i : corteMaisPerto(T); }
 function subTransicao(i) {
   if (i == null) i = alvoTransMenu(); const t = P.trechos[i];
   if (!t) return [{ rot: 'Precisa de dois trechos encostados', off: true }];
@@ -4370,7 +4584,7 @@ const NOMES_MENU = { arquivo: 'Arquivo', editar: 'Editar', clipe: 'Clipe', seque
 const MENUS = {
   arquivo: () => [C('importar'), C('importarXml'), '-', C('salvar'), C('sincronizar'), '-', C('voltar')],
   editar: () => [C('desfazer'), C('refazer'), '-', C('recortar'), C('copiar'), C('colar'), C('duplicar'), '-', C('apagar'), C('apagarRipple'), '-', C('selTudo'), C('desmarcar')],
-  clipe: () => [C('cortar'), C('aparaIni'), C('aparaFim'), '-', C('vinculo'), C('desativar'), C('mudo'), '-', C('transPadrao'), { rot: 'Transição de entrada', sub: () => subTransicao() }, { rot: 'Efeito no clipe', sub: () => subFxClipe() }, { rot: 'Filtro', sub: () => subFiltro() }, { rot: 'Movimento do trecho', sub: () => subEfeitoTrecho() }, C('painelLumetri')],
+  clipe: () => [C('cortar'), C('aparaIni'), C('aparaFim'), '-', C('agrupar'), C('desagrupar'), '-', C('vinculo'), C('desativar'), C('mudo'), '-', C('transPadrao'), { rot: 'Transição de entrada', sub: () => subTransicao() }, { rot: 'Efeito no clipe', sub: () => subFxClipe() }, { rot: 'Filtro', sub: () => subFiltro() }, { rot: 'Movimento do trecho', sub: () => subEfeitoTrecho() }, C('painelLumetri')],
   sequencia: () => [{ rot: 'Formato do vídeo', sub: subFormato }, '-', C('ferSel'), C('ferNav'), C('ima'), C('varios'), '-', C('addTexto'), { rot: 'Efeito na agulha (camada)', sub: () => Object.entries(FX).map(([k, d]) => ({ rot: d.nome, fn: () => addEfeito(k) })).concat(['-'], Object.entries(FXC).map(([k, d]) => ({ rot: d.nome, fn: () => addFxCamada(k, T) }))) }, '-', C('fecharVazios'), C('irAnt'), C('irProx')],
   exibir: () => [C('tocar'), C('inicio'), C('fim'), '-', C('zMais'), C('zMenos'), C('ajustar'), '-', C('cheia'), '-', C('painelEfeitos'), C('painelTrans'), C('painelFiltros'), C('painelLumetri'), C('layoutPadrao')],
   ajuda: () => [C('atalhos'), C('sobre')],
@@ -4387,12 +4601,13 @@ function itensCtx(e) {
   if (mk) { abrirMenuTrans(+mk.dataset.trans, mk); return null; }
   if (bl) {
     const tipo = bl.dataset.tipo, i = +bl.dataset.i, tempo = tempoDoPonteiro(e);
-    if (!selecionados().some((s) => s.tipo === tipo && s.i === i)) { sel = { tipo, i }; multi = []; tudo(); }
+    if (!selecionados().some((s) => s.tipo === tipo && s.i === i)) { definirSelecao(comGrupos([{ tipo, i }]), { tipo, i }); tudo(); }
     const o = itemDe(sel) || {}, video = sel.tipo === 'trecho' || sel.tipo === 'sobre', vz = sel.tipo === 'trecho' ? vazioAntes(o) : 0;
-    const s1 = multi.length < 2;
+    const s1 = !varios();
     return [
       { rot: 'Cortar aqui', tecla: 'C', fn: () => dividir(tempo, { tipo, i }), mostrar: s1 && tipo !== 'balao' }, C('cortar'), C('aparaIni'), C('aparaFim'), '-',
       C('copiar'), C('recortar'), C('duplicar'), C('colar'), '-',
+      C('agrupar', { mostrar: podeAgrupar() }), C('desagrupar', { mostrar: temGrupoSel() }), '-',
       C('apagar'), C('apagarRipple', { mostrar: sel.tipo === 'trecho' }), { rot: `Fechar o vazio antes (${curto(vz)})`, fn: () => fecharVazio(sel.i), mostrar: vz > 0 }, '-',
       C('vinculo', { mostrar: video || !!o.vinculo }), C('desativar', { mostrar: sel.tipo !== 'trecho' }), C('mudo', { mostrar: video && temSom(o) && !o.vinculo, rot: o.mudo ? 'Com som' : 'Sem som' }), '-',
       { rot: 'Transição de entrada', sub: () => subTransicao(sel.i), mostrar: sel.tipo === 'trecho' && s1 },
@@ -4548,7 +4763,7 @@ function escapar() {
   if (document.querySelector('.player.cheia')) return telaCheia(false);
   if (ferramenta !== 'selecao') return mudarFerramenta('selecao');
   if (reverso) return parar();
-  sel = null; multi = []; tudo();
+  sel = null; multi = []; mista = []; tudo();
 }
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { if (!document.activeElement.matches('textarea, input[type=text], input[type=number], input[type=search]') || $('janela')) escapar(); else document.activeElement.blur(); return; }
@@ -4570,7 +4785,7 @@ function botaoElo() { // ícone do Ctrl+L: elo partido quando o selecionado est�
   b.innerHTML = `<svg><use href="#${solto ? 'i-elo-solto' : 'i-elo'}"/></svg>`; b.classList.toggle('on', solto);
   b.title = solto ? 'Agrupar vídeo e som de novo (Ctrl+L)' : 'Desagrupar vídeo e som (Ctrl+L)';
 }
-function tudo() { if (P.efeitos && !P.efeitos.length) delete P.efeitos; if (P.granulado != null) migrarProjeto(P); aplicarFormato(); atualizarTituloProjeto(); textoAtual = null; desenharTimeline(); props(); sons(); botoesHist(); botaoElo(); telaMarca(); guardar(); }
+function tudo() { if (P.efeitos && !P.efeitos.length) delete P.efeitos; limparGrupos(); if (P.granulado != null) migrarProjeto(P); aplicarFormato(); atualizarTituloProjeto(); textoAtual = null; desenharTimeline(); props(); sons(); botoesHist(); botaoElo(); telaMarca(); guardar(); }
 
 // ---------- edição guardada sozinha (10/11: o Zaza salvou a página e a edição se perdeu) ----------
 // Guarda no navegador a cada mudança; ao reabrir a mesma página, volta onde parou.
@@ -5428,6 +5643,6 @@ function ligarNuvem() {
 })();
 </script>
 
-<!-- editor v7.47 -->
+<!-- editor v7.48 -->
 </body>
 </html>
