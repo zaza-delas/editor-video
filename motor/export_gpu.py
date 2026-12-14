@@ -403,7 +403,7 @@ class Trabalho:
                 self.modo = "h264"
                 self.h264 = open(os.path.join(self.tmp, "video.h264"), "wb")
                 self.cod = cod or "navegador"
-                self.resumir("codificando na página: " + self.cod)
+                self.resumir(f"codificando na página: {self.cod} (1º pacote {time.time() - self.t0:.0f}s depois do início)")
             falta = tamanho
             while falta > 0:
                 b = leitor.read(min(4 << 20, falta))
@@ -604,7 +604,15 @@ class Trabalho:
                 fazer = False
             ev = self._pacotes[nome]
         if fazer:
-            self._pacotes[nome + "\0"] = info_decodificar(cam)
+            t = time.time()
+            info = self._pacotes[nome + "\0"] = info_decodificar(cam)
+            try:
+                mb = os.path.getsize(cam) / 1e6
+            except OSError:
+                mb = 0
+            # v7.52: quanto demorou ler a tabela do vídeo (arquivo grande = ffprobe lê tudo do disco)
+            self.resumir(f"tabela de {nome}: {len(info['pts']) if info else 0} pacotes, {mb:.0f} MB, {time.time() - t:.1f}s"
+                         + ("" if info else " (sem tabela: vai por seek)"))
             ev.set()
         ev.wait(600)
         return self._pacotes.get(nome + "\0")

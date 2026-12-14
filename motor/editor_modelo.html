@@ -2109,6 +2109,24 @@ async function exportarPelaPlaca(g, base, parou, aoAndar) {
     EXP.lista = cods.map((c) => (c.placa ? 'placa ' : 'navegador ') + c.cfg.codec).join(', ') || 'nenhum (WebCodecs sem H.264)'; EXP.nq = nq;
     const kf = Math.max(1, Math.round(F * 2)); // quadro-chave a cada 2 s
     let n = g.n0 || 0, erroDesenho = null, saida = null, iCod = 0;
+    /* v7.52: vigia da página. 1 min sem quadro novo: ela mesma para e conta onde travou (o app só via "parou de mandar
+       quadros" depois de 3 min). Também anota se a janela ficou escondida/minimizada (o Chromium freia página escondida). */
+    EXP.ultimo = agora(); EXP.etapa = 'começando';
+    EXP.esc = { ms: 0, desde: document.hidden ? agora() : 0, vezes: document.hidden ? 1 : 0 };
+    EXP.visivel = () => { const e = EXP; if (!e) return; if (document.hidden) { if (!e.esc.desde) { e.esc.desde = agora(); e.esc.vezes++; } } else if (e.esc.desde) { e.esc.ms += agora() - e.esc.desde; e.esc.desde = 0; } };
+    document.addEventListener('visibilitychange', EXP.visivel);
+    EXP.janela = () => { const e = EXP, t = e.esc.ms + (e.esc.desde ? agora() - e.esc.desde : 0); return 'janela ' + (document.hidden ? 'ESCONDIDA agora' : 'visível agora') + (e.esc.vezes ? ', ficou escondida ' + e.esc.vezes + 'x (' + Math.round(t / 1000) + 's no total)' : ', não ficou escondida'); };
+    EXP.diag = () => { const e = EXP;
+      const decs = e.criados.filter((v) => v._exp).map((v) => { const x = v._exp; return x.nome + ': pacote ' + x.i + ' de ' + x.n + ', fila do decodificador ' + x.dec.decodeQueueSize + ', prontos ' + x.fila.length + ', decodificados ' + x.decodificados + ', ' + x.dec.state + (x.fim ? ', no fim' : ''); });
+      return ['etapa: ' + e.etapa, e.enc ? 'codificador ' + e.enc.state + ', fila ' + e.enc.encodeQueueSize : '', ...decs, e.janela()].filter(Boolean).join('; '); };
+    EXP.vigia = setInterval(() => {
+      const e = EXP; if (!e || e.travou) return;
+      const parado = agora() - e.ultimo; if (parado < 60000) return;
+      e.travou = true;
+      const msg = 'a página travou: ' + Math.round(parado / 1000) + 's sem desenhar quadro [quadro ' + n + ' de ' + nq + '; ' + e.diag() + ']';
+      console.warn(msg);
+      postar('/cancelar', { erro: msg }, true).catch(() => {});
+    }, 5000);
     class Trocar extends Error { }
     const tratar = (r) => {
       if (!r) return;
@@ -2129,13 +2147,13 @@ async function exportarPelaPlaca(g, base, parou, aoAndar) {
         },
         error: (e) => { erro = e; }
       });
-      enc.configure(c.cfg);
+      enc.configure(c.cfg); EXP.enc = enc;
       const mandar = async (tudo) => {
         if (pend.length && (tudo || pendBytes >= 4e6)) {
           const corpo = new Blob(pend), de = pendDe, k = pend.length; pend = []; pendBytes = 0;
           fila.push(postar('/h264?de=' + de + '&n=' + k + '&ger=' + ger + '&cod=' + encodeURIComponent(rot), corpo));
         }
-        while (fila.length > (tudo ? 0 : 2)) { const t0 = agora(); const r = await fila.shift(); ms.envio += agora() - t0; tratar(r); }
+        while (fila.length > (tudo ? 0 : 2)) { EXP.etapa = 'enviando pro app'; const t0 = agora(); const r = await fila.shift(); ms.envio += agora() - t0; tratar(r); }
       };
       const falhou = () => new Trocar('o codificador ' + (c.placa ? 'da placa' : 'do navegador') + ' falhou: ' + ((erro && erro.message) || erro));
       return {
@@ -2164,7 +2182,7 @@ async function exportarPelaPlaca(g, base, parou, aoAndar) {
           const corpo = new Blob(lote), de = loteDe; lote = [];
           fila.push(postar('/quadros?de=' + de + '&ger=' + ger, corpo));
         }
-        while (fila.length > (tudo ? 0 : 1)) { const t0 = agora(); const r = await fila.shift(); ms.envio += agora() - t0; tratar(r); }
+        while (fila.length > (tudo ? 0 : 1)) { EXP.etapa = 'enviando pro app'; const t0 = agora(); const r = await fila.shift(); ms.envio += agora() - t0; tratar(r); }
       };
       return {
         rot: 'quadros crus pro app',
@@ -2184,11 +2202,13 @@ async function exportarPelaPlaca(g, base, parou, aoAndar) {
           const Tq = Math.round(T * FPS) / FPS;
           // 1ª volta: posiciona os vídeos e espera o seek de todos
           let t0 = agora();
+          EXP.etapa = 'posicionando os vídeos';
           EXP.seco = true; EXP.esperas = []; usados = new Set();
           try { desenharVideo(L, true); desenharSobre(true); } finally { EXP.seco = false; }
           if (EXP.esperas.length) await Promise.all(EXP.esperas);
           ms.seek += agora() - t0; t0 = agora();
           // 2ª volta: desenha de verdade
+          EXP.etapa = 'desenhando';
           usados = new Set();
           cx.setTransform(1, 0, 0, 1, 0, 0); cx.globalAlpha = 1; cx.globalCompositeOperation = 'source-over'; cx.filter = 'none';
           cx.fillStyle = '#000'; cx.fillRect(0, 0, W, H);
@@ -2199,9 +2219,9 @@ async function exportarPelaPlaca(g, base, parou, aoAndar) {
           if (tx) { const im = await img(tx[2]); cx.save(); cx.setTransform(1, 0, 0, 1, 0, 0); cx.imageSmoothingQuality = 'high'; cx.drawImage(im, 0, 0, W, H); cx.restore(); }
           const prox = textos.find(([a]) => a > T + 1e-6); if (prox) img(prox[2]); // já vai carregando o próximo
           ms.textos += agora() - t0;
-          EXP.n = n;
+          EXP.n = n; EXP.etapa = 'codificando';
           await saida.quadro(n);
-          n++;
+          n++; EXP.ultimo = agora();
           aoAndar && aoAndar(n);
         }
         await saida.fim();
@@ -2213,10 +2233,11 @@ async function exportarPelaPlaca(g, base, parou, aoAndar) {
         EXP.avisos.push(e.message);
         const r = await postar('/recomecar', { motivo: e.message }, true);
         if (!r || !r.ok) throw new Error((r && r.erro) || 'o app não recomeçou');
-        saida = proxSaida(); EXP.codificador = saida.rot; EXP.cor = null; n = 0;
+        saida = proxSaida(); EXP.codificador = saida.rot; EXP.cor = null; n = 0; EXP.ultimo = agora();
       }
     }
     if (EXP.fora) EXP.avisos.push(EXP.fora + ' vídeo(s) pedidos fora da 1ª volta');
+    if (EXP.esc.vezes) EXP.avisos.push(EXP.janela());
     const flx = EXP.criados.filter((v) => v._exp).map((v) => v._exp);
     return { avisos: EXP.avisos, modo: EXP.modoVideo, cor: EXP.cor || null, codificador: EXP.codificador, decodificados: flx.reduce((a, f) => a + f.decodificados, 0), voltas: flx.reduce((a, f) => a + f.resets, 0),
       ms: Object.fromEntries(Object.entries(ms).map(([k, v]) => [k, Math.round(v)])) };
@@ -2224,10 +2245,11 @@ async function exportarPelaPlaca(g, base, parou, aoAndar) {
     const msg = (e && e.message) || String(e);
     if (msg === 'cancelado' || !EXP) throw e;
     const onde = [EXP.n !== undefined ? 'quadro ' + EXP.n + ' de ' + EXP.nq : 'antes do 1º quadro', EXP.codificador ? 'saída: ' + EXP.codificador : '',
-      EXP.lista ? 'codificadores achados: ' + EXP.lista : '', EXP.modoVideo ? 'vídeos por ' + EXP.modoVideo : '', ...EXP.avisos.slice(-3)].filter(Boolean);
+      EXP.lista ? 'codificadores achados: ' + EXP.lista : '', EXP.modoVideo ? 'vídeos por ' + EXP.modoVideo : '', EXP.janela ? EXP.janela() : '', ...EXP.avisos.slice(-3)].filter(Boolean);
     throw new Error(msg + ' [' + onde.join('; ') + ']');
   } finally {
     document.removeEventListener('keydown', travaTecla, true);
+    if (EXP) { clearInterval(EXP.vigia); if (EXP.visivel) document.removeEventListener('visibilitychange', EXP.visivel); }
     cv.style.visibility = ''; $('tela-exportando')?.remove();
     const criados = EXP ? EXP.criados : [];
     for (const k of Object.keys(els)) delete els[k]; Object.assign(els, salvos.els);
@@ -5229,6 +5251,9 @@ if (DADOS.pc_projeto !== undefined) {
       j.querySelector('.prog-titulo').textContent = st.tipo === 'xml' ? 'XML pronto: abra a pasta e arraste o .xml no Premiere' : 'Vídeo pronto';
       etapa = (st.nome_arquivo || '') + (st.tamanho ? '  ·  ' + fmtTam(st.tamanho) : '');
       tempo = 'Levou ' + fmtTempo(dec) + (st.pasta ? '  ·  salvo em ' + st.pasta : '');
+    } else if ((status === 'falhou' || status === 'erro') && expAtual.gpu && !expAtual.cancelar) { // v7.52: vai cair pro processador
+      j.querySelector('.prog-titulo').textContent = 'A placa de vídeo não deu';
+      etapa = 'Passando pro processador…'; tempo = '';
     } else if (status === 'falhou' || status === 'erro') {
       j.querySelector('.prog-titulo').textContent = 'Deu erro na exportação';
       etapa = 'Parou em ' + Math.floor(pct) + '%. O motivo está abaixo.';

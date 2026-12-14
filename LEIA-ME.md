@@ -331,6 +331,12 @@ Pedido: agrupar vídeo + imagem + texto que estão em faixas e tempos diferentes
 - Na timeline: faixinha colorida em cima do bloco + elo pequeno, a mesma cor em todo o grupo.
 - Teste: tests/test_agrupar.py (lógica do arraste no node) e testes-agrupar/ no workspace do agente (t1-t4, clicando na página).
 
+## v7.52 (14/12/2026): vigia da página no export pela placa
+No PC do Zaza (will_v2, 1080p, 15108 quadros) a placa funcionou (avc1.640028, 78 quadros/s) mas a página parou no quadro ~556 e o app só desistiu depois de 3 min ("parou de mandar quadros por 180s"). O 1º pacote também só chegou ~3 min depois do início.
+- Vigia na página (`EXP.vigia`): 60 s sem quadro novo, a própria página cancela com o diagnóstico: etapa (posicionando os vídeos / desenhando / codificando / enviando pro app), estado e fila do codificador, cada decodificador (pacote i de n, fila, prontos, decodificados, estado) e se a janela ficou escondida (`visibilitychange`). Vai pra faixa amarela, pro resumo e pro app.log, e o export cai pro processador em 1 min.
+- Resumo: `tabela de <mídia>: N pacotes, X MB, Ts` (quanto o ffprobe levou) e "1º pacote Ns depois do início".
+- Janela sem freio: WebView2 com `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` = `FLAGS_SEM_FREIO` (sem throttling de timer/render em janela escondida, coberta ou minimizada); Edge --app recebe os mesmos flags (só valem se o Edge não estava aberto).
+
 ## v7.51 (14/12/2026): o motivo de a placa não ter ido fica visível
 No PC do Zaza a 7.50 caiu pro processador e ninguém viu por quê (o aviso durava 1,6 s e o erro só ia pro console).
 - Janela de exportar: faixa amarela fixa "A placa de vídeo não deu, indo pelo processador. Motivo: ..." (`.prog-aviso`, `expAtual.motivoPlaca`). Também aparece quando o processador foi forçado (`zazaedit.exportCPU`).

@@ -40,6 +40,9 @@ class PaginaTests(unittest.TestCase):
         self.assertIn("return exportarAgora(true, motivo);", s)   # placa falhou: vai sozinho pelo processador (v7.51: com o motivo)
         self.assertIn("motivo_placa: expAtual.motivoPlaca", s)
         self.assertIn('class="prog-aviso"', s)
+        self.assertIn("EXP.vigia = setInterval(", s)   # v7.52: página travada se denuncia em 1 min
+        a = (ROOT / "motor" / "app_pc.py").read_text(encoding="utf-8")
+        self.assertIn('os.environ["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"]', a)
         self.assertIn("async function codificadoresDaPagina(", s)
         self.assertIn("new VideoFrame(cv,", s)
         self.assertIn("async function exportarPelaPlaca(", s)

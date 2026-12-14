@@ -1566,6 +1566,13 @@ class Servidor(socketserver.ThreadingTCPServer):
     allow_reuse_address = True
 
 
+# v7.52: o export pela placa desenha na própria janela; o Chromium freia (timers, render) janela escondida, minimizada
+# ou coberta. Estes flags desligam o freio (WebView2 lê a variável; no Edge vão na linha de comando).
+FLAGS_SEM_FREIO = ["--disable-features=ElasticOverscroll,CalculateNativeWinOcclusion,IntensiveWakeUpThrottling",
+                   "--disable-background-timer-throttling", "--disable-backgrounding-occluded-windows",
+                   "--disable-renderer-backgrounding"]
+
+
 def abrir_janela(url):
     """Plano B (como até a v7.26): Edge/Chrome em modo app. A janela é do Edge, então o Windows agrupa e fixa como Edge."""
     for exe in [
@@ -1574,7 +1581,7 @@ def abrir_janela(url):
         r"C:\Program Files\Google\Chrome\Application\chrome.exe",
     ]:
         if os.path.isfile(exe):
-            subprocess.Popen([exe, f"--app={url}", "--window-size=1440,900"])
+            subprocess.Popen([exe, f"--app={url}", "--window-size=1440,900"] + FLAGS_SEM_FREIO)
             return
     webbrowser.open(url)
 
@@ -2024,6 +2031,8 @@ def abrir_janela_propria(url):
         ver = version("pywebview")
     except Exception:
         ver = "?"
+    if not os.environ.get("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"):  # vale por cima do que o pywebview põe (inclui o dele)
+        os.environ["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = " ".join(FLAGS_SEM_FREIO)
     registrar(f"abrindo a janela própria (pywebview {ver}) em {url}")
     try:
         webview.start(gui="edgechromium", private_mode=False, storage_path=PASTA_WEBVIEW,
