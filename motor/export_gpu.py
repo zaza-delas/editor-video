@@ -127,6 +127,9 @@ def info_decodificar(cam):
         return None
 
 
+_FFPROBE_JUNTOS = threading.Semaphore(3)
+
+
 class Trabalho:
     def __init__(self, job_id, nome, pasta_proj, saida, tipo, qualidade, resolucao, estado, log_app=None, diario=None):
         self.id, self.nome, self.pasta, self.saida = job_id, nome, pasta_proj, saida
@@ -159,6 +162,7 @@ class Trabalho:
         self.modo = None              # v7.50: "h264" (página codificou) ou "cru" (quadros RGBA pro ffmpeg daqui)
         self.h264 = None              # arquivo aberto do H.264 que vem da página
         self.cod = ""                 # quem codificou (o que a página disse)
+        self._tab_n, self._tab_max = 0, (0.0, "")
 
     # ---------------------------------------------------------------- estado
     def log(self, *a):
@@ -545,7 +549,7 @@ class Trabalho:
         with self.cond:
             self.cond.notify_all()
         if erro:
-            self.estado(status="falhou", mensagem="Falha na exportação", erro=erro[-1800:], fim=time.time(),
+            self.estado(status="falhou", mensagem="Falha na exportação", erro=erro[:1800], fim=time.time(),
                         gpu={"fase": "parou"})
         else:
             self.estado(status="cancelado", mensagem="Exportação cancelada", fim=time.time(), gpu={"fase": "parou"})
@@ -562,7 +566,7 @@ class Trabalho:
             with self.cond:
                 self.cond.notify_all()
         self.acabou = True
-        self.estado(status="falhou", mensagem="Falha na exportação", erro=str(erro)[-1800:], fim=time.time(),
+        self.estado(status="falhou", mensagem="Falha na exportação", erro=str(erro)[:1800], fim=time.time(),
                     gpu={"fase": "parou"})
         self._parar_ffmpeg()
         if not self.fim_pedido:
@@ -604,15 +608,25 @@ class Trabalho:
                 fazer = False
             ev = self._pacotes[nome]
         if fazer:
-            t = time.time()
-            info = self._pacotes[nome + "\0"] = info_decodificar(cam)
+            with _FFPROBE_JUNTOS:   # v7.52: 120+ vídeos = 120+ ffprobe de uma vez disputando o disco; 3 por vez
+                t = time.time()
+                info = self._pacotes[nome + "\0"] = info_decodificar(cam)
             try:
                 mb = os.path.getsize(cam) / 1e6
             except OSError:
                 mb = 0
-            # v7.52: quanto demorou ler a tabela do vídeo (arquivo grande = ffprobe lê tudo do disco)
-            self.resumir(f"tabela de {nome}: {len(info['pts']) if info else 0} pacotes, {mb:.0f} MB, {time.time() - t:.1f}s"
-                         + ("" if info else " (sem tabela: vai por seek)"))
+            # v7.52: quanto demorou ler as tabelas (uma linha no fim; vídeo lento ou sem tabela ganha a dele)
+            dur = time.time() - t
+            with self.cond:
+                self._tab_n += 1
+                self._tab_max = max(self._tab_max, (dur, nome))
+                todos = self._tab_n == len(self.cams)
+            if dur > 10 or not info:
+                self.resumir(f"tabela de {nome}: {len(info['pts']) if info else 0} pacotes, {mb:.0f} MB, {dur:.1f}s"
+                             + ("" if info else " (sem tabela: vai por seek)"))
+            if todos:
+                self.resumir(f"tabelas dos vídeos: {self._tab_n} prontas {time.time() - self.t0:.0f}s depois do início "
+                             f"(mais lenta: {self._tab_max[1]}, {self._tab_max[0]:.1f}s)")
             ev.set()
         ev.wait(600)
         return self._pacotes.get(nome + "\0")

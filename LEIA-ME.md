@@ -331,6 +331,21 @@ Pedido: agrupar vídeo + imagem + texto que estão em faixas e tempos diferentes
 - Na timeline: faixinha colorida em cima do bloco + elo pequeno, a mesma cor em todo o grupo.
 - Teste: tests/test_agrupar.py (lógica do arraste no node) e testes-agrupar/ no workspace do agente (t1-t4, clicando na página).
 
+## v7.53 (14/12/2026): no máximo 8 decodificadores abertos no export pela placa
+O vigia da 7.52 mostrou no PC do Zaza: will_v2 tem 120+ vídeos (c001...c125) e a página abria um VideoDecoder (e um canvas 1080p) por elemento, 2 por vídeo, ~250 de uma vez; a placa travou sem erro (janela visível).
+- `FluxoExp` agora liga o decodificador e o canvas só no 1º pedido (`ligar()`), e guarda no máximo `FluxoExp.MAX` = 8 abertos (LRU em `FluxoExp.ativos`). O mais antigo que não foi usado neste quadro `dormir()`: fecha quadros e decodificador, canvas volta pra 2x2, `_alvo` zera; se o vídeo voltar, recomeça do quadro-chave. Pedido repetido do mesmo quadro (congelado) marca `uso = T` pra não dormir no meio.
+- App: tabelas de pacotes (ffprobe) 3 por vez (`_FFPROBE_JUNTOS`), uma linha só no resumo ("tabelas dos vídeos: N prontas Xs depois do início, mais lenta ...") e linha própria só pra vídeo lento (>10 s) ou sem tabela.
+- Motivo de falha no estado agora guarda o COMEÇO (`erro[:1800]`); o diagnóstico lista só os decodificadores abertos + "abertos X de N vídeos (fechados e reabertos Kx)".
+- Teste: testes-gpu/proj/muitos (40 vídeos de cor sólida + 2 repetidos no fim) e chk_muitos.py (cor do centro de cada trecho).
+
+### Abrir projeto com muitos clipes (v7.53, pedido do Zaza: will_v2 demorava muito pra carregar os itens)
+Causa: pra cada clipe a página abria um `<video>` só pra ler a duração (4 por vez, nunca soltos), mais 2 vídeos da prévia em `preload=auto` e uma tira de miniaturas com seek a cada 0,5 s, todas as tiras juntas e sem soltar o vídeo. Com 118 clipes (testes-gpu/proj/m120) a biblioteca não terminava em 10 min aqui.
+- `listar_midias` manda a `duracao` (ffprobe, 8 juntos, guardada em leve/duracoes.json por caminho+tamanho+data); `registrarMidia(..., durPronta)` não abre vídeo. `duracaoDe` solta o elemento.
+- Tiras: fila de 2 (`filaMini`/`proximaMini`), vídeo solto no fim, timeline redesenha uma vez por leva.
+- Prévia: `els`/`elsS` nascem com `preload=metadata`; `aquecer(el)` põe `auto` no clipe da vez + 2 seguintes (desenharVideo) e nos clipes por cima em uso (desenharSobre). Sem isso, carregando tudo de uma vez a página caía (236 vídeos baixando juntos).
+- Cópia leve: arquivo temporário com o pid (dois apps abertos corrompiam a cópia).
+- Medido aqui (m120): biblioteca completa ~10 s depois de abrir (antes: não terminava em 10 min); posição certa em 0,4-1,7 s; sons e tiras de todos em ~2,5 min. Logo ao abrir, o play anda devagar nesta máquina enquanto sons e tiras carregam. Teste: testes-gpu/t_previa.py.
+
 ## v7.52 (14/12/2026): vigia da página no export pela placa
 No PC do Zaza (will_v2, 1080p, 15108 quadros) a placa funcionou (avc1.640028, 78 quadros/s) mas a página parou no quadro ~556 e o app só desistiu depois de 3 min ("parou de mandar quadros por 180s"). O 1º pacote também só chegou ~3 min depois do início.
 - Vigia na página (`EXP.vigia`): 60 s sem quadro novo, a própria página cancela com o diagnóstico: etapa (posicionando os vídeos / desenhando / codificando / enviando pro app), estado e fila do codificador, cada decodificador (pacote i de n, fila, prontos, decodificados, estado) e se a janela ficou escondida (`visibilitychange`). Vai pra faixa amarela, pro resumo e pro app.log, e o export cai pro processador em 1 min.

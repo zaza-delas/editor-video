@@ -315,7 +315,7 @@ def _trabalhador_leve():
             w, h = (int(x) for x in r.stdout.strip().split(",")[:2])
             esc = min(1.0, 960 / max(w, h))
             nw, nh = max(2, int(w * esc) // 2 * 2), max(2, int(h * esc) // 2 * 2)
-            tmp = os.path.join(PASTA_LEVE, k + ".tmp.mp4")
+            tmp = os.path.join(PASTA_LEVE, f"{k}.{os.getpid()}.tmp.mp4")  # v7.53: dois apps abertos não escrevem no mesmo
             r = subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", cam, "-map", "0:v:0", "-map", "0:a?",
                                 "-vf", f"scale={nw}:{nh}", "-c:v", "libx264", "-preset", "veryfast", "-crf", "27",
                                 "-g", "15", "-keyint_min", "15", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "96k",
@@ -333,6 +333,63 @@ def _trabalhador_leve():
 
 
 threading.Thread(target=_trabalhador_leve, daemon=True).start()
+
+
+_DUR_CACHE = {}
+_DUR_TRAVA = threading.Lock()
+
+
+def duracoes(caminhos):
+    """v7.53: duração de cada vídeo/áudio pelo ffprobe (8 juntos), guardada por caminho+tamanho+data em
+    PASTA_LEVE/duracoes.json. A página não precisa mais abrir um <video> por arquivo só pra saber a duração
+    (projeto com 120+ clipes abria devagar por isso)."""
+    arq = os.path.join(PASTA_LEVE, "duracoes.json")
+    with _DUR_TRAVA:
+        if not _DUR_CACHE:
+            try:
+                with open(arq, encoding="utf-8") as f:
+                    _DUR_CACHE.update(json.load(f))
+            except Exception:
+                pass
+    def chave(cam):
+        st = os.stat(cam)
+        return f"{os.path.abspath(cam)}|{st.st_size}|{int(st.st_mtime)}"
+    out, falta = {}, []
+    for cam in caminhos:
+        try:
+            k = chave(cam)
+        except OSError:
+            continue
+        if k in _DUR_CACHE:
+            out[cam] = _DUR_CACHE[k]
+        else:
+            falta.append((cam, k))
+    if falta:
+        def medir(item):
+            cam, k = item
+            try:
+                r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", cam],
+                                   capture_output=True, text=True, timeout=30, creationflags=SEM_JANELA)
+                return cam, k, float(r.stdout.strip().split()[0])
+            except Exception:
+                return cam, k, 0.0
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(8) as ex:
+            for cam, k, d in ex.map(medir, falta):
+                if d > 0:
+                    out[cam] = d
+                    with _DUR_TRAVA:
+                        _DUR_CACHE[k] = d
+        try:
+            os.makedirs(PASTA_LEVE, exist_ok=True)
+            with _DUR_TRAVA:
+                dados = json.dumps(_DUR_CACHE)
+            with open(arq + ".tmp", "w", encoding="utf-8") as f:
+                f.write(dados)
+            os.replace(arq + ".tmp", arq)
+        except Exception:
+            pass
+    return out
 
 
 def listar_midias(nome):
@@ -353,7 +410,13 @@ def listar_midias(nome):
                         it["url"], it["escala"] = "/pl/" + os.path.basename(lv[0]), lv[1]
                     else:
                         it["preparando"] = True
+                it["_cam"] = cam
                 out.append(it)
+    durs = duracoes([it["_cam"] for it in out if it["tipo"] in ("video", "audio")])
+    for it in out:
+        d = durs.get(it.pop("_cam"))
+        if d:
+            it["duracao"] = round(d, 3)
     return out
 
 
@@ -1013,7 +1076,7 @@ EXTRA_EDITOR = """
         if (!nome && M[base]) return;           // já veio com cópia leve (midias.json)
         if (nome && M[nome]) return;
         if (!nome) nome = nomeLivre(it.arquivo);
-        await registrarMidia(nome, it.url, it.tipo, 'midia/' + it.arquivo);
+        await registrarMidia(nome, it.url, it.tipo, 'midia/' + it.arquivo, it.duracao);  // v7.53: duração já vem do app
         if (it.escala) for (const el of [els[nome], elsS[nome]]) if (el) el._empK = it.escala;  // cópia leve: recorte do OmeTV em escala
         novos++; mostrar();
       } catch (e) { console.error('mídia', it.arquivo, e); }
