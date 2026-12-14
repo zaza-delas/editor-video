@@ -33,10 +33,13 @@ def _req(base, caminho, corpo=None, metodo="POST"):
 
 
 class PaginaTests(unittest.TestCase):
-    def test_popup_tem_o_modo_rapido_e_o_normal_continua_padrao(self):
+    def test_placa_e_o_padrao_sem_escolha_de_modo(self):
         s = (ROOT / "motor" / "editor_modelo.html").read_text(encoding="utf-8")
-        self.assertIn("'Rápido (placa de vídeo)'", s)
-        self.assertIn("let modoExport = 'normal'", s)
+        self.assertNotIn("data-g=\"modo\"", s)
+        self.assertIn("const comPlaca = () => !soCPU()", s)
+        self.assertIn("return exportarAgora(true);", s)   # placa falhou: vai sozinho pelo processador
+        self.assertIn("async function codificadoresDaPagina(", s)
+        self.assertIn("new VideoFrame(cv,", s)
         self.assertIn("async function exportarPelaPlaca(", s)
         self.assertIn("class FluxoExp", s)
         self.assertIn("data-ac=\"cancelar\"", s)
@@ -131,6 +134,45 @@ class TrabalhoTests(unittest.TestCase):
         v = [s for s in streams if s["codec_type"] == "video"][0]
         self.assertEqual((v["width"], v["height"], int(v["nb_read_frames"])), (160, 90, 15))
         self.assertTrue(any(s["codec_type"] == "audio" for s in streams))
+
+    def test_h264_da_pagina_com_recomecar(self):
+        code, r = _req(self.base, "/api/exportar/demo", {"tipo": "mp4", "modo": "gpu",
+                                                         "pasta_saida": str(self.tmp / "saida")})
+        job = r["id"]
+        self._esperar(job, lambda s: (s.get("gpu") or {}).get("fase") == "quadros")
+        h264 = self.tmp / "p.h264"
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=s=160x90:r=10:d=1.5", "-c:v", "libx264", "-bf", "0",
+                        "-pix_fmt", "yuv420p", "-bsf:v", "h264_mp4toannexb", "-f", "h264", str(h264)], check=True)
+        dados = h264.read_bytes()
+        # um pedaço, depois o codificador "cai": recomeça do 0 e manda tudo em dois pacotes (o 2º chega antes)
+        code, r = _req(self.base, f"/api/exportacao/{job}/h264?de=0&n=3&cod=teste", dados[:1000])
+        self.assertEqual(r.get("feitos"), 3, r)
+        code, r = _req(self.base, f"/api/exportacao/{job}/recomecar", {"motivo": "teste"})
+        self.assertEqual(r.get("ger"), 1, r)
+        meio = len(dados) // 2
+        res = {}
+        t = threading.Thread(target=lambda: res.setdefault("b", _req(self.base, f"/api/exportacao/{job}/h264?de=7&n=8&ger=1", dados[meio:])))
+        t.start()
+        time.sleep(0.4)
+        code, r1 = _req(self.base, f"/api/exportacao/{job}/h264?de=0&n=7&ger=1&cod=placa", dados[:meio])
+        t.join(30)
+        self.assertEqual(res["b"][1].get("feitos"), 15, res)
+        code, r = _req(self.base, f"/api/exportacao/{job}/fim", {"cor": {"matrix": "bt709", "primaries": "bt709", "transfer": "bt709", "fullRange": False}})
+        self.assertTrue(r["ok"], r)
+        st = self._esperar(job, lambda s: s.get("status") in ("concluido", "falhou"))
+        self.assertEqual(st["status"], "concluido", st.get("erro"))
+        self.assertIn("codificando na página: placa", st.get("resumo", ""))
+        saida = app_pc._EXPORTACOES[job]["arquivo"]
+        pr = subprocess.run(["ffprobe", "-v", "error", "-count_frames", "-show_entries",
+                             "stream=codec_type,nb_read_frames,color_space", "-of", "json", saida], capture_output=True, text=True)
+        v = [x for x in json.loads(pr.stdout)["streams"] if x["codec_type"] == "video"][0]
+        self.assertEqual(int(v["nb_read_frames"]), 15)
+        self.assertEqual(v.get("color_space"), "bt709")
+
+    def test_bsf_cor(self):
+        self.assertEqual(export_gpu.bsf_cor({"matrix": "smpte170m", "primaries": "bt709", "transfer": "iec61966-2-1", "fullRange": True}),
+                         "h264_metadata=matrix_coefficients=6:colour_primaries=1:transfer_characteristics=13:video_full_range_flag=1")
+        self.assertIn("matrix_coefficients=1", export_gpu.bsf_cor(None))
 
     def test_cancelar(self):
         code, r = _req(self.base, "/api/exportar/demo", {"tipo": "video", "modo": "gpu",

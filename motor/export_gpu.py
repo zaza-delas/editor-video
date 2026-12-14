@@ -1,4 +1,4 @@
-"""Exportar pela placa de vídeo (v7.49, fase 1, experimental): do jeito do CapCut.
+"""Exportar pela placa de vídeo (v7.49; v7.50: codifica na página, padrão do export): do jeito do CapCut.
 
 A página do editor desenha cada quadro com o mesmo motor da prévia (canvas 2D + shader WebGL), agora na
 resolução da exportação e com o vídeo original (não a cópia leve), e manda os quadros pra cá. Aqui eles entram
@@ -9,7 +9,10 @@ Conversa com a página (app_pc.py faz as rotas):
   POST /api/exportar/<nome> {"modo": "gpu", ...}       -> cria o trabalho (prepara textos, som e codificador)
   GET  /api/exportacao/<id>                            -> estado; quando gpu.fase == "quadros", a página começa
   GET  /api/exportacao/<id>/texto/<n>                  -> PNG da camada de textos n (o mesmo do render.py)
-  POST /api/exportacao/<id>/quadros?de=N               -> corpo = quadros RGBA crus (W*H*4 bytes cada), em ordem
+  POST /api/exportacao/<id>/h264?de=N&n=K&cod=...      -> v7.50: corpo = H.264 (Annex B) dos quadros N..N+K-1, já
+                                                          codificado na página (WebCodecs, placa de vídeo); só vai pro arquivo
+  POST /api/exportacao/<id>/quadros?de=N               -> plano B: quadros RGBA crus (W*H*4 bytes cada), em ordem
+  POST /api/exportacao/<id>/recomecar {"motivo": ...}  -> a página trocou de codificador: joga fora o que veio e volta pro 0
   POST /api/exportacao/<id>/fim                        -> mandou todos: fecha o vídeo, junta o som
   POST /api/exportacao/<id>/cancelar {"erro": "..."}   -> cancela (com erro: falhou com essa mensagem)
 """
@@ -151,6 +154,10 @@ class Trabalho:
         self._pacotes = {}
         self.t0 = time.time()
         self.t_quadros = None
+        self.cor = None               # colorSpace que o VideoEncoder da página disse (matrix/primaries/transfer/fullRange)
+        self.modo = None              # v7.50: "h264" (página codificou) ou "cru" (quadros RGBA pro ffmpeg daqui)
+        self.h264 = None              # arquivo aberto do H.264 que vem da página
+        self.cod = ""                 # quem codificou (o que a página disse)
 
     # ---------------------------------------------------------------- estado
     def log(self, *a):
@@ -229,14 +236,12 @@ class Trabalho:
             raise Cancelado()
         self.resumir(f"textos prontos: {len(self.pngs)} imagens ({time.time() - t:.1f}s)")
 
-        self.andar(3, "Ligando o codificador")
-        self._abrir_ffmpeg(primeira=True)
         base = "/api/exportacao/" + self.id + "/texto/"
         self.t_quadros = time.time()
         self.ultimo = time.time()
         self.estado(gpu={"fase": "quadros", "W": W, "H": H, "F": F, "nq": nq, "total": total,
                          "textos": [[a, b, base + str(n)] for a, b, n in itens], "midias": midias,
-                         "placa": self.na_placa},
+                         "placa": True},
                     progresso=FAIXA_PREPARAR, mensagem="Desenhando os quadros")
         threading.Thread(target=self._vigia, daemon=True).start()
 
@@ -261,7 +266,9 @@ class Trabalho:
         cmd = self._cmd_ffmpeg(gpu)
         self.err = open(os.path.join(self.tmp, "ffmpeg_err.txt"), "w+b")
         self.ffmpeg = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=self.err)
-        self.resumir("codificando na " + ("placa de vídeo (NVENC)" if gpu else "CPU (libx264)"))
+        self.resumir("plano B: quadros crus, codificando na " + ("placa de vídeo (NVENC do ffmpeg)" if gpu else "CPU (libx264)"))
+        if primeira and not gpu and self.motor._GPU.get("erro"):
+            self.resumir("NVENC do ffmpeg: " + self.motor._GPU["erro"][-160:])
 
     def _erro_ffmpeg(self):
         try:
@@ -306,6 +313,9 @@ class Trabalho:
             return 400, {"ok": False, "erro": f"pacote de quadros com tamanho errado ({tamanho} bytes)"}
         n = tamanho // q
         with self.cond:
+            if self.ffmpeg is None and self.cancelado is None:
+                self.modo = "cru"
+                self._abrir_ffmpeg(primeira=True)
             prazo = time.time() + 60
             while self.feitos != de and self.cancelado is None and ger == self.ger:   # chegam fora de ordem às vezes: espera a vez
                 if de < self.feitos:
@@ -360,6 +370,68 @@ class Trabalho:
                    f"Desenhando os quadros ({feitos} de {self.nq}, {ritmo:.1f} por segundo)")
         return 200, {"ok": True, "feitos": feitos}
 
+    def receber_h264(self, de, n, leitor, tamanho, ger=0, cod=""):
+        """v7.50: H.264 que a página codificou (quadros de..de+n-1). Só grava no arquivo, na ordem."""
+        if tamanho <= 0 or n <= 0:
+            return 400, {"ok": False, "erro": "pacote de vídeo vazio"}
+        with self.cond:
+            prazo = time.time() + 60
+            while self.feitos != de and self.cancelado is None and ger == self.ger:
+                if de < self.feitos:
+                    _descartar(leitor, tamanho)
+                    return 200, {"ok": True, "feitos": self.feitos, "repetido": True}
+                if time.time() > prazo:
+                    _descartar(leitor, tamanho)
+                    return 409, {"ok": False, "erro": f"esperava o quadro {self.feitos}, veio {de}"}
+                self.cond.wait(1.0)
+            if self.cancelado is not None:
+                _descartar(leitor, tamanho)
+                return 200, {"ok": False, "cancelado": True}
+            if ger != self.ger:
+                _descartar(leitor, tamanho)
+                return 200, {"ok": True, "velho": True}
+            if self.modo != "h264":
+                self.modo = "h264"
+                self.h264 = open(os.path.join(self.tmp, "video.h264"), "wb")
+                self.cod = cod or "navegador"
+                self.resumir("codificando na página: " + self.cod)
+            falta = tamanho
+            while falta > 0:
+                b = leitor.read(min(4 << 20, falta))
+                if not b:
+                    return 400, {"ok": False, "erro": "o envio do vídeo foi cortado no meio"}
+                self.h264.write(b)
+                falta -= len(b)
+            self.feitos += n
+            self.ultimo = time.time()
+            self.cond.notify_all()
+        feitos = self.feitos
+        dec = time.time() - (self.t_quadros or self.t0)
+        ritmo = feitos / dec if dec > 0 else 0
+        self.andar(FAIXA_PREPARAR + (FAIXA_QUADROS - FAIXA_PREPARAR) * feitos / max(1, self.nq),
+                   f"Desenhando os quadros ({feitos} de {self.nq}, {ritmo:.1f} por segundo)")
+        return 200, {"ok": True, "feitos": feitos}
+
+    def recomecar(self, motivo=""):
+        """A página trocou de codificador (ex.: o da placa falhou no meio): volta pro quadro 0."""
+        with self.cond:
+            self._parar_ffmpeg()
+            self.ffmpeg = None
+            if self.h264:
+                try:
+                    self.h264.close()
+                except Exception:
+                    pass
+                self.h264 = None
+            self.modo = None
+            self.feitos = 0
+            self.ger += 1
+            self.ultimo = time.time()
+            self.cond.notify_all()
+        if motivo:
+            self.resumir("recomeçou do zero: " + str(motivo)[:200])
+        return 200, {"ok": True, "ger": self.ger}
+
     def _vigia(self):
         while not self.acabou and self.cancelado is None and not self.fim_pedido:
             time.sleep(2)
@@ -379,6 +451,8 @@ class Trabalho:
                 self.resumir("vídeos lidos por " + str(info["modo"])[:200])
             for a in (info.get("avisos") or [])[:4]:
                 self.resumir("aviso: " + str(a)[:200])
+        if isinstance(info, dict) and isinstance(info.get("cor"), dict):
+            self.cor = info["cor"]
         with self.cond:
             if self.fim_pedido:
                 return 200, {"ok": True}
@@ -392,12 +466,15 @@ class Trabalho:
         try:
             dur_q = time.time() - (self.t_quadros or self.t0)
             self.andar(FAIXA_QUADROS, "Fechando o vídeo")
-            self.ffmpeg.stdin.close()
-            rc = self.ffmpeg.wait()
-            if rc != 0:
-                raise RuntimeError("o codificador (ffmpeg) falhou no fim: " + self._erro_ffmpeg())
-            self.resumir(f"quadros: {self.nq} em {dur_q:.1f}s ({self.nq / max(dur_q, 1e-3):.1f} por segundo)")
             video = os.path.join(self.tmp, "video.mkv")
+            if self.modo == "h264":
+                video = self._fechar_h264()
+            else:
+                self.ffmpeg.stdin.close()
+                rc = self.ffmpeg.wait()
+                if rc != 0:
+                    raise RuntimeError("o codificador (ffmpeg) falhou no fim: " + self._erro_ffmpeg())
+            self.resumir(f"quadros: {self.nq} em {dur_q:.1f}s ({self.nq / max(dur_q, 1e-3):.1f} por segundo)")
             m = self.motor
             if self.tipo == "mp4":
                 if self.audio_thread:
@@ -428,6 +505,27 @@ class Trabalho:
             self.falhar(str(e))
         finally:
             self._limpar()
+
+    def _fechar_h264(self):
+        """H.264 cru da página -> video.mkv (sem recodificar), com as cores que o codificador da página disse usar."""
+        self.h264.close()
+        bruto = os.path.join(self.tmp, "video.h264")
+        cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-fflags", "+genpts", "-framerate", str(self.F),
+               "-f", "h264", "-i", bruto, "-map", "0:v", "-c:v", "copy"]
+        cmd += ["-bsf:v", bsf_cor(self.cor)]
+        video = os.path.join(self.tmp, "video.mkv")
+        try:
+            self.motor.ffmpeg_simples(cmd + [video], "fechar o vídeo")
+        except Exception:
+            # quadros B sem tempo (o mkv recusa): o mp4 aceita
+            video = os.path.join(self.tmp, "video_b.mp4")
+            self.motor.ffmpeg_simples(cmd + [video], "fechar o vídeo (mp4)")
+            self.resumir("aviso: o codificador mandou quadros B; fechado em mp4")
+        try:
+            os.remove(bruto)
+        except OSError:
+            pass
+        return video
 
     # ---------------------------------------------------------------- cancelar / falhar
     def cancelar(self, erro=None):
@@ -506,6 +604,26 @@ class Trabalho:
         except (ValueError, IndexError):
             return None
         return cam if os.path.isfile(cam) else None
+
+
+_COR = {"matrix": ("matrix_coefficients", {"rgb": 0, "bt709": 1, "bt470bg": 5, "smpte170m": 6, "bt2020-ncl": 9}),
+        "primaries": ("colour_primaries", {"bt709": 1, "bt470bg": 5, "smpte170m": 6, "bt2020": 9, "smpte432": 12}),
+        "transfer": ("transfer_characteristics", {"bt709": 1, "smpte170m": 6, "iec61966-2-1": 13, "linear": 8,
+                                                  "pq": 16, "hlg": 18})}
+
+
+def bsf_cor(cor):
+    """colorSpace do WebCodecs -> h264_metadata (marca no vídeo como as cores foram convertidas). Sem info: BT.709."""
+    cor = cor if isinstance(cor, dict) else {}
+    partes = []
+    for k, (campo, tab) in _COR.items():
+        v = tab.get(str(cor.get(k) or "").lower())
+        if v is None:
+            v = 1   # o navegador converte HD em BT.709 quando não diz nada
+        partes.append(f"{campo}={v}")
+    full = cor.get("fullRange")
+    partes.append("video_full_range_flag=" + ("1" if full else "0"))
+    return "h264_metadata=" + ":".join(partes)
 
 
 def _descartar(leitor, tamanho):

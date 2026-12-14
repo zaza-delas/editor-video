@@ -351,8 +351,10 @@ def gpu_ok():
             try:
                 r = subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-f", "lavfi",
                                     "-i", "color=c=black:s=640x360:r=30:d=0.3", "-c:v", "h264_nvenc", "-f", "null", "-"],
-                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=30)
                 _GPU["ok"] = r.returncode == 0
+                if not _GPU["ok"]:   # v7.50: o motivo vai pro resumo (ex.: ffmpeg sem nvenc, driver velho)
+                    _GPU["erro"] = " ".join(r.stderr.decode("utf-8", "replace").split())[-300:] or f"código {r.returncode}"
             except (OSError, subprocess.SubprocessError):
                 pass
         log("placa de vídeo (NVENC): " + ("sim, codificando nela" if _GPU["ok"] else "não, codificando na CPU"))

@@ -1327,7 +1327,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                             os.remove(tmp)
             return self._json(400, {"ok": False, "erro": "Pedido inválido"})
 
-        if path.startswith("/api/exportacao/") and path.strip("/").split("/")[-1] in ("quadros", "fim", "cancelar"):
+        if path.startswith("/api/exportacao/") and path.strip("/").split("/")[-1] in ("quadros", "h264", "recomecar", "fim", "cancelar"):
             # v7.49: export pela placa de vídeo (corpo dos quadros vai direto pro ffmpeg, sem ler tudo na memória)
             partes = path.strip("/").split("/")
             t = trabalho_gpu(partes[2]) if len(partes) == 4 else None
@@ -1343,6 +1343,14 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                     de, ger = -1, 0
                 code, obj = t.receber(de, self.rfile, length, ger)
                 return self._json(code, obj)
+            if partes[3] == "h264":   # v7.50: vídeo já codificado na página (placa de vídeo)
+                qs_q = urllib.parse.parse_qs(parsed.query)
+                try:
+                    de, n, ger = (int(qs_q.get(k, [d])[0]) for k, d in (("de", "-1"), ("n", "0"), ("ger", "0")))
+                except ValueError:
+                    de, n, ger = -1, 0, 0
+                code, obj = t.receber_h264(de, n, self.rfile, length, ger, (qs_q.get("cod") or [""])[0][:120])
+                return self._json(code, obj)
             raw = self.rfile.read(length) if length > 0 else b"{}"
             if partes[3] == "fim":
                 try:
@@ -1350,6 +1358,13 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 except Exception:
                     info = None
                 code, obj = t.pedir_fim(info)
+                return self._json(code, obj)
+            if partes[3] == "recomecar":
+                try:
+                    motivo = json.loads(raw.decode("utf-8") or "{}").get("motivo")
+                except Exception:
+                    motivo = None
+                code, obj = t.recomecar(str(motivo or ""))
                 return self._json(code, obj)
             try:
                 erro = json.loads(raw.decode("utf-8") or "{}").get("erro")

@@ -188,6 +188,7 @@ body.arrastando-div.lin, body.arrastando-div.lin * { cursor: row-resize !importa
 .player { grid-area: player; padding: 0; display: flex; flex-direction: column; align-items: center; justify-content: space-between; background: #16161a; }
 .player-palco { flex: 1; min-height: 0; width: 100%; display: flex; align-items: flex-start; justify-content: flex-start; overflow: auto; padding: 8px; background: #0f0f12; }
 .player-palco .tela { margin: auto; flex: none; }
+#tela-exportando { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; padding: 12px; text-align: center; color: #9aa3b5; font-size: 13px; background: #0b0d12; }
 .player-zoom { display:flex; align-items:center; gap:3px; margin-left:auto; }
 .player-zoom button { min-height:24px; width:25px; padding:0; font-size:15px; }
 .player-zoom select { width:82px; min-height:24px; padding:2px 5px; font-size:11px; background:var(--painel2); }
@@ -2044,9 +2045,35 @@ function usarExp(el, pt, vel, de) {
   el.currentTime = alvo;
   EXP.esperas.push(esperarVideo(el, 'seeked', 20000));
 }
-async function exportarPelaPlaca(g, enviar, parou, aoAndar) {
-  /* g = {W, H, F, nq, textos: [[ini, fim, url]], midias: {nome: {url, fps}}}; enviar(de, Blob) -> resposta do app;
-     parou() = true pra cancelar; aoAndar(n) a cada quadro. Devolve {avisos}. */
+/* v7.50: codificador da página (WebCodecs VideoEncoder). O quadro desenhado vira VideoFrame direto do canvas e vai pro
+   codificador da placa de vídeo sem passar pelo processador (o jeito antigo lia 8 MB por quadro com getImageData, e o
+   Chrome ainda tirava o canvas da placa por causa disso). Ordem: placa -> codificador do navegador na CPU -> quadros crus. */
+function nivelAvc(W, H, F) { // nível H.264 que cabe no tamanho e no fps (hex)
+  const fs = Math.ceil(W / 16) * Math.ceil(H / 16), mbs = fs * F;
+  if (fs <= 8192 && mbs <= 245760) return '28';
+  if (fs <= 8704 && mbs <= 522240) return '2a';
+  if (fs <= 36864 && mbs <= 983040) return '33';
+  return '34';
+}
+async function codificadoresDaPagina(W, H, F) {
+  if (typeof VideoEncoder !== 'function' || typeof VideoFrame !== 'function') return [];
+  const lv = nivelAvc(W, H, F), perfis = ['avc1.6400' + lv, 'avc1.4d00' + lv, 'avc1.42e0' + lv];
+  const bitrate = Math.round(Math.min(80e6, Math.max(2e6, W * H * F * 0.25)));
+  const lista = [];
+  for (const [acel, placa] of [['prefer-hardware', true], ['no-preference', false]]) {
+    for (const codec of perfis) {
+      const cfg = { codec, width: W, height: H, bitrate, bitrateMode: 'variable', framerate: F, hardwareAcceleration: acel, latencyMode: 'quality', avc: { format: 'annexb' } };
+      try { const r = await VideoEncoder.isConfigSupported(cfg); if (r && r.supported) { lista.push({ cfg, placa }); break; } } catch (e) { }
+    }
+  }
+  return lista;
+}
+async function exportarPelaPlaca(g, base, parou, aoAndar) {
+  /* g = {W, H, F, nq, textos: [[ini, fim, url]], midias: {nome: {url, fps}}}; base = '/api/exportacao/<id>';
+     parou() = true pra cancelar; aoAndar(n) a cada quadro. Devolve {avisos, cor, codificador, ms}. */
+  let ger = 0;
+  const postar = (cam, corpo, json) => fetch(base + cam, json ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo) } : { method: 'POST', body: corpo })
+    .then((r) => r.json()).then((r) => { if (r && r.ger !== undefined) ger = r.ger; return r; });
   parar();
   const W = g.W, H = g.H, salvos = { els: { ...els }, elsS: { ...elsS }, elsT: { ...elsT } }, Tantes = T;
   EXP = { seco: false, esperas: [], criados: [], urls: {}, fps: {}, avisos: [], ms: { seek: 0, desenho: 0, textos: 0, leitura: 0, envio: 0 } };
@@ -2073,63 +2100,126 @@ async function exportarPelaPlaca(g, enviar, parou, aoAndar) {
     }
     await Promise.all(EXP.criados.map((v) => v._exp || v.readyState >= 1 ? null : esperarVideo(v, 'loadedmetadata', 30000)));
     cv.width = W; cv.height = H;
+    cv.style.visibility = 'hidden'; // a prévia não fica passando os quadros: desenha escondido
+    if (!$('tela-exportando')) { const d = document.createElement('div'); d.id = 'tela-exportando'; d.textContent = 'Exportando… a prévia volta quando terminar'; $('tela').appendChild(d); }
     const L = linha(), F = g.F, nq = g.nq, textos = g.textos || [], imgs = new Map();
     const img = (url) => { if (!imgs.has(url)) { const im = new Image(); im.src = url; imgs.set(url, im.decode().then(() => im)); } return imgs.get(url); };
-    const fila = []; // envios em andamento (no máximo 2)
-    let lote = [], loteDe = 0, n = g.n0 || 0, erroDesenho = null; // n0: começar no meio (testes)
-    const mandar = async () => { // até 2 envios no ar: espera o mais velho quando já tem 2
-      if (!lote.length) return null;
-      const corpo = new Blob(lote), de = loteDe; lote = [];
-      fila.push(enviar(de, corpo));
-      return fila.length >= 2 ? await fila.shift() : null;
-    };
+    const cods = g.semCodificador ? [] : await codificadoresDaPagina(W, H, F);
+    const kf = Math.max(1, Math.round(F * 2)); // quadro-chave a cada 2 s
+    let n = g.n0 || 0, erroDesenho = null, saida = null, iCod = 0;
+    class Trocar extends Error { }
     const tratar = (r) => {
-      if (!r) return false;
+      if (!r) return;
       if (r.cancelado || parou()) throw new Error('cancelado');
-      if (r.recomecar !== undefined) return true;
+      if (r.recomecar !== undefined) throw new Trocar('o codificador do app recomeçou na CPU');
       if (!r.ok) throw new Error(r.erro || 'o app recusou os quadros');
-      return false;
     };
-    while (n < nq) {
-      if (parou()) throw new Error('cancelado');
-      T = n / F;
-      const Tq = Math.round(T * FPS) / FPS;
-      // 1ª volta: posiciona os vídeos e espera o seek de todos
-      let t0 = agora();
-      EXP.seco = true; EXP.esperas = []; usados = new Set();
-      try { desenharVideo(L, true); desenharSobre(true); } finally { EXP.seco = false; }
-      if (EXP.esperas.length) await Promise.all(EXP.esperas);
-      ms.seek += agora() - t0; t0 = agora();
-      // 2ª volta: desenha de verdade
-      usados = new Set();
-      cx.setTransform(1, 0, 0, 1, 0, 0); cx.globalAlpha = 1; cx.globalCompositeOperation = 'source-over'; cx.filter = 'none';
-      cx.fillStyle = '#000'; cx.fillRect(0, 0, W, H);
-      try { desenharVideo(L, true); desenharSobre(true); camadasFx(Tq); }
-      catch (err) { if (!erroDesenho) { erroDesenho = err; EXP.avisos.push('quadro ' + n + ': ' + (err && err.message || err)); console.warn('export', err); } }
-      ms.desenho += agora() - t0; t0 = agora();
-      const tx = textos.find(([a, b]) => a - 1e-6 <= T && T < b - 1e-6);
-      if (tx) { const im = await img(tx[2]); cx.save(); cx.setTransform(1, 0, 0, 1, 0, 0); cx.imageSmoothingQuality = 'high'; cx.drawImage(im, 0, 0, W, H); cx.restore(); }
-      const prox = textos.find(([a]) => a > T + 1e-6); if (prox) img(prox[2]); // já vai carregando o próximo
-      ms.textos += agora() - t0; t0 = agora();
-      if (!lote.length) loteDe = n;
-      lote.push(cx.getImageData(0, 0, W, H).data);
-      ms.leitura += agora() - t0;
-      n++;
-      aoAndar && aoAndar(n);
-      if (lote.length * W * H * 4 >= 24e6 || n === nq) {
-        t0 = agora();
-        let r = await mandar();
-        ms.envio += agora() - t0;
-        if (tratar(r)) { await Promise.allSettled(fila.splice(0)); lote = []; n = 0; EXP.avisos.push('a placa de vídeo falhou; recomeçou na CPU'); continue; }
+    const saidaCodificador = (c) => { // H.264 sai daqui pronto; pro app vão só uns MB por segundo
+      let erro = null, pend = [], pendBytes = 0, pendDe = 0, saidos = 0;
+      const fila = [], rot = c.placa ? 'placa de vídeo (' + c.cfg.codec + ')' : 'processador, codificador do navegador (' + c.cfg.codec + ')';
+      const enc = new VideoEncoder({
+        output: (ch, meta) => {
+          const cs = meta && meta.decoderConfig && meta.decoderConfig.colorSpace;
+          if (cs && !EXP.cor) EXP.cor = { matrix: cs.matrix, primaries: cs.primaries, transfer: cs.transfer, fullRange: cs.fullRange };
+          const b = new Uint8Array(ch.byteLength); ch.copyTo(b);
+          if (!pend.length) pendDe = saidos;
+          pend.push(b); pendBytes += b.byteLength; saidos++;
+        },
+        error: (e) => { erro = e; }
+      });
+      enc.configure(c.cfg);
+      const mandar = async (tudo) => {
+        if (pend.length && (tudo || pendBytes >= 4e6)) {
+          const corpo = new Blob(pend), de = pendDe, k = pend.length; pend = []; pendBytes = 0;
+          fila.push(postar('/h264?de=' + de + '&n=' + k + '&ger=' + ger + '&cod=' + encodeURIComponent(rot), corpo));
+        }
+        while (fila.length > (tudo ? 0 : 2)) { const t0 = agora(); const r = await fila.shift(); ms.envio += agora() - t0; tratar(r); }
+      };
+      const falhou = () => new Trocar('o codificador ' + (c.placa ? 'da placa' : 'do navegador') + ' falhou: ' + ((erro && erro.message) || erro));
+      return {
+        rot,
+        async quadro(i) {
+          if (erro) throw falhou();
+          const t0 = agora();
+          const vf = new VideoFrame(cv, { timestamp: Math.round(i * 1e6 / F), duration: Math.round(1e6 / F) });
+          try { enc.encode(vf, { keyFrame: i % kf === 0 }); } finally { vf.close(); }
+          while (enc.encodeQueueSize > 4 && !erro) await new Promise((ok) => { enc.addEventListener('dequeue', ok, { once: true }); setTimeout(ok, 100); });
+          ms.leitura += agora() - t0;
+          await mandar(false);
+        },
+        async fim() {
+          try { await enc.flush(); } catch (e) { if (!erro) erro = e; }
+          if (erro) throw falhou();
+          await mandar(true); try { enc.close(); } catch (e) { }
+        },
+        fechar() { try { if (enc.state !== 'closed') enc.close(); } catch (e) { } fila.splice(0); }
+      };
+    };
+    const saidaCrua = () => { // plano B (sem codificador na página): quadros RGBA pro ffmpeg do app, como na 7.49
+      let lote = [], loteDe = 0; const fila = [];
+      const mandar = async (tudo) => {
+        if (lote.length && (tudo || lote.length * W * H * 4 >= 24e6)) {
+          const corpo = new Blob(lote), de = loteDe; lote = [];
+          fila.push(postar('/quadros?de=' + de + '&ger=' + ger, corpo));
+        }
+        while (fila.length > (tudo ? 0 : 1)) { const t0 = agora(); const r = await fila.shift(); ms.envio += agora() - t0; tratar(r); }
+      };
+      return {
+        rot: 'quadros crus pro app',
+        async quadro(i) { const t0 = agora(); if (!lote.length) loteDe = i; lote.push(cx.getImageData(0, 0, W, H).data); ms.leitura += agora() - t0; await mandar(false); },
+        async fim() { await mandar(true); },
+        fechar() { lote = []; fila.splice(0); }
+      };
+    };
+    const proxSaida = () => iCod < cods.length ? saidaCodificador(cods[iCod++]) : saidaCrua();
+    saida = proxSaida();
+    EXP.codificador = saida.rot;
+    for (;;) {
+      try {
+        while (n < nq) {
+          if (parou()) throw new Error('cancelado');
+          T = n / F;
+          const Tq = Math.round(T * FPS) / FPS;
+          // 1ª volta: posiciona os vídeos e espera o seek de todos
+          let t0 = agora();
+          EXP.seco = true; EXP.esperas = []; usados = new Set();
+          try { desenharVideo(L, true); desenharSobre(true); } finally { EXP.seco = false; }
+          if (EXP.esperas.length) await Promise.all(EXP.esperas);
+          ms.seek += agora() - t0; t0 = agora();
+          // 2ª volta: desenha de verdade
+          usados = new Set();
+          cx.setTransform(1, 0, 0, 1, 0, 0); cx.globalAlpha = 1; cx.globalCompositeOperation = 'source-over'; cx.filter = 'none';
+          cx.fillStyle = '#000'; cx.fillRect(0, 0, W, H);
+          try { desenharVideo(L, true); desenharSobre(true); camadasFx(Tq); }
+          catch (err) { if (!erroDesenho) { erroDesenho = err; EXP.avisos.push('quadro ' + n + ': ' + (err && err.message || err)); console.warn('export', err); } }
+          ms.desenho += agora() - t0; t0 = agora();
+          const tx = textos.find(([a, b]) => a - 1e-6 <= T && T < b - 1e-6);
+          if (tx) { const im = await img(tx[2]); cx.save(); cx.setTransform(1, 0, 0, 1, 0, 0); cx.imageSmoothingQuality = 'high'; cx.drawImage(im, 0, 0, W, H); cx.restore(); }
+          const prox = textos.find(([a]) => a > T + 1e-6); if (prox) img(prox[2]); // já vai carregando o próximo
+          ms.textos += agora() - t0;
+          await saida.quadro(n);
+          n++;
+          aoAndar && aoAndar(n);
+        }
+        await saida.fim();
+        break;
+      } catch (e) {
+        saida.fechar();
+        if (!(e instanceof Trocar)) throw e;
+        // codificador caiu no meio: o app joga fora o que veio e começa do 0 com o próximo da lista
+        EXP.avisos.push(e.message);
+        const r = await postar('/recomecar', { motivo: e.message }, true);
+        if (!r || !r.ok) throw new Error((r && r.erro) || 'o app não recomeçou');
+        saida = proxSaida(); EXP.codificador = saida.rot; EXP.cor = null; n = 0;
       }
     }
-    for (const pr of fila.splice(0)) { const r = await pr; if (tratar(r)) throw new Error('o codificador recomeçou no fim; exporte de novo'); }
     if (EXP.fora) EXP.avisos.push(EXP.fora + ' vídeo(s) pedidos fora da 1ª volta');
     const flx = EXP.criados.filter((v) => v._exp).map((v) => v._exp);
-    return { avisos: EXP.avisos, modo: EXP.modoVideo, decodificados: flx.reduce((a, f) => a + f.decodificados, 0), voltas: flx.reduce((a, f) => a + f.resets, 0),
+    return { avisos: EXP.avisos, modo: EXP.modoVideo, cor: EXP.cor || null, codificador: EXP.codificador, decodificados: flx.reduce((a, f) => a + f.decodificados, 0), voltas: flx.reduce((a, f) => a + f.resets, 0),
       ms: Object.fromEntries(Object.entries(ms).map(([k, v]) => [k, Math.round(v)])) };
   } finally {
     document.removeEventListener('keydown', travaTecla, true);
+    cv.style.visibility = ''; $('tela-exportando')?.remove();
     const criados = EXP ? EXP.criados : [];
     for (const k of Object.keys(els)) delete els[k]; Object.assign(els, salvos.els);
     for (const k of Object.keys(elsS)) delete elsS[k]; Object.assign(elsS, salvos.elsS);
@@ -5009,8 +5099,10 @@ if (DADOS.pc_projeto !== undefined) {
   selProj.hidden = false; btSalvar.hidden = false; btSync.hidden = false; btExportar.hidden = false;
   // v7.33: formato e resolução ficam num pop-up que abre no Exportar (os selects escondidos só guardam a escolha)
   const semResolucao = () => ['legendas', 'xml', 'audio'].includes(selExportTipo.value);
-  let modoExport = 'normal'; // v7.49: 'gpu' = Rápido (placa de vídeo), experimental; o normal continua o padrão
-  const comPlaca = () => modoExport === 'gpu' && ['mp4', 'video'].includes(selExportTipo.value);
+  // v7.50: vídeo sai sempre pela placa de vídeo; se o PC não tiver ou ela falhar, cai sozinho pro processador (render.py).
+  // Forçar o processador (testes): localStorage zazaedit.exportCPU = '1'.
+  const soCPU = () => { try { return localStorage.getItem('zazaedit.exportCPU') === '1'; } catch (_) { return false; } };
+  const comPlaca = () => !soCPU() && ['mp4', 'video'].includes(selExportTipo.value);
   selExportTipo.onchange = () => { selExportRes.disabled = semResolucao(); };
   // Resolução = lado menor do vídeo (vertical 1080x1920 em 720p sai 720x1280). Só até a do projeto: aumentar não ganha
   // nitidez (4K só aparece em projeto 4K). A qualidade da codificação é sempre a padrão.
@@ -5149,13 +5241,13 @@ if (DADOS.pc_projeto !== undefined) {
   const mostrarProgresso = () => { telaProgresso(); pintarProgresso(); };
   const pastaSaidaSalva = () => { try { return localStorage.getItem('zazaedit.pastaSaida') || ''; } catch (_) { return ''; } };
   const guardarPastaSaida = (v) => { try { v = String(v || '').trim(); v ? localStorage.setItem('zazaedit.pastaSaida', v) : localStorage.removeItem('zazaedit.pastaSaida'); } catch (_) {} };
-  const exportarAgora = async () => {
+  const exportarAgora = async (semPlaca) => {
     const nome = selProj.value || DADOS.pc_projeto || (P.nome || 'projeto').replace(/\s+/g, '_');
     const tipo = selExportTipo.value, resolucao = semResolucao() ? 'projeto' : (selExportRes.value || 'projeto');
     const rotTipo = { mp4: 'Vídeo + áudio (MP4)', video: 'Só vídeo (MP4)', audio: 'Só áudio (M4A)', legendas: 'Legendas (SRT)', xml: 'Premiere (XML)' }[tipo] || tipo;
     const rotQual = semResolucao() ? '' : ' · ' + tamanhoRes(resolucao).join('×');
-    const gpu = comPlaca();
-    expAtual = { id: null, nome, gpu, t0: Date.now(), rotulo: nome + ' · ' + rotTipo + rotQual + (gpu ? ' · rápido (placa de vídeo, experimental)' : ''), estado: { status: 'preparando', progresso: 0, mensagem: 'Salvando o projeto' }, textoBotao: 'Exportando 0%' };
+    const gpu = !semPlaca && comPlaca();
+    expAtual = { id: null, nome, gpu, t0: Date.now(), rotulo: nome + ' · ' + rotTipo + rotQual + (gpu ? ' · placa de vídeo' : ['mp4', 'video'].includes(tipo) ? ' · processador' : ''), estado: { status: 'preparando', progresso: 0, mensagem: 'Salvando o projeto' }, textoBotao: 'Exportando 0%' };
     document.getElementById('janela-progresso')?.remove();
     mostrarProgresso();
     try {
@@ -5175,13 +5267,10 @@ if (DADOS.pc_projeto !== undefined) {
       expAtual.id = job;
       let falhasSeguidas = 0, estado = expAtual.estado, desenho = null, erroDesenho = null;
       const essa = expAtual;
-      const desenharNaPlaca = async (g) => { // v7.49: a página desenha e manda os quadros; o app codifica
-        let ger = 0;
+      const desenharNaPlaca = async (g) => { // a página desenha e codifica na placa (v7.50); o app só junta com o som
         const base = '/api/exportacao/' + encodeURIComponent(job);
-        const enviar = (de, corpo) => fetch(base + '/quadros?de=' + de + '&ger=' + ger, { method: 'POST', body: corpo })
-          .then((r) => r.json()).then((r) => { if (r && r.recomecar !== undefined) ger = r.ger || 0; return r; });
         try {
-          const res = await exportarPelaPlaca(g, enviar, () => !!essa.cancelar, null);
+          const res = await exportarPelaPlaca(g, base, () => !!essa.cancelar || !!essa.appParou, null);
           const fr = await fetch(base + '/fim', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(res) }); const fim = await fr.json();
           if (!fim.ok) throw new Error(fim.erro || 'o app não fechou o vídeo');
           if (res.avisos.length) console.info('export pela placa:', res.avisos.join(' | '));
@@ -5206,12 +5295,21 @@ if (DADOS.pc_projeto !== undefined) {
           pintarProgresso();
           if (gpu && !desenho && estado.gpu && estado.gpu.fase === 'quadros') desenho = desenharNaPlaca(estado.gpu);
         } while (estado.status === 'na_fila' || estado.status === 'renderizando');
-      } finally { clearInterval(relogio); if (desenho) await desenho; }
+      } finally {
+        clearInterval(relogio);
+        if (desenho) { essa.appParou = estado.status !== 'concluido'; await Promise.race([desenho, new Promise((ok) => setTimeout(ok, 8000))]); } // não fica preso se a página travou
+      }
       if (estado.status === 'cancelado') { document.getElementById('janela-progresso')?.remove(); expAtual = null; btExportar.textContent = 'Exportar'; aviso('Exportação cancelada'); return; }
       if (estado.status !== 'concluido') throw new Error(estado.erro || erroDesenho || estado.mensagem || 'A exportação falhou');
       expAtual.textoBotao = 'Exportação pronta ✓';
       mostrarProgresso();
     } catch (e) {
+      if (gpu && expAtual && expAtual.id && !expAtual.cancelar) { // placa não deu: vai sozinho pelo processador
+        console.warn('export pela placa falhou, indo pelo processador:', e && e.message);
+        document.getElementById('janela-progresso')?.remove(); expAtual = null;
+        aviso('A placa de vídeo não deu; exportando pelo processador');
+        return exportarAgora(true);
+      }
       expAtual.estado = { ...(expAtual.estado || {}), status: 'falhou', erro: e.message || 'erro' };
       expAtual.textoBotao = 'Exportação falhou';
       mostrarProgresso();
@@ -5224,7 +5322,6 @@ if (DADOS.pc_projeto !== undefined) {
     const j = document.createElement('div'); j.className = 'janela-fundo'; j.id = 'janela-export';
     j.innerHTML = `<div class="janela exp" role="dialog" aria-modal="true" aria-label="Exportar"><header><h2>Exportar</h2><button class="icone" data-fechar title="Fechar (Esc)" aria-label="Fechar">✕</button></header>
       <div class="exp-corpo"><h3>Formato</h3>${op('tipo', selExportTipo, [['mp4', 'Vídeo + áudio', 'MP4'], ['video', 'Só vídeo', 'MP4 mudo'], ['audio', 'Só áudio', 'M4A'], ['legendas', 'Legendas', 'SRT'], ['xml', 'Premiere', 'XML']])}
-      <div data-so-modo><h3>Modo</h3><div class="exp-grupo" data-g="modo">${[['normal', 'Normal', 'processador · o de sempre'], ['gpu', 'Rápido (placa de vídeo)', 'experimental · desenha como a prévia']].map(([v, r, d]) => `<button type="button" class="exp-op${modoExport === v ? ' on' : ''}" data-v="${v}"><b>${r}</b><small>${d}</small></button>`).join('')}</div></div>
       <div data-so-res><h3>Resolução</h3>${op('resolucao', selExportRes, opcoesRes())}</div>
       <div data-so-xml><h3>Mascote no Premiere</h3>${op('balanco', selExportBal, [['keyframes', 'Com movimento', 'keyframes em cada clipe'], ['aninhado', 'Aninhado', 'troca a expressão dentro; o movimento fica por fora'], ['sem', 'Parado', 'sem flutuar nem zoom']])}</div>
       <h3>Salvar em</h3><div class="exp-pasta"><input type="text" class="exp-pasta-cam" spellcheck="false" placeholder="Pasta padrão"><button type="button" data-escolher>Escolher pasta…</button></div></div>
@@ -5232,7 +5329,7 @@ if (DADOS.pc_projeto !== undefined) {
     document.body.appendChild(j);
     if (!opcoesRes().some(([v]) => v === selExportRes.value)) selExportRes.value = 'projeto'; // mudou o formato: volta pra do projeto
     j.querySelectorAll('[data-g="resolucao"] .exp-op').forEach((x) => x.classList.toggle('on', x.dataset.v === selExportRes.value));
-    const qual = () => { j.querySelector('[data-g="resolucao"]').classList.toggle('desligado', semResolucao()); j.querySelector('[data-so-xml]').hidden = selExportTipo.value !== 'xml'; j.querySelector('[data-so-res]').hidden = selExportTipo.value === 'xml'; j.querySelector('[data-so-modo]').hidden = !['mp4', 'video'].includes(selExportTipo.value); };
+    const qual = () => { j.querySelector('[data-g="resolucao"]').classList.toggle('desligado', semResolucao()); j.querySelector('[data-so-xml]').hidden = selExportTipo.value !== 'xml'; j.querySelector('[data-so-res]').hidden = selExportTipo.value === 'xml'; };
     qual();
     const campo = j.querySelector('.exp-pasta-cam');
     campo.value = pastaSaidaSalva();
@@ -5244,7 +5341,6 @@ if (DADOS.pc_projeto !== undefined) {
     document.addEventListener('keydown', tecla, true);
     j.addEventListener('click', (e) => {
       const b = e.target.closest('.exp-op');
-      if (b && b.parentElement.dataset.g === 'modo') { modoExport = b.dataset.v; b.parentElement.querySelectorAll('.exp-op').forEach((x) => x.classList.toggle('on', x === b)); return; }
       if (b) { const g = b.parentElement.dataset.g, sel = g === 'tipo' ? selExportTipo : g === 'balanco' ? selExportBal : selExportRes; sel.value = b.dataset.v; b.parentElement.querySelectorAll('.exp-op').forEach((x) => x.classList.toggle('on', x === b)); selExportTipo.onchange(); qual(); return; }
       if (e.target.closest('[data-escolher]')) {
         const bt = e.target.closest('[data-escolher]'); bt.disabled = true; bt.textContent = 'Escolhendo…';

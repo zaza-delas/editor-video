@@ -331,6 +331,14 @@ Pedido: agrupar vídeo + imagem + texto que estão em faixas e tempos diferentes
 - Na timeline: faixinha colorida em cima do bloco + elo pequeno, a mesma cor em todo o grupo.
 - Teste: tests/test_agrupar.py (lógica do arraste no node) e testes-agrupar/ no workspace do agente (t1-t4, clicando na página).
 
+## v7.50 (14/12/2026): placa de vídeo é o padrão, codificando na página
+Pedido do Zaza: o export tem que ir pela placa como no Premiere; CPU só se o PC não tiver. Sumiu a escolha Normal/Rápido do pop-up.
+- Causa da lentidão na 7.49 (no PC dele: 1080p, 15108 quadros, 7% em 3:49, resumo "codificando na CPU (libx264)", CPU 100%, GPU ~0): cada quadro era lido de volta com `getImageData` (8 MB em 1080p; aqui 348 s de 473 s), o Chrome tira o canvas 2D da placa quando vê leitura frequente, e o ffmpeg dele não tem NVENC funcionando (o motivo agora sai no resumo: `render._GPU["erro"]`).
+- Agora: `new VideoFrame(cv)` -> `VideoEncoder` da página (WebCodecs, `prefer-hardware`: NVENC/AMF/QuickSync pelo Media Foundation do Edge/WebView2). O quadro não sai da placa. H.264 Annex B vai em pacotes de ~4 MB pra `/api/exportacao/<id>/h264?de=N&n=K&ger=G&cod=...`; o app só grava e no fim faz `-c:v copy` pro mkv com `h264_metadata` (cores que o `decoderConfig.colorSpace` do codificador disse). Quadro-chave a cada 2 s, VBR 0,25 bit/pixel (1080p30 ~15,5 Mbps), nível H.264 pelo tamanho/fps (`nivelAvc`).
+- Escada automática: codificador da placa -> codificador do navegador no processador -> quadros crus pro ffmpeg do app (7.49; NVENC do ffmpeg se tiver, senão libx264). Codificador caiu no meio: `/recomecar` (app joga fora e volta pro quadro 0) e segue no próximo degrau. A página não conseguiu de jeito nenhum: exporta sozinha pelo processador (render.py), com aviso. Forçar processador: localStorage `zazaedit.exportCPU` = '1'.
+- Prévia parada durante o export: o canvas fica escondido com "Exportando… a prévia volta quando terminar".
+- Quadros B: Chrome não manda (VEA sem B), mas se vierem o mkv recusa e o app fecha em mp4 (aviso no resumo).
+
 ## Exportar pela placa de vídeo (branch `export-gpu`, fase 1, EXPERIMENTAL, 13/12/2026, pedido do Zaza)
 Do jeito do CapCut: no pop-up Exportar (app do PC, Vídeo + áudio ou Só vídeo) tem **Modo: Normal | Rápido (placa de vídeo)**. Normal continua o padrão e não mudou (render.py).
 - A página desenha cada quadro com o motor da prévia (canvas 2D + shader WebGL), na resolução da exportação (não a metade da prévia) e com o vídeo ORIGINAL do PC (não a cópia leve). Tempo do quadro n = n/fps, sem tocar nada: 1ª volta posiciona os vídeos e espera; 2ª desenha.
