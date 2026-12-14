@@ -141,6 +141,7 @@ body.arrastando-div.lin, body.arrastando-div.lin * { cursor: row-resize !importa
 .prog.erro .prog-pct { color: #ff6b6b; }
 .prog-etapa { font-size: 14px; color: var(--texto); min-height: 18px; margin-top: 4px; overflow-wrap: anywhere; }
 .prog-tempo { font-size: 12px; color: var(--fraco); min-height: 15px; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.prog-aviso { margin: 8px 0 0; padding: 7px 10px; background: #2a2210; border: 1px solid #6b5420; border-radius: 6px; color: #f0c674; font-size: 11.5px; line-height: 1.45; max-height: 96px; overflow: auto; overflow-wrap: anywhere; user-select: text; }
 .prog-resumo { margin: 6px 0 0; padding: 6px 10px; background: #12141c; border: 1px solid #262a38; border-radius: 6px; color: #8d93a8; font-size: 11px; line-height: 1.5; white-space: pre-wrap; max-height: 140px; overflow: auto; }
 .prog-erro { max-height: 160px; overflow: auto; margin: 4px 0 0; padding: 8px 10px; background: #1a0f12; border: 1px solid #5a2a30; border-radius: 6px; color: #ffb4b4; font-size: 12px; white-space: pre-wrap; }
 .janela.prog footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; padding: 0; border: 0; }
@@ -2105,6 +2106,7 @@ async function exportarPelaPlaca(g, base, parou, aoAndar) {
     const L = linha(), F = g.F, nq = g.nq, textos = g.textos || [], imgs = new Map();
     const img = (url) => { if (!imgs.has(url)) { const im = new Image(); im.src = url; imgs.set(url, im.decode().then(() => im)); } return imgs.get(url); };
     const cods = g.semCodificador ? [] : await codificadoresDaPagina(W, H, F);
+    EXP.lista = cods.map((c) => (c.placa ? 'placa ' : 'navegador ') + c.cfg.codec).join(', ') || 'nenhum (WebCodecs sem H.264)'; EXP.nq = nq;
     const kf = Math.max(1, Math.round(F * 2)); // quadro-chave a cada 2 s
     let n = g.n0 || 0, erroDesenho = null, saida = null, iCod = 0;
     class Trocar extends Error { }
@@ -2197,6 +2199,7 @@ async function exportarPelaPlaca(g, base, parou, aoAndar) {
           if (tx) { const im = await img(tx[2]); cx.save(); cx.setTransform(1, 0, 0, 1, 0, 0); cx.imageSmoothingQuality = 'high'; cx.drawImage(im, 0, 0, W, H); cx.restore(); }
           const prox = textos.find(([a]) => a > T + 1e-6); if (prox) img(prox[2]); // já vai carregando o próximo
           ms.textos += agora() - t0;
+          EXP.n = n;
           await saida.quadro(n);
           n++;
           aoAndar && aoAndar(n);
@@ -2217,6 +2220,12 @@ async function exportarPelaPlaca(g, base, parou, aoAndar) {
     const flx = EXP.criados.filter((v) => v._exp).map((v) => v._exp);
     return { avisos: EXP.avisos, modo: EXP.modoVideo, cor: EXP.cor || null, codificador: EXP.codificador, decodificados: flx.reduce((a, f) => a + f.decodificados, 0), voltas: flx.reduce((a, f) => a + f.resets, 0),
       ms: Object.fromEntries(Object.entries(ms).map(([k, v]) => [k, Math.round(v)])) };
+  } catch (e) { // v7.51: o motivo leva onde parou e quem codificava (vai pro resumo do fim e pro app.log)
+    const msg = (e && e.message) || String(e);
+    if (msg === 'cancelado' || !EXP) throw e;
+    const onde = [EXP.n !== undefined ? 'quadro ' + EXP.n + ' de ' + EXP.nq : 'antes do 1º quadro', EXP.codificador ? 'saída: ' + EXP.codificador : '',
+      EXP.lista ? 'codificadores achados: ' + EXP.lista : '', EXP.modoVideo ? 'vídeos por ' + EXP.modoVideo : '', ...EXP.avisos.slice(-3)].filter(Boolean);
+    throw new Error(msg + ' [' + onde.join('; ') + ']');
   } finally {
     document.removeEventListener('keydown', travaTecla, true);
     cv.style.visibility = ''; $('tela-exportando')?.remove();
@@ -5175,6 +5184,7 @@ if (DADOS.pc_projeto !== undefined) {
       <div class="prog-barra"><div class="prog-enche"></div></div>
       <div class="prog-etapa">Salvando o projeto</div>
       <div class="prog-tempo"></div>
+      <div class="prog-aviso" hidden></div>
       <pre class="prog-erro" hidden></pre>
       <pre class="prog-resumo" hidden></pre>
       <footer></footer></div>`;
@@ -5229,6 +5239,7 @@ if (DADOS.pc_projeto !== undefined) {
     }
     j.querySelector('.prog-etapa').textContent = etapa;
     j.querySelector('.prog-tempo').textContent = tempo;
+    const pa = j.querySelector('.prog-aviso'); if (pa) { pa.hidden = !expAtual.motivoPlaca; pa.textContent = expAtual.motivoPlaca ? 'A placa de vídeo não deu, ' + (status === 'concluido' ? 'foi' : status === 'falhou' || status === 'erro' ? 'tentou' : 'indo') + ' pelo processador (mais lento). Motivo: ' + expAtual.motivoPlaca : ''; }
     const pe = j.querySelector('.prog-erro'); pe.hidden = !(status === 'falhou' || status === 'erro'); pe.textContent = st.erro || '';
     const pr = j.querySelector('.prog-resumo'); if (pr) { pr.hidden = !(status !== 'renderizando' && status !== 'na_fila' && status !== 'preparando' && st.resumo); pr.textContent = st.resumo || ''; }
     const rod = status === 'concluido' && st.tipo === 'xml' ? `<button type="button" data-ac="fechar">Fechar</button><button type="button" class="principal" data-ac="pasta">Abrir pasta</button>`
@@ -5241,13 +5252,15 @@ if (DADOS.pc_projeto !== undefined) {
   const mostrarProgresso = () => { telaProgresso(); pintarProgresso(); };
   const pastaSaidaSalva = () => { try { return localStorage.getItem('zazaedit.pastaSaida') || ''; } catch (_) { return ''; } };
   const guardarPastaSaida = (v) => { try { v = String(v || '').trim(); v ? localStorage.setItem('zazaedit.pastaSaida', v) : localStorage.removeItem('zazaedit.pastaSaida'); } catch (_) {} };
-  const exportarAgora = async (semPlaca) => {
+  const exportarAgora = async (semPlaca, motivoPlaca) => {
     const nome = selProj.value || DADOS.pc_projeto || (P.nome || 'projeto').replace(/\s+/g, '_');
     const tipo = selExportTipo.value, resolucao = semResolucao() ? 'projeto' : (selExportRes.value || 'projeto');
     const rotTipo = { mp4: 'Vídeo + áudio (MP4)', video: 'Só vídeo (MP4)', audio: 'Só áudio (M4A)', legendas: 'Legendas (SRT)', xml: 'Premiere (XML)' }[tipo] || tipo;
     const rotQual = semResolucao() ? '' : ' · ' + tamanhoRes(resolucao).join('×');
-    const gpu = !semPlaca && comPlaca();
-    expAtual = { id: null, nome, gpu, t0: Date.now(), rotulo: nome + ' · ' + rotTipo + rotQual + (gpu ? ' · placa de vídeo' : ['mp4', 'video'].includes(tipo) ? ' · processador' : ''), estado: { status: 'preparando', progresso: 0, mensagem: 'Salvando o projeto' }, textoBotao: 'Exportando 0%' };
+    const gpu = !semPlaca && comPlaca(), ehVideo = ['mp4', 'video'].includes(tipo);
+    // v7.51: quando sai pelo processador num vídeo, o motivo fica escrito na janela e vai pro resumo/app.log
+    if (!gpu && ehVideo && !motivoPlaca && soCPU()) motivoPlaca = 'forçado no processador (zazaedit.exportCPU = 1 nesta máquina)';
+    expAtual = { id: null, nome, gpu, motivoPlaca: ehVideo ? motivoPlaca || '' : '', t0: Date.now(), rotulo: nome + ' · ' + rotTipo + rotQual + (gpu ? ' · placa de vídeo' : ehVideo ? ' · processador' : ''), estado: { status: 'preparando', progresso: 0, mensagem: 'Salvando o projeto' }, textoBotao: 'Exportando 0%' };
     document.getElementById('janela-progresso')?.remove();
     mostrarProgresso();
     try {
@@ -5258,7 +5271,7 @@ if (DADOS.pc_projeto !== undefined) {
       ultimoBaixado = JSON.stringify(P);
       expAtual.estado = { status: 'preparando', progresso: 0, mensagem: 'Iniciando a exportação' }; pintarProgresso();
       const er = await fetch('/api/exportar/' + encodeURIComponent(nome), {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rascunho: false, tipo, qualidade: 'padrao', resolucao, balanco: selExportBal.value, pasta_saida: pastaSaidaSalva(), ...(gpu ? { modo: 'gpu' } : {}) })
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rascunho: false, tipo, qualidade: 'padrao', resolucao, balanco: selExportBal.value, pasta_saida: pastaSaidaSalva(), ...(gpu ? { modo: 'gpu' } : {}), ...(!gpu && expAtual.motivoPlaca ? { motivo_placa: expAtual.motivoPlaca } : {}) })
       });
       const inicio = await er.json();
       if (!er.ok && !(er.status === 409 && inicio.id)) throw new Error(inicio.erro || 'Não consegui iniciar a exportação');
@@ -5305,10 +5318,10 @@ if (DADOS.pc_projeto !== undefined) {
       mostrarProgresso();
     } catch (e) {
       if (gpu && expAtual && expAtual.id && !expAtual.cancelar) { // placa não deu: vai sozinho pelo processador
-        console.warn('export pela placa falhou, indo pelo processador:', e && e.message);
+        const motivo = (e && e.message) || String(e);
+        console.warn('export pela placa falhou, indo pelo processador:', motivo);
         document.getElementById('janela-progresso')?.remove(); expAtual = null;
-        aviso('A placa de vídeo não deu; exportando pelo processador');
-        return exportarAgora(true);
+        return exportarAgora(true, motivo);
       }
       expAtual.estado = { ...(expAtual.estado || {}), status: 'falhou', erro: e.message || 'erro' };
       expAtual.textoBotao = 'Exportação falhou';

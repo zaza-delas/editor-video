@@ -331,6 +331,14 @@ Pedido: agrupar vídeo + imagem + texto que estão em faixas e tempos diferentes
 - Na timeline: faixinha colorida em cima do bloco + elo pequeno, a mesma cor em todo o grupo.
 - Teste: tests/test_agrupar.py (lógica do arraste no node) e testes-agrupar/ no workspace do agente (t1-t4, clicando na página).
 
+## v7.51 (14/12/2026): o motivo de a placa não ter ido fica visível
+No PC do Zaza a 7.50 caiu pro processador e ninguém viu por quê (o aviso durava 1,6 s e o erro só ia pro console).
+- Janela de exportar: faixa amarela fixa "A placa de vídeo não deu, indo pelo processador. Motivo: ..." (`.prog-aviso`, `expAtual.motivoPlaca`). Também aparece quando o processador foi forçado (`zazaedit.exportCPU`).
+- O motivo leva o contexto: quadro em que parou, saída em uso, codificadores que a página achou (`EXP.lista`), como os vídeos foram lidos e os últimos avisos.
+- `/api/exportar` aceita `motivo_placa`: vira a 1ª linha fixa do resumo do fim e `motivo_placa` no estado.
+- app.log (%LOCALAPPDATA%\ZazaEdit\app.log) recebe o resumo da tentativa pela placa (`placa <id>: ...`), o motivo da parada/falha e as linhas do resumo do render (`export <id>: ...`).
+- Teste: tests/test_export_gpu.py `test_v751_motivo_da_placa_vai_pro_resumo_e_app_log`.
+
 ## v7.50 (14/12/2026): placa de vídeo é o padrão, codificando na página
 Pedido do Zaza: o export tem que ir pela placa como no Premiere; CPU só se o PC não tiver. Sumiu a escolha Normal/Rápido do pop-up.
 - Causa da lentidão na 7.49 (no PC dele: 1080p, 15108 quadros, 7% em 3:49, resumo "codificando na CPU (libx264)", CPU 100%, GPU ~0): cada quadro era lido de volta com `getImageData` (8 MB em 1080p; aqui 348 s de 473 s), o Chrome tira o canvas 2D da placa quando vê leitura frequente, e o ffmpeg dele não tem NVENC funcionando (o motivo agora sai no resumo: `render._GPU["erro"]`).

@@ -37,7 +37,9 @@ class PaginaTests(unittest.TestCase):
         s = (ROOT / "motor" / "editor_modelo.html").read_text(encoding="utf-8")
         self.assertNotIn("data-g=\"modo\"", s)
         self.assertIn("const comPlaca = () => !soCPU()", s)
-        self.assertIn("return exportarAgora(true);", s)   # placa falhou: vai sozinho pelo processador
+        self.assertIn("return exportarAgora(true, motivo);", s)   # placa falhou: vai sozinho pelo processador (v7.51: com o motivo)
+        self.assertIn("motivo_placa: expAtual.motivoPlaca", s)
+        self.assertIn('class="prog-aviso"', s)
         self.assertIn("async function codificadoresDaPagina(", s)
         self.assertIn("new VideoFrame(cv,", s)
         self.assertIn("async function exportarPelaPlaca(", s)
@@ -69,7 +71,8 @@ class TrabalhoTests(unittest.TestCase):
             "legendas": [], "sfx": [], "sobre": [], "estilo": {}}), encoding="utf-8")
         app_pc._EXPORTACOES.clear()
         self.patches = [patch.object(app_pc, "PASTA_PROJETOS", str(self.tmp / "proj")),
-                        patch.object(app_pc, "PASTA_APP", str(self.tmp / "app"))]
+                        patch.object(app_pc, "PASTA_APP", str(self.tmp / "app")),
+                        patch.object(app_pc, "ARQ_LOG", str(self.tmp / "app" / "app.log"))]
         for p in self.patches:
             p.start()
         self.server = app_pc.Servidor(("127.0.0.1", 0), app_pc.Handler)
@@ -91,6 +94,30 @@ class TrabalhoTests(unittest.TestCase):
                 return st
             time.sleep(0.2)
         self.fail("prazo: " + json.dumps(st)[:500])
+
+    def _diario(self):
+        cam = self.tmp / "app" / "app.log"
+        return cam.read_text(encoding="utf-8") if cam.exists() else ""
+
+    def test_v751_motivo_da_placa_vai_pro_resumo_e_app_log(self):
+        # a placa falha (a página manda o motivo no /cancelar): fica no app.log
+        code, r = _req(self.base, "/api/exportar/demo", {"tipo": "mp4", "modo": "gpu", "pasta_saida": str(self.tmp / "saida")})
+        job = r["id"]
+        self._esperar(job, lambda s: (s.get("gpu") or {}).get("fase") == "quadros" or s.get("status") == "falhou")
+        _req(self.base, f"/api/exportacao/{job}/cancelar", {"erro": "a página não conseguiu desenhar os quadros: TESTE-X [quadro 0 de 15]"})
+        st = self._esperar(job, lambda s: s.get("status") == "falhou")
+        self.assertIn("TESTE-X", st["erro"])
+        self.assertIn("TESTE-X", self._diario())
+        self.assertIn("exportar pela placa de vídeo", self._diario())   # o resumo da tentativa também fica lá
+        # o processador recebe o motivo: aparece no topo do resumo do fim e no app.log
+        code, r = _req(self.base, "/api/exportar/demo", {"tipo": "mp4", "pasta_saida": str(self.tmp / "saida"),
+                                                         "motivo_placa": "TESTE-Y sem codificador"})
+        self.assertEqual(code, 202, r)
+        st = self._esperar(r["id"], lambda s: s.get("status") in ("concluido", "falhou"), prazo=120)
+        self.assertEqual(st["status"], "concluido", st.get("erro"))
+        self.assertTrue(st["resumo"].startswith("placa de vídeo não deu, foi pelo processador: TESTE-Y"), st["resumo"])
+        self.assertEqual(st.get("motivo_placa"), "TESTE-Y sem codificador")
+        self.assertIn("TESTE-Y", self._diario())
 
     def test_so_video_ou_mp4(self):
         code, r = _req(self.base, "/api/exportar/demo", {"tipo": "audio", "modo": "gpu"})

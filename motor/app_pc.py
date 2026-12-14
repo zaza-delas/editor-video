@@ -82,7 +82,7 @@ RESOLUCOES_EXPORT = ("projeto", "2160", "1080", "720", "480")  # lado menor do v
 
 
 def executar_exportacao(nome, job_id, rascunho=False, tipo="mp4", qualidade="padrao", pasta_saida=None, resolucao=None,
-                        balanco="keyframes"):
+                        balanco="keyframes", motivo_placa=None):
     """Renderiza a exportação escolhida em segundo plano, fora da pasta sincronizada."""
     import shutil
 
@@ -111,6 +111,11 @@ def executar_exportacao(nome, job_id, rascunho=False, tipo="mp4", qualidade="pad
         spec.loader.exec_module(motor)
 
         resumo = []  # v7.43: tempos de cada parte, mostrados no fim (pra saber onde o export demora no PC)
+        # v7.51: por que não foi pela placa fica no topo do resumo (não sai quando o render escreve mais linhas)
+        fixo = [f"placa de vídeo não deu, foi pelo processador: {motivo_placa}"] if motivo_placa else []
+        if fixo:
+            registrar(f"export {job_id[:8]} ({nome}): {fixo[0]}")
+            estado_exportacao(job_id, resumo="\n".join(fixo), motivo_placa=motivo_placa)
         chaves = ("processador", "placa de vídeo", "textos prontos", "trechos prontos", "por cima com movimento",
                   "janela(s)", "vídeo montado", "pronto:", "falhou", "memória livre baixa", "resolução da exportação")
 
@@ -118,7 +123,8 @@ def executar_exportacao(nome, job_id, rascunho=False, tipo="mp4", qualidade="pad
             linha = " ".join(str(x) for x in args)
             if any(k in linha for k in chaves):
                 resumo.append(os.path.basename(linha) if linha.startswith("pronto:") else linha[-200:])
-                estado_exportacao(job_id, resumo="\n".join(resumo[-12:]))
+                registrar(f"export {job_id[:8]}: {resumo[-1]}")
+                estado_exportacao(job_id, resumo="\n".join(fixo + resumo[-12:]))
             estado_exportacao(job_id, detalhe=linha[-300:])
 
         def registrar_progresso(pct, etapa):
@@ -180,6 +186,7 @@ def executar_exportacao(nome, job_id, rascunho=False, tipo="mp4", qualidade="pad
                           nome_arquivo=os.path.basename(saida), tamanho=os.path.getsize(saida),
                           tipo=tipo, qualidade=qualidade, resolucao=resolucao or "projeto")
     except Exception as e:
+        registrar(f"export {job_id[:8]} ({nome}) falhou: {e}")
         estado_exportacao(job_id, status="falhou", mensagem="Falha na exportação", erro=str(e)[-1800:], fim=time.time())
     finally:
         if pasta_tmp:
@@ -199,8 +206,9 @@ def iniciar_exportacao_gpu(nome, job_id, tipo="mp4", qualidade="padrao", pasta_s
         import export_gpu
         export_gpu.iniciar(job_id, nome, pasta_do(nome), saida, tipo, qualidade, resolucao or "projeto",
                            lambda **c: estado_exportacao(job_id, **c),
-                           log_app=lambda linha: estado_exportacao(job_id, detalhe=linha[-300:]))
+                           log_app=lambda linha: estado_exportacao(job_id, detalhe=linha[-300:]), diario=registrar)
     except Exception as e:
+        registrar(f"export pela placa {job_id[:8]} ({nome}) não começou: {e}")
         estado_exportacao(job_id, status="falhou", mensagem="Falha na exportação", erro=str(e)[-1800:], fim=time.time())
 
 
@@ -1432,6 +1440,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 return self._json(400, {"ok": False, "erro": "Resolução de exportação inválida (use 2160, 1080, 720 ou 480)."})
             if gpu and tipo not in ("mp4", "video"):
                 return self._json(400, {"ok": False, "erro": "O modo rápido (placa de vídeo) só exporta vídeo (MP4)."})
+            motivo_placa = None if gpu else (str(opcoes.get("motivo_placa") or "").strip()[:900] or None)  # v7.51
             for x in list(_EXPORTACOES.values()):  # v7.49: export pela placa largado (página recarregada/fechada) não segura o projeto
                 tg = trabalho_gpu(x.get("id")) if x.get("gpu") and x.get("nome") == nome and x.get("status") == "renderizando" else None
                 if tg and tg.t_quadros and time.time() - tg.ultimo > 20:
@@ -1457,6 +1466,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 extra["resolucao"] = resolucao
             if tipo == "xml" and opcoes.get("balanco") in ("aninhado", "sem"):   # v7.46: movimento do mascote no Premiere
                 extra["balanco"] = opcoes["balanco"]
+            if motivo_placa and tipo in ("mp4", "video"):
+                extra["motivo_placa"] = motivo_placa
             if gpu:
                 extra.pop("balanco", None)
                 iniciar_exportacao_gpu(nome, job_id, tipo, qualidade, **extra)

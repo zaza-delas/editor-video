@@ -128,8 +128,9 @@ def info_decodificar(cam):
 
 
 class Trabalho:
-    def __init__(self, job_id, nome, pasta_proj, saida, tipo, qualidade, resolucao, estado, log_app=None):
+    def __init__(self, job_id, nome, pasta_proj, saida, tipo, qualidade, resolucao, estado, log_app=None, diario=None):
         self.id, self.nome, self.pasta, self.saida = job_id, nome, pasta_proj, saida
+        self.diario = diario          # v7.51: função(linha) que grava no app.log (resumo e motivo de falha ficam lá)
         self.tipo, self.qualidade, self.resolucao = tipo, qualidade, resolucao
         self.estado = estado          # função(**campos) que atualiza o estado público (app_pc.estado_exportacao)
         self.log_app = log_app
@@ -168,7 +169,15 @@ class Trabalho:
             except Exception:
                 pass
 
+    def anotar(self, linha):
+        if self.diario:
+            try:
+                self.diario(f"placa {self.id[:8]}: {linha}")
+            except Exception:
+                pass
+
     def resumir(self, linha):
+        self.anotar(linha)
         self.resumo.append(linha)
         self.estado(resumo="\n".join(self.resumo[-12:]))
 
@@ -532,6 +541,7 @@ class Trabalho:
         if self.acabou or self.cancelado is not None:
             return
         self.cancelado = erro or ""
+        self.anotar("parou: " + (erro or "cancelado por você"))
         with self.cond:
             self.cond.notify_all()
         if erro:
@@ -546,6 +556,7 @@ class Trabalho:
     def falhar(self, erro):
         if self.acabou:
             return
+        self.anotar("falhou: " + str(erro))
         if self.cancelado is None:
             self.cancelado = erro
             with self.cond:
@@ -634,8 +645,8 @@ def _descartar(leitor, tamanho):
         tamanho -= len(b)
 
 
-def iniciar(job_id, nome, pasta_proj, saida, tipo, qualidade, resolucao, estado, log_app=None):
-    t = Trabalho(job_id, nome, pasta_proj, saida, tipo, qualidade, resolucao, estado, log_app)
+def iniciar(job_id, nome, pasta_proj, saida, tipo, qualidade, resolucao, estado, log_app=None, diario=None):
+    t = Trabalho(job_id, nome, pasta_proj, saida, tipo, qualidade, resolucao, estado, log_app, diario)
     TRABALHOS[job_id] = t
     threading.Thread(target=t.preparar, daemon=True).start()
     return t
